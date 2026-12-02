@@ -1,4 +1,5 @@
-import { netease, secureMediaUrl } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { secureMediaUrl } from "@/lib/netease"
 
 export class LibrarySessionExpiredError extends Error {
   constructor() {
@@ -69,7 +70,9 @@ function normalizeCookie(input: string) {
 
 export async function verifyCookieLogin(input: string, signal?: AbortSignal) {
   const cookie = normalizeCookie(input)
-  const response = await netease<ProfileResponse>("/user/account", { cookie, timestamp: Date.now() }, { signal, noCookie: true })
+  const { data: response } = await axios.get<ProfileResponse>("/user/account", {
+    params: { cookie, timestamp: Date.now() }, signal, netease: { noCookie: true },
+  })
   const profile = profileFromResponse(response)
   if (!profile) throw new LibrarySessionExpiredError()
   return { cookie, profile }
@@ -77,7 +80,9 @@ export async function verifyCookieLogin(input: string, signal?: AbortSignal) {
 
 export async function verifyUidLogin(id: string, signal?: AbortSignal) {
   if (!/^\d+$/.test(id)) throw new Error("请输入数字 UID")
-  const response = await netease<ProfileResponse>("/user/detail", { uid: id, timestamp: Date.now() }, { signal, noCookie: true })
+  const { data: response } = await axios.get<ProfileResponse>("/user/detail", {
+    params: { uid: id, timestamp: Date.now() }, signal, netease: { noCookie: true },
+  })
   const profile = profileFromResponse(response)
   if (!profile) throw new Error(response.message || "找不到该用户")
   return profile
@@ -128,16 +133,16 @@ export function storeAccounts(accounts: AccountSession[]) {
 
 export async function restoreSession(session: LibrarySession, signal?: AbortSignal): Promise<LibrarySession> {
   if (session.mode === "uid") return { ...session, profile: await verifyUidLogin(session.profile.id, signal) }
-  const { data } = await netease<{ data?: ProfileResponse }>("/login/status", {
-    cookie: session.cookie, timestamp: Date.now(),
-  }, { signal, noCookie: true })
+  const { data: { data } } = await axios.get<{ data?: ProfileResponse }>("/login/status", {
+    params: { cookie: session.cookie, timestamp: Date.now() }, signal, netease: { noCookie: true },
+  })
   const profile = data && profileFromResponse({ ...data, code: data.code ?? 200 })
   if (!profile) throw new LibrarySessionExpiredError()
   let { cookie, refreshedAt } = session
   if (Date.now() - refreshedAt > 3 * 24 * 60 * 60 * 1000) {
-    const result = await netease<{ code: number; cookie?: string }>("/login/refresh", {
-      cookie, timestamp: Date.now(),
-    }, { signal, noCookie: true })
+    const { data: result } = await axios.get<{ code: number; cookie?: string }>("/login/refresh", {
+      params: { cookie, timestamp: Date.now() }, signal, netease: { noCookie: true },
+    })
     if (result.code === 200 && result.cookie) {
       cookie = normalizeCookie(result.cookie)
       refreshedAt = Date.now()

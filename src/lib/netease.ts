@@ -1,116 +1,12 @@
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { getPreferences } from "@/features/settings/preferences"
 
-import { neteaseHttp } from "./browser-http"
+import { neteaseAxios as axios } from "./browser-http"
 import { effectiveNeteaseQuality, isAiEnhancedQuality, type NeteaseQuality } from "./netease-quality"
 
 export type { NeteaseQuality } from "./netease-quality"
 
-type Scalar = string | number | boolean
-type NeteaseParams = Record<string, Scalar | readonly (string | number)[] | undefined>
-
-interface RequestOptions {
-  signal?: AbortSignal
-  noCookie?: boolean
-  method?: "GET" | "POST"
-  body?: BodyInit
-  checkCode?: boolean
-}
-
-let activeCookie = ""
-
-export function getNeteaseCookie() {
-  return activeCookie
-}
-
-export function setNeteaseCookie(cookie?: string | null) {
-  if (!cookie?.trim()) {
-    activeCookie = ""
-    return
-  }
-
-  const raw = cookie.trim()
-  let decoded = raw
-  try {
-    decoded = decodeURIComponent(raw)
-  } catch {
-    // A platform cookie may contain a literal percent sign.
-  }
-  const token = /(?:^|;\s*)MUSIC_U=([^;]+)(?:;|$)/.exec(decoded)?.[1]
-    ?? (/^[^;=]+$/.test(raw) ? raw : undefined)
-  if (!token) throw new Error("网易云音乐会话缺少 MUSIC_U")
-  activeCookie = `MUSIC_U=${token};os=pc;`
-}
-
-export class NeteaseHttpError extends Error {
-  readonly status: number
-  readonly data: unknown
-
-  constructor(status: number, data: unknown) {
-    const message = typeof data === "object" && data !== null && "message" in data && typeof data.message === "string"
-      ? data.message
-      : `网易云音乐请求失败 (${status})`
-    super(message)
-    this.name = "NeteaseHttpError"
-    this.status = status
-    this.data = data
-  }
-}
-
-function authenticatedBody(body: BodyInit | undefined, cookie: string) {
-  if (body instanceof FormData) {
-    const form = new FormData()
-    body.forEach((value, key) => form.append(key, value))
-    form.set("cookie", cookie)
-    return form
-  }
-
-  if (body === undefined || body instanceof URLSearchParams) {
-    const form = new URLSearchParams(body)
-    form.set("cookie", cookie)
-    return form
-  }
-
-  throw new Error("网易云音乐账号请求需要表单数据")
-}
-
-export async function netease<T>(path: string, params: NeteaseParams = {}, options: RequestOptions = {}) {
-  const { useRealIP, realIP } = getPreferences()
-  const query = new URLSearchParams()
-  const { cookie: explicitCookie, ...requestParams } = params
-
-  for (const [name, value] of Object.entries(requestParams)) {
-    if (value !== undefined) query.set(name, String(value))
-  }
-  if (useRealIP) {
-    if (realIP.trim()) query.set("realIP", realIP.trim())
-    else query.set("randomCNIP", "true")
-  }
-
-  const noCookie = options.noCookie || requestParams.noCookie === true
-  const cookie = typeof explicitCookie === "string" ? explicitCookie : noCookie ? "" : getNeteaseCookie()
-  const body = cookie ? authenticatedBody(options.body, cookie) : options.body
-  const search = query.size ? `?${query}` : ""
-  const deadline = AbortSignal.timeout(15000)
-  const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
-  const response = await neteaseHttp(`/api/netease/${path.replace(/^\//, "")}${search}`, {
-    method: cookie ? "POST" : options.method ?? "GET",
-    data: body,
-    signal,
-    headers: { "Content-Type": body instanceof URLSearchParams ? "application/x-www-form-urlencoded;charset=UTF-8" : false },
-  })
-  const data = await response.json().catch((error: unknown) => {
-    if (response.ok) throw error
-    return null
-  })
-  if (!response.ok) throw new NeteaseHttpError(response.status, data)
-  if (options.checkCode && typeof data === "object" && data !== null && "code" in data && typeof data.code === "number" && data.code !== 0 && data.code !== 200) {
-    throw new NeteaseHttpError(data.code, data)
-  }
-  return data as T
-}
-
-export const catalogRequest: typeof netease = (path, params, options) => netease(path, params, { ...options, checkCode: true })
+export { getNeteaseCookie, setNeteaseCookie, NeteaseHttpError } from "./netease-session"
 
 type EntityId = number | string
 type Artist = string | { id?: EntityId; name?: string }
@@ -219,8 +115,8 @@ export async function resolveNeteaseUrl(track: PlayerTrack, options: NeteasePlay
   let level = effectiveNeteaseQuality(options.level ?? "exhigh", options.disableAiAudio ?? getPreferences().disableAiAudio)
   if (level === "dolby") {
     try {
-      const { data } = await netease<{ data?: { db?: { br: number }; hr?: { br: number }; sq?: { br: number } } }>(
-        "/song/music/detail", { id: track.id }, { signal },
+      const { data: { data } } = await axios.get<{ data?: { db?: { br: number }; hr?: { br: number }; sq?: { br: number } } }>(
+        "/song/music/detail", { params: { id: track.id }, signal },
       )
       if (!data?.db?.br) level = data?.hr?.br ? "hires" : data?.sq?.br ? "lossless" : "exhigh"
     } catch (error) {
@@ -230,10 +126,9 @@ export async function resolveNeteaseUrl(track: PlayerTrack, options: NeteasePlay
   }
 
   const dolby = level === "dolby"
-  const response = await netease<{ data?: { url?: string | null; freeTrialInfo?: unknown }[] }>(
+  const { data: response } = await axios.get<{ data?: { url?: string | null; freeTrialInfo?: unknown }[] }>(
     dolby ? "/song/url" : "/song/url/v1",
-    { id: track.id, ...(dolby ? { br: 999000, immerseType: "c51" } : { level }), timestamp: Date.now() },
-    { signal },
+    { params: { id: track.id, ...(dolby ? { br: 999000, immerseType: "c51" } : { level }), timestamp: Date.now() }, signal },
   )
   const song = response.data?.[0]
   if (!song?.url) throw new Error("这首歌暂无可用的播放地址")

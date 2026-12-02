@@ -6,7 +6,8 @@ import { AudioLines, LogIn, Pause, Play, Radio, RefreshCw, SkipForward, ThumbsDo
 import { Button } from "@/components/ui/button"
 import { useLibrary } from "@/features/library/library-context"
 import { usePlayer } from "@/features/player/player-context"
-import { getNeteaseCookie, netease, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { getNeteaseCookie, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 import { PersonalFmContext, usePersonalFm } from "./personal-fm-context"
 import { MediaStatus } from "./media-status"
 
@@ -24,8 +25,10 @@ export function PersonalFmProvider({ children }: { children: ReactNode }) {
       const before = getSnapshot()
       const cookie = getNeteaseCookie()
       if (!cookie) return
-      const result = await netease<{ code?: number; data?: NeteaseSong[]; msg?: string }>(
-        "/personal_fm", { cookie, timestamp: Date.now() }, { signal: controller.signal },
+      const { data: result } = await axios.post<{ code?: number; data?: NeteaseSong[]; msg?: string }>(
+        "/personal_fm",
+        undefined,
+        { params: { cookie, timestamp: Date.now() }, signal: controller.signal },
       )
       if (controller.signal.aborted || getNeteaseCookie() !== cookie) return
       const current = getSnapshot()
@@ -54,7 +57,11 @@ export function PersonalFmProvider({ children }: { children: ReactNode }) {
       const { current, mode, queue, index, playbackId } = getSnapshot()
       const cookie = getNeteaseCookie()
       if (mode !== "fm" || !current || !cookie) return
-      const result = await netease<{ code: number; msg?: string }>("/fm_trash", { id: current.id, cookie, timestamp: Date.now() })
+      const { data: result } = await axios.post<{ code: number; msg?: string }>(
+        "/fm_trash",
+        undefined,
+        { params: { id: current.id, cookie, timestamp: Date.now() } },
+      )
       if (result.code !== 200) throw new Error(result.msg || "无法将歌曲移入私人 FM 垃圾桶")
       const latest = getSnapshot()
       if (latest.mode !== "fm" || latest.playbackId !== playbackId || getNeteaseCookie() !== cookie) return

@@ -9,7 +9,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { usePlayer } from "@/features/player/player-context"
-import { netease, secureMediaUrl } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { secureMediaUrl } from "@/lib/netease"
 import { CommentPanel } from "./comments"
 import { readVideoSources, type VideoUrlResponse } from "./media-model"
 import { MediaStatus } from "./media-status"
@@ -50,14 +51,17 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
   const detail = useQuery({
     queryKey: ["video", type, id],
     queryFn: async ({ signal }) => {
-      const result = await netease<{ data?: VideoMetadata }>("/" + type + "/detail", type === "mv" ? { mvid: id } : { id }, { signal })
+      const { data: result } = await axios.get<{ data?: VideoMetadata }>(
+        "/" + type + "/detail",
+        { params: type === "mv" ? { mvid: id } : { id }, signal },
+      )
       if (!result.data) throw new Error("未找到视频详情")
       return result.data
     },
   })
   const stats = useQuery({
     queryKey: ["video-stats", type, id],
-    queryFn: ({ signal }) => netease<VideoStats>("/" + type + "/detail/info", type === "mv" ? { mvid: id } : { vid: id }, { signal }),
+    queryFn: ({ signal }) => axios.get<VideoStats>("/" + type + "/detail/info", { params: type === "mv" ? { mvid: id } : { vid: id }, signal }).then(({ data }) => data),
   })
   const metadata = detail.data
   const bitrates = metadata?.brs
@@ -71,7 +75,10 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
     queryKey: ["video-stream", type, id, resolution],
     enabled: !!metadata,
     queryFn: async ({ signal }) => {
-      const response = await netease<VideoUrlResponse>("/" + type + "/url", { id, r: resolution, resolution: type === "video" ? resolution : undefined }, { signal })
+      const { data: response } = await axios.get<VideoUrlResponse>(
+        "/" + type + "/url",
+        { params: { id, r: resolution, resolution: type === "video" ? resolution : undefined }, signal },
+      )
       const url = readVideoSources(response)
       if (!url) throw new Error("没有可用的视频播放地址")
       return url

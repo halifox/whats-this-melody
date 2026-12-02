@@ -11,7 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLibrary } from "@/features/library/library-context"
 import { LibraryResourceAction } from "@/features/library/library-controls"
 import { usePlayer } from "@/features/player/player-context"
-import { netease, secureMediaUrl } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { secureMediaUrl } from "@/lib/netease"
 import { CommentPanel } from "./comments"
 import { episodeTrack, type RadioProgram } from "./media-model"
 import { MediaStatus } from "./media-status"
@@ -70,15 +71,18 @@ function stationSection(title: string, stations: Station[] | undefined, loading:
 export function RadioHotPage() {
   const categories = useQuery({
     queryKey: ["radio-categories"],
-    queryFn: ({ signal }) => netease<{ categories?: { id: number; name: string }[] }>("/dj/catelist", {}, { signal }),
+    queryFn: ({ signal }) => axios.get<{ categories?: { id: number; name: string }[] }>("/dj/catelist", { signal }).then(({ data }) => data),
   })
   const top = useQuery({
     queryKey: ["radio-top", "hot"],
-    queryFn: ({ signal }) => netease<{ toplist?: Station[] }>("/dj/toplist", { type: "hot", limit: 20 }, { signal }),
+    queryFn: ({ signal }) => axios.get<{ toplist?: Station[] }>("/dj/toplist", { params: { type: "hot", limit: 20 }, signal }).then(({ data }) => data),
   })
   const recommended = useQuery({
     queryKey: ["radio-category-recommendations"],
-    queryFn: ({ signal }) => netease<{ data?: { categoryId: number; categoryName: string; radios?: Station[] }[] }>("/dj/category/recommend", {}, { signal }),
+    queryFn: ({ signal }) => axios.get<{ data?: { categoryId: number; categoryName: string; radios?: Station[] }[] }>(
+      "/dj/category/recommend",
+      { signal },
+    ).then(({ data }) => data),
   })
   return (
     <div className="grid gap-7">
@@ -110,13 +114,16 @@ export function RadioTypePage() {
     queryKey: ["radio-category", id, "hot"],
     enabled: !!id,
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => netease<{ djRadios?: Station[]; hasMore?: boolean; more?: boolean }>("/dj/radio/hot", { cateId: id, limit: 50, offset: pageParam }, { signal }),
+    queryFn: ({ pageParam, signal }) => axios.get<{ djRadios?: Station[]; hasMore?: boolean; more?: boolean }>(
+      "/dj/radio/hot",
+      { params: { cateId: id, limit: 50, offset: pageParam }, signal },
+    ).then(({ data }) => data),
     getNextPageParam: (last, _pages, offset) => (last.hasMore ?? last.more) && last.djRadios?.length ? offset + last.djRadios.length : undefined,
   })
   const recommended = useQuery({
     queryKey: ["radio-category", id, "recommended"],
     enabled: !!id,
-    queryFn: ({ signal }) => netease<{ djRadios?: Station[] }>("/dj/recommend/type", { type: id }, { signal }),
+    queryFn: ({ signal }) => axios.get<{ djRadios?: Station[] }>("/dj/recommend/type", { params: { type: id }, signal }).then(({ data }) => data),
   })
   const stations = hot.data?.pages.flatMap((page) => page.djRadios ?? [])
   if (!id || !name) redirect("/403")
@@ -155,13 +162,13 @@ function RadioDetail({ id }: { id: string }) {
   const [search, setSearch] = useState("")
   const detail = useQuery({
     queryKey: ["radio-detail", id, profile?.id, mode],
-    queryFn: ({ signal }) => netease<{ data?: Station; djRadio?: Station; subed?: boolean }>("/dj/detail", { rid: id }, { signal }),
+    queryFn: ({ signal }) => axios.get<{ data?: Station; djRadio?: Station; subed?: boolean }>("/dj/detail", { params: { rid: id }, signal }).then(({ data }) => data),
   })
   const station = detail.data?.data ?? detail.data?.djRadio
   const programs = useInfiniteQuery({
     queryKey: ["radio-programs", id],
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => netease<ProgramResponse>("/dj/program", { rid: id, limit: 50, offset: pageParam }, { signal }),
+    queryFn: ({ pageParam, signal }) => axios.get<ProgramResponse>("/dj/program", { params: { rid: id, limit: 50, offset: pageParam }, signal }).then(({ data }) => data),
     getNextPageParam: (last, _pages, offset) => {
       const size = last.programs?.length || 0
       if (size && (last.more ?? offset + size < (last.count ?? station?.programCount ?? 0))) return offset + size
@@ -182,7 +189,10 @@ function RadioDetail({ id }: { id: string }) {
       let offset = all.length
       let more = programs.hasNextPage
       while (more && !controller.signal.aborted) {
-        const page = await netease<ProgramResponse>("/dj/program", { rid: id, limit: 50, offset }, { signal: controller.signal })
+        const { data: page } = await axios.get<ProgramResponse>(
+          "/dj/program",
+          { params: { rid: id, limit: 50, offset }, signal: controller.signal },
+        )
         const batch = page.programs ?? []
         all.push(...batch)
         offset += batch.length

@@ -7,7 +7,8 @@ import { useSearchParams, usePathname } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
 import { LibraryContext } from "@/features/library/library-context"
-import { catalogRequest, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
 import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover } from "./catalog-content"
 import { catalogCover, catalogHref, type CatalogEntry } from "./catalog-model"
@@ -47,9 +48,10 @@ export function SearchPage() {
     queryKey: ["netease", "search", category, keyword, account, mode],
     enabled: Boolean(keyword),
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => catalogRequest<SearchResponse>(
-      "/cloudsearch", { keywords: keyword, type: selected.type, limit, offset: pageParam }, { signal },
-    ),
+    queryFn: ({ pageParam, signal }) => axios.get<SearchResponse>(
+      "/cloudsearch",
+      { params: { keywords: keyword, type: selected.type, limit, offset: pageParam }, signal, netease: { checkCode: "catalog" } },
+    ).then(({ data }) => data),
     getNextPageParam: ({ result }, _pages, offset) => {
       if (!result?.[selected.entries]?.length) return undefined
       const next = offset + limit
@@ -61,7 +63,10 @@ export function SearchPage() {
     queryKey: ["netease", "search-multimatch", keyword, account, mode],
     enabled: Boolean(keyword) && category === "songs",
     queryFn: async ({ signal }) => {
-      const response = await catalogRequest<{ result?: { artist?: CatalogEntry[]; album?: CatalogEntry[] } }>("/search/multimatch", { keywords: keyword }, { signal })
+      const { data: response } = await axios.get<{ result?: { artist?: CatalogEntry[]; album?: CatalogEntry[] } }>(
+        "/search/multimatch",
+        { params: { keywords: keyword }, signal, netease: { checkCode: "catalog" } },
+      )
       return [
         ...(response.result?.artist ?? []).slice(0, 2).map((entry) => ({ entry, kind: "artist" as const, description: "歌手" })),
         ...(response.result?.album ?? []).slice(0, 2).map((entry) => ({ entry, kind: "album" as const, description: "专辑" })),

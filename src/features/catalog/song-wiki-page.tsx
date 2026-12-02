@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button"
 import { useLibrary } from "@/features/library/library-context"
 import { usePlayer } from "@/features/player/player-context"
 import { SongActions } from "@/features/song-actions"
-import { catalogRequest, secureMediaUrl, toNeteaseTrack } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { secureMediaUrl, toNeteaseTrack } from "@/lib/netease"
 
 import { CatalogState, CatalogTracks, Cover } from "./catalog-content"
 import { ResourceHeader } from "./catalog-details"
@@ -52,7 +53,10 @@ function SheetPreview({ sheet }: { sheet: Sheet }) {
     queryKey: ["netease", "sheet-preview", sheet.id],
     enabled: expanded,
     queryFn: async ({ signal }) => {
-      const result = await catalogRequest<{ data?: SheetPages }>("/sheet/preview", { id: sheet.id }, { signal })
+      const { data: result } = await axios.get<{ data?: SheetPages }>(
+        "/sheet/preview",
+        { params: { id: sheet.id }, signal, netease: { checkCode: "catalog" } },
+      )
       const data = result.data ?? result as SheetPages
       const pages = Array.isArray(data) ? data : data.pageList ?? data.pages ?? []
       return pages.map((page) => secureMediaUrl(typeof page === "string" ? page : page.pageImageUrl ?? page.url)).filter(Boolean)
@@ -95,7 +99,10 @@ export function SongWikiPage() {
     queryKey: ["netease", "song-wiki", id],
     enabled: Boolean(id),
     queryFn: async ({ signal }) => {
-      const result = await catalogRequest<{ data?: Wiki } & Wiki>("/song/wiki/summary", { id: id ?? "" }, { signal })
+      const { data: result } = await axios.get<{ data?: Wiki } & Wiki>(
+        "/song/wiki/summary",
+        { params: { id: id ?? "" }, signal, netease: { checkCode: "catalog" } },
+      )
       return result.data ?? result
     },
   })
@@ -103,8 +110,9 @@ export function SongWikiPage() {
     queryKey: ["netease", "song-first-listen", id, profile?.id, mode],
     enabled: Boolean(id) && canManageLibrary,
     queryFn: async ({ signal }) => {
-      const result = await catalogRequest<{ data?: Listening & { data?: Listening } } & Listening>(
-        "/music/first/listen/info", { id: id ?? "" }, { signal },
+      const { data: result } = await axios.get<{ data?: Listening & { data?: Listening } } & Listening>(
+        "/music/first/listen/info",
+        { params: { id: id ?? "" }, signal, netease: { checkCode: "catalog" } },
       )
       return result.data?.data ?? result.data ?? result
     },
@@ -113,8 +121,11 @@ export function SongWikiPage() {
     queryKey: ["netease", "sheet-list", id],
     enabled: Boolean(id),
     queryFn: async ({ signal }) => {
-      const { data } = await catalogRequest<{ data?: { musicSheetSimpleInfoVOS?: Sheet[] } }>("/sheet/list", { id: id ?? "" }, { signal })
-      return data?.musicSheetSimpleInfoVOS ?? []
+      const { data: { data: sheets } } = await axios.get<{ data?: { musicSheetSimpleInfoVOS?: Sheet[] } }>(
+        "/sheet/list",
+        { params: { id: id ?? "" }, signal, netease: { checkCode: "catalog" } },
+      )
+      return sheets?.musicSheetSimpleInfoVOS ?? []
     },
   })
   const blocks = summary.data?.blocks ?? []

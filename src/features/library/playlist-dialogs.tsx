@@ -1,3 +1,4 @@
+import { neteaseAxios as axios } from "@/lib/browser-http"
 import { useState, type FormEvent } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { PlayerTrack } from "@/features/player/engine/player"
@@ -9,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { changePlaylistTracks } from "./library-mutations"
-import { libraryRequest, useLibraryCollection } from "./library-queries"
+import { useLibraryCollection } from "./library-queries"
 import { useLibrary } from "./library-context"
 
 export interface PlaylistValues {
@@ -35,9 +36,11 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
   const [tags, setTags] = useState(playlist?.tags ?? [])
   const categories = useQuery({
     queryKey: ["netease", "library-playlist-tags"],
-    queryFn: ({ signal }) => libraryRequest<{
+    queryFn: ({ signal }) => axios.get<{
       code: number; categories?: Record<string, string>; sub?: { name: string; category: number }[]
-    }>("/playlist/catlist", {}, { signal, noCookie: true }),
+    }>("/playlist/catlist", {
+      params: { timestamp: Date.now() }, signal, netease: { noCookie: true, checkCode: "library" },
+    }).then(({ data }) => data),
     enabled: !!playlist, staleTime: 60 * 60 * 1000,
   })
   const [isPrivate, setPrivate] = useState(playlist?.privacy === 10)
@@ -54,17 +57,28 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
     setError("")
     try {
       if (playlist) {
-        await libraryRequest("/playlist/update", {
-          id: playlist.id, cookie: account.cookie, name: name.trim(), desc: description,
-          tags: tags.join(";"),
+        await axios.get("/playlist/update", {
+          params: {
+            id: playlist.id, cookie: account.cookie, name: name.trim(), desc: description,
+            tags: tags.join(";"), timestamp: Date.now(),
+          },
+          netease: { checkCode: "library" },
         })
-        if (playlist.privacy === 10 && !isPrivate) await libraryRequest("/playlist/privacy", { id: playlist.id, cookie: account.cookie })
+        if (playlist.privacy === 10 && !isPrivate) {
+          await axios.get("/playlist/privacy", {
+            params: { id: playlist.id, cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" },
+          })
+        }
       } else {
         let id = createdId
         if (!id) {
-          const result = await libraryRequest<{ code: number; id?: number; playlist?: { id: number } }>(
-            "/playlist/create", { name: name.trim(), cookie: account.cookie, privacy: isPrivate ? 10 : undefined, type: "NORMAL" },
-          )
+          const { data: result } = await axios.get<{ id?: number; playlist?: { id: number } }>("/playlist/create", {
+            params: {
+              name: name.trim(), cookie: account.cookie, privacy: isPrivate ? 10 : undefined, type: "NORMAL",
+              timestamp: Date.now(),
+            },
+            netease: { checkCode: "library" },
+          })
           id = String(result.playlist?.id ?? result.id ?? "")
           if (!id) throw new Error("服务未返回新歌单 ID")
           setCreatedId(id)

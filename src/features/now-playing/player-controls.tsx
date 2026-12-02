@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/lib/netease-quality";
-import { netease } from "@/lib/netease";
+import { neteaseAxios as axios } from "@/lib/browser-http";
 import { usePersonalFm } from "@/features/media/personal-fm-context";
 import { usePlayer } from "@/features/player/player-context";
 import { songLevels, updatePreferences, usePreferences, type SongLevel } from "@/features/settings/preferences";
@@ -184,7 +184,10 @@ export function QualitySelector() {
   const supported = !!current && (!current.source || current.source === "netease") && current.commentType !== 4 && !current.url;
   const quality = useQuery({
     queryKey: ["song-available-quality", current?.id],
-    queryFn: ({ signal }) => netease<{ data?: Record<string, { size?: number }> }>("/song/music/detail", { id: current?.id }, { signal }),
+    queryFn: ({ signal }) => axios.get<{ data?: Record<string, { size?: number }> }>(
+      "/song/music/detail",
+      { params: { id: current?.id }, signal },
+    ).then(({ data }) => data),
     enabled: open && supported && showPlayerQuality,
     retry: false,
     staleTime: 10 * 60 * 1000,

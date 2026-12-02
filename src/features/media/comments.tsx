@@ -9,7 +9,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLibrary } from "@/features/library/library-context"
 import { usePreferences } from "@/features/settings/preferences"
 import { usePlayer } from "@/features/player/player-context"
-import { getNeteaseCookie, netease, secureMediaUrl, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { getNeteaseCookie, secureMediaUrl, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 import { commentPageParams, compileCommentFilter, episodeTrack, nextCommentPage, parseCommentType, type CommentSort, type CommentType, type RadioProgram } from "./media-model"
 import { MediaStatus } from "./media-status"
 
@@ -61,10 +62,10 @@ function AccountCommentPanel({ id, type, video = false }: CommentPanelProps) {
     queryKey: [...key, "pages", sort],
     initialPageParam: { pageNo: 1, cursor: undefined as number | string | undefined },
     queryFn: async ({ pageParam, signal }) => {
-      const response = await netease<CommentResponse>("/comment/new", {
-        ...commentPageParams(id, type, sort, pageParam),
-        timestamp: Date.now(),
-      }, { signal })
+      const { data: response } = await axios.get<CommentResponse>("/comment/new", {
+        params: { ...commentPageParams(id, type, sort, pageParam), timestamp: Date.now() },
+        signal,
+      })
       if (response.code && response.code !== 200) throw new Error(response.msg || "无法获取评论")
       return response.data ?? {}
     },
@@ -75,14 +76,14 @@ function AccountCommentPanel({ id, type, video = false }: CommentPanelProps) {
   })
   const hot = useQuery({
     queryKey: [...key, "hot"],
-    queryFn: ({ signal }) => netease<{ hotComments?: Comment[] }>("/comment/hot", { id, type, timestamp: Date.now() }, { signal }),
+    queryFn: ({ signal }) => axios.get<{ hotComments?: Comment[] }>("/comment/hot", { params: { id, type, timestamp: Date.now() }, signal }).then(({ data }) => data),
     enabled: !video && sort === 3,
   })
   const like = useMutation({
     mutationFn: async ({ comment, cookie }: { comment: Comment; cookie: string }) => {
-      const response = await netease<{ code: number; msg?: string }>("/resource/like", {
+      const { data: response } = await axios.post<{ code: number; msg?: string }>("/resource/like", undefined, { params: {
         id: comment.commentId, t: comment.liked ? 2 : 1, type, cookie, timestamp: Date.now(),
-      })
+      } })
       if (response.code !== 200) throw new Error(response.msg || "评论点赞失败")
     },
     onSuccess: (_response, { comment }) => {
@@ -102,11 +103,13 @@ function AccountCommentPanel({ id, type, video = false }: CommentPanelProps) {
     mutationFn: async ({ comment, cookie }: { comment: Comment; cookie: string }) => {
       setHugMessage("")
       const params = { id, cookie, uid: profile?.id, cid: comment.commentId, sid: id, timestamp: Date.now() }
-      const response = await netease<{ code: number; msg?: string }>("/hug/comment", params)
+      const { data: response } = await axios.post<{ code: number; msg?: string }>("/hug/comment", undefined, { params })
       if (response.code !== 200) throw new Error(response.msg || "抱一抱失败")
-      const result = await netease<{ data?: { total?: number; count?: number; hugComments?: unknown[] } }>(
-        "/comment/hug/list", { ...params, page: 1, cursor: -1, idCursor: -1, pageSize: 100 },
-      ).catch(() => undefined)
+      const result = await axios.post<{ data?: { total?: number; count?: number; hugComments?: unknown[] } }>(
+        "/comment/hug/list",
+        undefined,
+        { params: { ...params, page: 1, cursor: -1, idCursor: -1, pageSize: 100 } },
+      ).then(({ data }) => data).catch(() => undefined)
       return result?.data?.total ?? result?.data?.count ?? result?.data?.hugComments?.length ?? 0
     },
     onSuccess: (count) => setHugMessage(count ? `抱一抱成功，已有 ${count} 人送出拥抱` : "抱一抱成功"),
@@ -186,10 +189,10 @@ export function CommentPage() {
     enabled: !!id && (type === 0 || type === 4),
     queryFn: async ({ signal }) => {
       if (type === 4) {
-        const { program } = await netease<{ program?: RadioProgram }>("/dj/program/detail", { id }, { signal })
+        const { data: { program } } = await axios.get<{ program?: RadioProgram }>("/dj/program/detail", { params: { id }, signal })
         return program ? episodeTrack(program) : null
       }
-      const { songs } = await netease<{ songs?: NeteaseSong[] }>("/song/detail", { ids: id }, { signal })
+      const { data: { songs } } = await axios.get<{ songs?: NeteaseSong[] }>("/song/detail", { params: { ids: id }, signal })
       return songs?.[0] ? toNeteaseTrack(songs[0]) : null
     },
   })

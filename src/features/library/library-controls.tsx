@@ -1,3 +1,4 @@
+import { neteaseAxios as axios } from "@/lib/browser-http"
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { libraryLabels, libraryRequest, useLibraryCollection, type LibraryKind } from "./library-queries"
+import { libraryLabels, useLibraryCollection, type LibraryKind } from "./library-queries"
 import { changePlaylistTracks, importTrackToCloud } from "./library-mutations"
 import { useLibrary } from "./library-context"
 import { PlaylistForm } from "./playlist-dialogs"
@@ -38,14 +39,19 @@ export function AccountControl() {
   const [menuOpen, setMenuOpen] = useState(false)
   const profileQuery = useQuery({
     queryKey: ["library", profile?.id, mode, "profile-detail"],
-    queryFn: ({ signal }) => libraryRequest<{ code: number; level?: number }>("/user/detail", { uid: profile?.id }, { signal, noCookie: mode === "uid" }),
+    queryFn: ({ signal }) => axios.get<{ code: number; level?: number }>("/user/detail", {
+      params: { uid: profile?.id, timestamp: Date.now() },
+      signal, netease: { noCookie: mode === "uid", checkCode: "library" },
+    }).then(({ data }) => data),
     enabled: menuOpen && Boolean(profile) && !isRestoring, staleTime: 300_000,
   })
   const subscriptions = useQuery({
     queryKey: ["library", profile?.id, mode, "profile-counts"],
-    queryFn: ({ signal }) => libraryRequest<{
+    queryFn: ({ signal }) => axios.get<{
       code: number; createdPlaylistCount?: number; subPlaylistCount?: number; albumCount?: number; artistCount?: number
-    }>("/user/subcount", {}, { signal }),
+    }>("/user/subcount", {
+      params: { timestamp: Date.now() }, signal, netease: { checkCode: "library" },
+    }).then(({ data }) => data),
     enabled: menuOpen && Boolean(profile) && mode !== "uid" && !isRestoring, staleTime: 60_000,
   })
   const count = subscriptions.data
@@ -136,8 +142,13 @@ export function LibraryResourceAction({ kind, id, subscribed, compact }: {
     if (!account) return
     setPending(true)
     try {
-      await libraryRequest(subscriptionPaths[kind], {
-        cookie: account.cookie, t: marked ? (kind === "radios" ? 0 : 2) : 1, ...kind === "radios" ? { rid: id } : kind === "videos" ? { mvid: id } : { id },
+      await axios.get(subscriptionPaths[kind], {
+        params: {
+          cookie: account.cookie, t: marked ? (kind === "radios" ? 0 : 2) : 1,
+          ...kind === "radios" ? { rid: id } : kind === "videos" ? { mvid: id } : { id },
+          timestamp: Date.now(),
+        },
+        netease: { checkCode: "library" },
       })
       await queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
       showNotice(marked ? "已取消" + verb : "已" + verb)
@@ -173,7 +184,9 @@ export function PlaylistLibraryActions({ playlistId, ownerId, subscribed, name, 
     if (!account || pending) return
     setPending(true)
     try {
-      await libraryRequest("/playlist/delete", { id, cookie: account.cookie })
+      await axios.get("/playlist/delete", {
+        params: { id, cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" },
+      })
       await queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
       setDialog(null)
       showNotice("已删除歌单")

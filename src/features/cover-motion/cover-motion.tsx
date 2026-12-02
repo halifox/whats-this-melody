@@ -3,7 +3,8 @@ import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "r
 
 import { LibraryContext } from "@/features/library/library-context"
 import type { PlayerTrack } from "@/features/player/player-context"
-import { netease, secureMediaUrl } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { secureMediaUrl } from "@/lib/netease"
 import { cn } from "@/lib/utils"
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)"
@@ -34,7 +35,7 @@ function OnlineCover({ accountId, trackId }: { accountId: string; trackId: strin
     retry: false,
     staleTime: 60_000,
     queryFn: async ({ signal }) => {
-      const result = await netease<{ data?: { videoPlayUrl?: string } }>("/song/dynamic/cover", { id: trackId }, { signal })
+      const { data: result } = await axios.get<{ data?: { videoPlayUrl?: string } }>("/song/dynamic/cover", { params: { id: trackId }, signal })
       const source = result?.data?.videoPlayUrl
       return typeof source === "string" && /^https?:\/\//i.test(source) ? secureMediaUrl(source) : null
     },

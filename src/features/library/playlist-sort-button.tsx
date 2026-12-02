@@ -1,3 +1,4 @@
+import { neteaseAxios as axios } from "@/lib/browser-http"
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowDown, ArrowUp } from "lucide-react"
@@ -5,7 +6,6 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { useLibrary } from "./library-context"
-import { libraryRequest } from "./library-queries"
 
 export function PlaylistSortButton({ tracks, playlistId, onSave }: {
   tracks: PlayerTrack[]; playlistId: string; onSave?: (tracks: PlayerTrack[]) => void | Promise<void>
@@ -19,9 +19,9 @@ export function PlaylistSortButton({ tracks, playlistId, onSave }: {
       else {
         const account = getActiveAccount()
         if (!account) throw new Error("请重新登录后再修改歌单")
-        await libraryRequest("/song/order/update", { cookie: account.cookie }, { method: "POST", body: new URLSearchParams({
+        await axios.post("/song/order/update", new URLSearchParams({
           pid: playlistId, ids: JSON.stringify(sequence.map(({ id }) => Number(id))),
-        }) })
+        }), { params: { cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" } })
         queryClient.setQueryData(["library", profile?.id, mode, "likedTracks", playlistId], sequence)
         await queryClient.invalidateQueries({ queryKey: ["playlist", playlistId] })
       }

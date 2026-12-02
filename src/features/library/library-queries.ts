@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
-import { netease, secureMediaUrl, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { secureMediaUrl, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 import { useLibrary } from "./library-context"
 
 export type LibraryKind = "playlists" | "albums" | "artists" | "videos" | "radios"
@@ -44,29 +45,6 @@ export interface LibraryItem {
   videoType?: number
 }
 
-interface ServiceResponse {
-  code?: number
-  message?: string
-  msg?: string
-  status?: number
-  body?: { code?: number; message?: string; msg?: string }
-}
-
-export function checkLibraryResult(result: ServiceResponse) {
-  const code = result.body?.code ?? result.code ?? result.status ?? 200
-  if (code !== 200) throw new Error(result.body?.message || result.body?.msg || result.message || result.msg || `操作失败（${code}）`)
-}
-
-export type LibraryParams = Parameters<typeof netease>[1]
-
-export async function libraryRequest<T extends ServiceResponse = ServiceResponse>(
-  path: string, params: LibraryParams = {}, options?: Parameters<typeof netease>[2],
-) {
-  const result = await netease<T>(path, { ...params, timestamp: Date.now() }, options)
-  checkLibraryResult(result)
-  return result
-}
-
 const libraryEndpoints: Record<LibraryKind, { path: string; field: "playlist" | "djRadios" | "data" }> = {
   playlists: { path: "/user/playlist", field: "playlist" },
   albums: { path: "/album/sublist", field: "data" },
@@ -75,7 +53,7 @@ const libraryEndpoints: Record<LibraryKind, { path: string; field: "playlist" | 
   radios: { path: "/dj/sublist", field: "djRadios" },
 }
 
-interface CollectionResponse extends ServiceResponse {
+interface CollectionResponse {
   playlist?: RemoteItem[]
   data?: RemoteItem[]
   djRadios?: RemoteItem[]
@@ -105,9 +83,10 @@ export async function fetchLibraryCollection(kind: LibraryKind, uid: string, pub
   const items = new Map<string, LibraryItem>()
   const limit = publicOnly ? 30 : 50
   for (let offset = 0; ; offset += limit) {
-    const result = await libraryRequest<CollectionResponse>(path, {
-      uid: kind === "playlists" ? uid : undefined, limit, offset,
-    }, { signal, noCookie: publicOnly })
+    const { data: result } = await axios.get<CollectionResponse>(path, {
+      params: { uid: kind === "playlists" ? uid : undefined, limit, offset, timestamp: Date.now() },
+      signal, netease: { noCookie: publicOnly, checkCode: "library" },
+    })
     const page = result[field] ?? []
     const previousSize = items.size
     for (const data of page) {
@@ -135,9 +114,10 @@ export async function fetchLikedSongs(playlistId: string, signal?: AbortSignal, 
   const unique = new Set<string>()
   const limit = 500
   for (let offset = 0; ; offset += limit) {
-    const { songs = [] } = await libraryRequest<ServiceResponse & { songs?: NeteaseSong[] }>(
-      "/playlist/track/all", { id: playlistId, offset, limit }, { signal, noCookie: publicOnly },
-    )
+    const { data: { songs = [] } } = await axios.get<{ songs?: NeteaseSong[] }>("/playlist/track/all", {
+      params: { id: playlistId, offset, limit, timestamp: Date.now() },
+      signal, netease: { noCookie: publicOnly, checkCode: "library" },
+    })
     const count = tracks.length
     for (const song of songs) {
       const track = toNeteaseTrack(song)
@@ -150,9 +130,9 @@ export async function fetchLikedSongs(playlistId: string, signal?: AbortSignal, 
 }
 
 export async function fetchDailySongs(signal?: AbortSignal) {
-  const { data } = await libraryRequest<ServiceResponse & { data?: { dailySongs?: NeteaseSong[] } }>(
-    "/recommend/songs", {}, { signal },
-  )
+  const { data: { data } } = await axios.get<{ data?: { dailySongs?: NeteaseSong[] } }>("/recommend/songs", {
+    params: { timestamp: Date.now() }, signal, netease: { checkCode: "library" },
+  })
   return (data?.dailySongs ?? []).map(toNeteaseTrack)
 }
 
@@ -172,9 +152,11 @@ export async function fetchCloudSongs(signal?: AbortSignal) {
   let maxSize = 0
   let count = 0
   for (let offset = 0; ; offset += limit) {
-    const response = await libraryRequest<ServiceResponse & {
+    const { data: response } = await axios.get<{
       data?: CloudSong[]; hasMore?: boolean; count?: number; size?: string | number; maxSize?: string | number
-    }>("/user/cloud", { offset, limit }, { signal })
+    }>("/user/cloud", {
+      params: { offset, limit, timestamp: Date.now() }, signal, netease: { checkCode: "library" },
+    })
     const previousSize = tracks.length
     size = Number(response.size ?? size)
     maxSize = Number(response.maxSize ?? maxSize)
@@ -196,8 +178,9 @@ export async function fetchCloudSongs(signal?: AbortSignal) {
 }
 
 export async function fetchHeartbeatTracks(seedId: string, playlistId: string, signal?: AbortSignal, cookie?: string) {
-  const { data } = await libraryRequest<ServiceResponse & { data?: NeteaseSong[] }>(
-    "/playmode/intelligence/list", { id: seedId, pid: playlistId, cookie }, { signal },
-  )
+  const { data: { data } } = await axios.get<{ data?: NeteaseSong[] }>("/playmode/intelligence/list", {
+    params: { id: seedId, pid: playlistId, cookie, timestamp: Date.now() },
+    signal, netease: { checkCode: "library" },
+  })
   return (data ?? []).map(toNeteaseTrack)
 }

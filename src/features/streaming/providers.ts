@@ -1,5 +1,5 @@
 import { md5 } from "js-md5"
-import { externalHttp } from "@/lib/browser-http"
+import { streamingAxios as axios } from "@/lib/browser-http"
 import type { PlayerTrack } from "@/features/player/engine/player"
 
 export type ServerType = "navidrome" | "subsonic" | "opensubsonic" | "jellyfin" | "emby"
@@ -109,28 +109,15 @@ function timestamp(milliseconds: number) {
   return `[${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(fraction).padStart(2, "0")}]`
 }
 
-interface JsonRequestOptions {
-  signal?: AbortSignal
-  method?: "POST"
-  data?: string
-  headers?: Record<string, string>
+type SubsonicResponse<T> = {
+  "subsonic-response"?: T & { status: string; error?: { message?: string } }
 }
 
-async function json<T>(url: URL, options?: JsonRequestOptions): Promise<T> {
-  const response = await externalHttp(url, {
-    ...options,
-    credentials: "same-origin",
-    fetchOptions: { referrerPolicy: "no-referrer" },
-  }).catch((error: unknown) => {
-    if (options?.signal?.aborted) throw error
-    throw new Error("无法连接到服务器，请检查地址、HTTPS 和跨域访问设置", { cause: error })
-  })
-  if (!response.ok) {
-    response.discard()
-    if (response.status === 401 || response.status === 403) throw new Error("服务器拒绝访问，请检查账号和密码")
-    throw new Error(`服务器返回 HTTP ${response.status}`)
-  }
-  return response.json() as Promise<T>
+function unwrapSubsonic<T>(result: SubsonicResponse<T>): T {
+  const envelope = result["subsonic-response"]
+  if (!envelope) throw new Error("服务器未返回 Subsonic 响应")
+  if (envelope.status !== "ok") throw new Error(envelope.error?.message || "Subsonic 请求失败")
+  return envelope
 }
 
 function subsonic(config: ServerConfig, base: string): StreamingProvider {
@@ -141,17 +128,6 @@ function subsonic(config: ServerConfig, base: string): StreamingProvider {
       u: config.username, t: md5(config.password + salt), s: salt, v: "1.16.1", c: "MusicWeb", f: "json", ...params,
     }).toString()
     return url
-  }
-
-  async function request<T>(endpoint: string, params?: Record<string, string>, signal?: AbortSignal): Promise<T> {
-    const result = await json<{ "subsonic-response"?: T & {
-      status: string
-      error?: { message?: string }
-    } }>(address(endpoint, params), { signal })
-    const envelope = result["subsonic-response"]
-    if (!envelope) throw new Error("服务器未返回 Subsonic 响应")
-    if (envelope.status !== "ok") throw new Error(envelope.error?.message || "Subsonic 请求失败")
-    return envelope
   }
 
   function artworkUrl({ id }: ArtworkReference) {
@@ -175,31 +151,44 @@ function subsonic(config: ServerConfig, base: string): StreamingProvider {
     playbackUrl,
     artworkUrl,
     async connect() {
-      const result = await request<{ version: string; serverVersion?: string }>("ping")
+      const { data } = await axios.get<SubsonicResponse<{ version: string; serverVersion?: string }>>(
+        address("ping").href,
+      )
+      const result = unwrapSubsonic(data)
       return { version: result.serverVersion ?? result.version }
     },
     async songs({ offset, limit, signal }) {
-      const result = await request<{ searchResult3?: { song?: SubsonicSong[] } }>("search3", {
-        query: "", songOffset: String(offset), songCount: String(limit), artistCount: "0", albumCount: "0",
-      }, signal)
+      const { data } = await axios.get<SubsonicResponse<{ searchResult3?: { song?: SubsonicSong[] } }>>(
+        address("search3", {
+          query: "", songOffset: String(offset), songCount: String(limit), artistCount: "0", albumCount: "0",
+        }).href, { signal },
+      )
+      const result = unwrapSubsonic(data)
       const tracks = (result.searchResult3?.song ?? []).map(toTrack)
       return { tracks, nextOffset: tracks.length === limit ? offset + tracks.length : undefined }
     },
     async playlists(signal) {
-      const result = await request<{ playlists?: { playlist?: SubsonicPlaylist[] } }>("getPlaylists", undefined, signal)
+      const { data } = await axios.get<SubsonicResponse<{ playlists?: { playlist?: SubsonicPlaylist[] } }>>(
+        address("getPlaylists").href, { signal },
+      )
+      const result = unwrapSubsonic(data)
       return (result.playlists?.playlist ?? []).map((list) => ({
         id: list.id, name: list.name, artwork: list.coverArt ? { id: list.coverArt } : undefined, description: list.comment, count: list.songCount,
       }))
     },
     async playlistTracks(id, signal) {
-      const result = await request<{ playlist: { entry?: SubsonicSong[] } }>("getPlaylist", { id }, signal)
+      const { data } = await axios.get<SubsonicResponse<{ playlist: { entry?: SubsonicSong[] } }>>(
+        address("getPlaylist", { id }).href, { signal },
+      )
+      const result = unwrapSubsonic(data)
       return (result.playlist.entry ?? []).map(toTrack)
     },
     async lyrics(id, track, signal) {
       try {
-        const result = await request<{ lyricsList?: {
+        const { data } = await axios.get<SubsonicResponse<{ lyricsList?: {
           structuredLyrics?: { synced?: boolean; line: { start?: number; value: string }[] }[]
-        } }>("getLyricsBySongId", { id }, signal)
+        } }>>(address("getLyricsBySongId", { id }).href, { signal })
+        const result = unwrapSubsonic(data)
         const candidates = result.lyricsList?.structuredLyrics ?? []
         const lyric = candidates.find((entry) => entry.synced && entry.line?.length)
           ?? candidates.find((entry) => entry.line?.length)
@@ -210,9 +199,11 @@ function subsonic(config: ServerConfig, base: string): StreamingProvider {
       } catch (error) {
         if (signal?.aborted) throw error
       }
-      const result = await request<{ lyrics?: { content?: string }; lyricsList?: { lyrics?: { content?: string }[] } }>(
-        "getLyrics", { artist: track.artists[0]?.name ?? "", title: track.title }, signal,
+      const { data } = await axios.get<SubsonicResponse<{ lyrics?: { content?: string }; lyricsList?: { lyrics?: { content?: string }[] } }>>(
+        address("getLyrics", { artist: track.artists[0]?.name ?? "", title: track.title }).href,
+        { signal },
       )
+      const result = unwrapSubsonic(data)
       return result.lyrics?.content ?? result.lyricsList?.lyrics?.[0]?.content
     },
   }
@@ -225,14 +216,10 @@ function mediaServer(config: ServerConfig, base: string): StreamingProvider {
     return url
   }
 
-  function request<T>(path: string, params?: Record<string, string>, options?: JsonRequestOptions) {
-    const scheme = config.type === "emby" ? "Emby" : "MediaBrowser"
-    const auth = `${scheme} Client="Music Web", Device="Browser", DeviceId="music-web", Version="1.0"`
-    const headers: Record<string, string> = {
-      "X-Emby-Authorization": config.accessToken ? `${auth}, Token="${config.accessToken}"` : auth,
-    }
-    if (options?.data) headers["Content-Type"] = "application/json"
-    return json<T>(address(path, params), { ...options, headers })
+  const scheme = config.type === "emby" ? "Emby" : "MediaBrowser"
+  const auth = `${scheme} Client="Music Web", Device="Browser", DeviceId="music-web", Version="1.0"`
+  const mediaRequest = {
+    headers: { "X-Emby-Authorization": config.accessToken ? `${auth}, Token="${config.accessToken}"` : auth },
   }
 
   function userItems() {
@@ -282,42 +269,45 @@ function mediaServer(config: ServerConfig, base: string): StreamingProvider {
     playbackUrl,
     artworkUrl,
     async connect() {
-      const result = await request<{ AccessToken?: string; User?: { Id: string } }>("Users/AuthenticateByName", undefined, {
-        method: "POST", data: JSON.stringify({ Username: config.username, Pw: config.password }),
-      })
+      const { data: result } = await axios.post<{ AccessToken?: string; User?: { Id: string } }>(
+        address("Users/AuthenticateByName").href,
+        { Username: config.username, Pw: config.password },
+        mediaRequest,
+      )
       if (!result.AccessToken || !result.User?.Id) throw new Error("服务器未返回有效的登录凭据")
-      const info = await request<{ Version?: string }>("System/Info/Public")
+      const { data: info } = await axios.get<{ Version?: string }>(address("System/Info/Public").href, mediaRequest)
       return { accessToken: result.AccessToken, userId: result.User.Id, version: info.Version }
     },
     async songs({ offset, limit, signal }) {
-      const result = await request<{ Items?: MediaItem[]; TotalRecordCount?: number }>(userItems(), {
+      const { data: result } = await axios.get<{ Items?: MediaItem[]; TotalRecordCount?: number }>(address(userItems(), {
         UserId: config.userId ?? "", IncludeItemTypes: "Audio", Recursive: "true", SortBy: "DateCreated",
         SortOrder: "Descending", StartIndex: String(offset), Limit: String(limit),
-      }, { signal })
+      }).href, { ...mediaRequest, signal })
       const tracks = (result.Items ?? []).map(toTrack)
       const end = offset + tracks.length
       const hasMore = result.TotalRecordCount === undefined ? tracks.length === limit : end < result.TotalRecordCount
       return { tracks, nextOffset: tracks.length && hasMore ? end : undefined }
     },
     async playlists(signal) {
-      const result = await request<{ Items?: MediaItem[] }>(userItems(), {
+      const { data: result } = await axios.get<{ Items?: MediaItem[] }>(address(userItems(), {
         UserId: config.userId ?? "", IncludeItemTypes: "Playlist", Recursive: "true", SortBy: "SortName",
         Fields: "Overview,ChildCount",
-      }, { signal })
+      }).href, { ...mediaRequest, signal })
       return (result.Items ?? []).filter((item) => !item.Type || item.Type === "Playlist").map((item) => ({
         id: item.Id, name: item.Name, description: item.Overview, count: item.ChildCount,
         artwork: item.ImageTags?.Primary ? { id: item.Id, tag: item.ImageTags.Primary } : undefined,
       }))
     },
     async playlistTracks(id, signal) {
-      const result = await request<{ Items?: MediaItem[] }>(
-        `Playlists/${encodeURIComponent(id)}/Items`, { UserId: config.userId ?? "" }, { signal },
+      const { data: result } = await axios.get<{ Items?: MediaItem[] }>(
+        address(`Playlists/${encodeURIComponent(id)}/Items`, { UserId: config.userId ?? "" }).href,
+        { ...mediaRequest, signal },
       )
       return (result.Items ?? []).filter((item) => !item.Type || item.Type === "Audio").map(toTrack)
     },
     async lyrics(id, _track, signal) {
-      const result = await request<{ Lyrics?: { Text: string; Start?: number }[] }>(
-        `Audio/${encodeURIComponent(id)}/Lyrics`, undefined, { signal },
+      const { data: result } = await axios.get<{ Lyrics?: { Text: string; Start?: number }[] }>(
+        address(`Audio/${encodeURIComponent(id)}/Lyrics`).href, { ...mediaRequest, signal },
       )
       return result.Lyrics?.map(({ Text, Start }) =>
         Start === undefined ? Text : timestamp(Start / 10_000) + Text).join("\n")

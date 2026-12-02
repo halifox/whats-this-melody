@@ -1,8 +1,8 @@
 import { useMemo } from "react";
+import { isAxiosError } from "axios";
 import { useQuery } from "@tanstack/react-query";
 import { usePreferences } from "@/features/settings/preferences";
-import { externalHttp } from "@/lib/browser-http";
-import { netease } from "@/lib/netease";
+import { externalAxios, neteaseAxios } from "@/lib/browser-http";
 import type { PlayerTrack } from "@/features/player/engine/player";
 import { loadStreamingLyrics } from "@/features/streaming/servers";
 import { buildLyrics, matchesLyricFilter, parseTtml, type LyricResponse } from "./lyrics";
@@ -18,8 +18,8 @@ export async function loadTrackLyrics(track: PlayerTrack, signal?: AbortSignal) 
     }
     return parsed;
   }
-  const response = await netease<LyricResponse>("/lyric/new", { id: track.id }, { signal });
-  return buildLyrics(response);
+  const { data } = await neteaseAxios.get<LyricResponse>("/lyric/new", { params: { id: track.id }, signal });
+  return buildLyrics(data);
 }
 
 function getTtmlUrl(template: string, id: string) {
@@ -50,14 +50,14 @@ export function useTrackLyrics(track?: PlayerTrack, enabled = true) {
     staleTime: 30 * 60 * 1000,
     retry: false,
     queryFn: async ({ signal }) => {
-      const response = await externalHttp(url!, { signal });
-      if (!response.ok) {
-        response.discard();
-        return null;
+      try {
+        const { data: content } = await externalAxios.get<string>(url!, { signal });
+        const lines = parseTtml(content);
+        return lines.length ? { content, lines } : null;
+      } catch (error) {
+        if (isAxiosError(error) && error.response) return null;
+        throw error;
       }
-      const content = await response.text();
-      const lines = parseTtml(content);
-      return lines.length ? { content, lines } : null;
     },
   });
   const selectedTtml = !!ttml.data?.lines.length;

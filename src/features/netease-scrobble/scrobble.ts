@@ -1,5 +1,5 @@
 import type { PlayerTrack } from "@/features/player/engine/player"
-import { netease } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
 
 export interface ScrobblePlayback {
   playbackId: number
@@ -33,8 +33,10 @@ interface ServiceResult {
 }
 
 export async function submitScrobble(data: ScrobbleData, cookie: string, signal: AbortSignal) {
-  const result = await netease<ServiceResult & { details?: { startplay?: ServiceResult; play?: ServiceResult } }>(
-    "/scrobble", { ...data, cookie, timestamp: Date.now() }, { signal },
+  const { data: result } = await axios.post<ServiceResult & { details?: { startplay?: ServiceResult; play?: ServiceResult } }>(
+    "/scrobble",
+    undefined,
+    { params: { ...data, cookie, timestamp: Date.now() }, signal },
   )
   const stages = [result.details?.startplay, result.details?.play]
   const failure = stages.find((stage) => stage?.code !== undefined && stage.code !== 200)

@@ -6,7 +6,8 @@ import { useSearchParams, usePathname } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { catalogRequest, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
 import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover, type CatalogEntry } from "./catalog-content"
 import { catalogCover, catalogHref } from "./catalog-model"
@@ -59,8 +60,9 @@ function DiscoverPlaylists() {
   const categories = useQuery({
     queryKey: ["netease", "playlist-categories", highQuality],
     queryFn: async ({ signal }) => {
-      const data = await catalogRequest<{ tags?: { name: string }[]; sub?: { name: string }[] }>(
-        highQuality ? "/playlist/highquality/tags" : "/playlist/catlist", {}, { signal },
+      const { data } = await axios.get<{ tags?: { name: string }[]; sub?: { name: string }[] }>(
+        highQuality ? "/playlist/highquality/tags" : "/playlist/catlist",
+        { signal, netease: { checkCode: "catalog" } },
       )
       return (data.tags ?? data.sub ?? []).map((entry) => entry.name)
     },
@@ -68,11 +70,10 @@ function DiscoverPlaylists() {
   const lists = useInfiniteQuery({
     queryKey: ["netease", "discover-playlists", cat, highQuality],
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => catalogRequest<{ playlists?: (CatalogEntry & { updateTime: number })[]; more?: boolean }>(
+    queryFn: ({ pageParam, signal }) => axios.get<{ playlists?: (CatalogEntry & { updateTime: number })[]; more?: boolean }>(
       highQuality ? "/top/playlist/highquality" : "/top/playlist",
-      { cat, limit: perPage, ...(highQuality ? { before: pageParam || undefined } : { offset: pageParam }) },
-      { signal },
-    ),
+      { params: { cat, limit: perPage, ...(highQuality ? { before: pageParam || undefined } : { offset: pageParam }) }, signal, netease: { checkCode: "catalog" } },
+    ).then(({ data }) => data),
     getNextPageParam: ({ playlists, more }, _pages, param) => more && playlists?.length
       ? highQuality ? playlists.at(-1)?.updateTime : param + perPage
       : undefined,
@@ -98,7 +99,10 @@ function DiscoverPlaylists() {
 function DiscoverToplists() {
   const top = useQuery({
     queryKey: ["netease", "toplists"],
-    queryFn: ({ signal }) => catalogRequest<{ list?: (CatalogEntry & { ToplistType?: string; tracks?: { first: string; second: string }[] })[] }>("/toplist/detail", {}, { signal }),
+    queryFn: ({ signal }) => axios.get<{ list?: (CatalogEntry & { ToplistType?: string; tracks?: { first: string; second: string }[] })[] }>(
+      "/toplist/detail",
+      { signal, netease: { checkCode: "catalog" } },
+    ).then(({ data }) => data),
   })
   const entries = top.data?.list ?? []
   const official = entries.filter((entry) => entry.ToplistType !== undefined)
@@ -164,9 +168,10 @@ function DiscoverArtists() {
   const artists = useInfiniteQuery({
     queryKey: ["netease", "discover-artists", area, type, initial],
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => catalogRequest<{ artists?: CatalogEntry[]; more?: boolean }>(
-      "/artist/list", { area, type, initial, offset: pageParam, limit: perPage }, { signal },
-    ),
+    queryFn: ({ pageParam, signal }) => axios.get<{ artists?: CatalogEntry[]; more?: boolean }>(
+      "/artist/list",
+      { params: { area, type, initial, offset: pageParam, limit: perPage }, signal, netease: { checkCode: "catalog" } },
+    ).then(({ data }) => data),
     getNextPageParam: ({ artists, more }, _pages, offset) => more && artists?.length ? offset + perPage : undefined,
   })
   const entries = artists.data?.pages.flatMap((page) => page.artists ?? []) ?? []
@@ -205,9 +210,10 @@ function DiscoverNewMusic() {
   const music = useInfiniteQuery({
     queryKey: ["netease", "discover-new", songs, area.album],
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => catalogRequest<{ albums?: CatalogEntry[]; data?: NeteaseSong[]; total?: number }>(
-      songs ? "/top/song" : "/album/new", songs ? { type: area.song } : { cat: area.album, limit: perPage, offset: pageParam }, { signal },
-    ),
+    queryFn: ({ pageParam, signal }) => axios.get<{ albums?: CatalogEntry[]; data?: NeteaseSong[]; total?: number }>(
+      songs ? "/top/song" : "/album/new",
+      { params: songs ? { type: area.song } : { cat: area.album, limit: perPage, offset: pageParam }, signal, netease: { checkCode: "catalog" } },
+    ).then(({ data }) => data),
     getNextPageParam: ({ total, albums }, _pages, offset) => !songs && albums?.length && (total ?? 0) > offset + perPage
       ? offset + perPage : undefined,
   })

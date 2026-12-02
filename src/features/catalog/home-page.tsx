@@ -6,7 +6,7 @@ import Link from "next/link"
 
 import { useLibrary } from "@/features/library/library-context"
 import { usePreferences } from "@/features/settings/preferences"
-import { catalogRequest } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
 
 import { CatalogGrid, CatalogState, type CatalogEntry, type CatalogKind } from "./catalog-content"
 
@@ -25,11 +25,17 @@ type HomeSection = keyof typeof home
 async function recommendations(section: HomeSection, signal: AbortSignal): Promise<CatalogEntry[]> {
   switch (section) {
     case "playlist": {
-      const { result } = await catalogRequest<{ result?: CatalogEntry[] }>("/personalized", { limit: 21 }, { signal })
+      const { data: { result } } = await axios.get<{ result?: CatalogEntry[] }>(
+        "/personalized",
+        { params: { limit: 21 }, signal, netease: { checkCode: "catalog" } },
+      )
       return result?.filter((entry) => !entry.name.includes("私人雷达")).slice(0, 20) ?? []
     }
     case "radar": {
-      const lists = await Promise.allSettled(radarIds.map((id) => catalogRequest<{ playlist?: CatalogEntry }>("/playlist/detail", { id, s: 0 }, { signal })))
+      const lists = await Promise.allSettled(radarIds.map((id) => axios.get<{ playlist?: CatalogEntry }>(
+        "/playlist/detail",
+        { params: { id, s: 0 }, signal, netease: { checkCode: "catalog" } },
+      ).then(({ data }) => data)))
       const available = lists.flatMap((entry) => entry.status === "fulfilled" && entry.value.playlist ? [entry.value.playlist] : [])
       if (!available.length) {
         const failure = lists.find((entry) => entry.status === "rejected")
@@ -38,19 +44,28 @@ async function recommendations(section: HomeSection, signal: AbortSignal): Promi
       return available
     }
     case "artist": {
-      const { artists } = await catalogRequest<{ artists?: CatalogEntry[] }>("/top/artists", { limit: 6 }, { signal })
+      const { data: { artists } } = await axios.get<{ artists?: CatalogEntry[] }>(
+        "/top/artists",
+        { params: { limit: 6 }, signal, netease: { checkCode: "catalog" } },
+      )
       return artists ?? []
     }
     case "video": {
-      const { data } = await catalogRequest<{ data?: CatalogEntry[] }>("/mv/all", { limit: 12 }, { signal })
-      return data ?? []
+      const { data: { data: videos } } = await axios.get<{ data?: CatalogEntry[] }>(
+        "/mv/all",
+        { params: { limit: 12 }, signal, netease: { checkCode: "catalog" } },
+      )
+      return videos ?? []
     }
     case "radio": {
-      const { djRadios } = await catalogRequest<{ djRadios?: CatalogEntry[] }>("/dj/recommend", {}, { signal })
+      const { data: { djRadios } } = await axios.get<{ djRadios?: CatalogEntry[] }>("/dj/recommend", { signal, netease: { checkCode: "catalog" } })
       return djRadios ?? []
     }
     case "album": {
-      const { albums } = await catalogRequest<{ albums?: CatalogEntry[] }>("/album/new", { cat: "ALL", limit: 12 }, { signal })
+      const { data: { albums } } = await axios.get<{ albums?: CatalogEntry[] }>(
+        "/album/new",
+        { params: { cat: "ALL", limit: 12 }, signal, netease: { checkCode: "catalog" } },
+      )
       return albums ?? []
     }
   }

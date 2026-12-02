@@ -8,8 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import type { PlayerTrack } from "@/features/player/engine/player";
 import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/lib/netease-quality";
 import { songLevels, usePreferences, type SongLevel } from "@/features/settings/preferences";
-import { externalHttp } from "@/lib/browser-http";
-import { netease, secureMediaUrl } from "@/lib/netease";
+import { downloadAxios, neteaseAxios } from "@/lib/browser-http";
+import { secureMediaUrl } from "@/lib/netease";
 import { exportLrc } from "./lyrics";
 import { loadTrackLyrics } from "./lyric-query";
 import { resolveStreamingUrl } from "@/features/streaming/servers";
@@ -24,21 +24,17 @@ async function downloadTrack(track: PlayerTrack, options: { quality: SongLevel; 
   let url = track.source === "streaming" ? resolveStreamingUrl(track) : track.url;
   let extension = url?.match(/\.([a-z0-9]{1,5})(?:[?#]|$)/i)?.[1];
   if ((!track.source || track.source === "netease") && !url) {
-    const result = await netease<{ message?: string; data?: { url?: string; type?: string } }>("/song/download/url/v1", {
-      id: track.id, level: options.quality, timestamp: Date.now(),
+    const { data: result } = await neteaseAxios.get<{ message?: string; data?: { url?: string; type?: string } }>("/song/download/url/v1", {
+      params: { id: track.id, level: options.quality, timestamp: Date.now() },
     });
     url = secureMediaUrl(result.data?.url);
     extension = result.data?.type;
     if (!url) throw new Error(result.message ?? "当前音质没有可用的下载地址");
   }
   if (!url) throw new Error("音乐来源未提供下载地址");
-  const response = await externalHttp(url, { fetchOptions: { referrerPolicy: "no-referrer" } });
-  if (!response.ok) {
-    response.discard();
-    throw new Error(`下载失败（${response.status}）`);
-  }
+  const { data } = await downloadAxios.get<Blob>(url);
   const name = filename([track.artists.map(({ name }) => name).join("、"), track.title].filter(Boolean).join(" - "));
-  saveFile(await response.blob(), `${name}.${extension?.replace(/[^a-z0-9]/gi, "").toLowerCase() || "mp3"}`);
+  saveFile(data, `${name}.${extension?.replace(/[^a-z0-9]/gi, "").toLowerCase() || "mp3"}`);
   if (options.lyrics) {
     const lyrics = await loadTrackLyrics(track);
     const lines = lyrics.lines.length ? lyrics.lines : lyrics.wordLines;

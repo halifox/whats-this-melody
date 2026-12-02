@@ -1,6 +1,7 @@
+import { lastfmAxios as axios } from '@/lib/browser-http'
 import { useEffect, useRef } from 'react'
 import { usePlayer } from '@/features/player/player-context'
-import { disconnectLastfm, LastfmError, lastfmRequest, scrobbleThreshold } from './lastfm'
+import { disconnectLastfm, LastfmError, lastfmUrl, signLastfmParams, scrobbleThreshold } from './lastfm'
 import { getPreferences, usePreferences } from './preferences'
 
 type Listening = {
@@ -29,20 +30,21 @@ export function LastfmPlayback() {
     const fields: Record<string, string> = { sk: lastfm.sessionKey, track: current.title, artist: current.artists[0].name }
     if (current.album?.name) fields.album = current.album.name
     if (fullDuration > 0) fields.duration = String(Math.floor(fullDuration))
-    const report = (method: string, params: Record<string, string>) => lastfmRequest(lastfm, method, params, true).catch((error: unknown) => {
+    const handleReportError = (error: unknown) => {
       if (error instanceof LastfmError && [4, 9, 26, 401].includes(error.code) && getPreferences().lastfm.sessionKey === lastfm.sessionKey) disconnectLastfm()
-    })
+    }
     track.startedAt = performance.now()
     if (lastfm.nowPlayingEnabled && !track.presenceSent) {
       track.presenceSent = true
       track.timestamp = Math.floor(Date.now() / 1000)
-      void report('track.updateNowPlaying', fields)
+      void axios.post(lastfmUrl, signLastfmParams(lastfm, 'track.updateNowPlaying', fields)).catch(handleReportError)
     }
     const threshold = scrobbleThreshold(fullDuration)
     function scrobble() {
       if (track.reported || !lastfm.scrobbleEnabled) return
       track.reported = true
-      void report('track.scrobble', { ...fields, timestamp: String(track.timestamp) })
+      const params = { ...fields, timestamp: String(track.timestamp) }
+      void axios.post(lastfmUrl, signLastfmParams(lastfm, 'track.scrobble', params)).catch(handleReportError)
     }
     const timer = lastfm.scrobbleEnabled && !track.reported && Number.isFinite(threshold)
       ? window.setTimeout(scrobble, Math.max(0, threshold - track.elapsed) * 1000)

@@ -6,7 +6,7 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation"
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { usePreferences } from '@/features/settings/preferences'
-import { netease } from '@/lib/netease'
+import { neteaseAxios as axios } from '@/lib/browser-http'
 
 const historyKey = 'music.search-history'
 const limit = 30
@@ -47,7 +47,7 @@ export function SiteSearch() {
 
   const defaultSearch = useQuery({
     queryKey: ['search-default', preferences.realIP, preferences.useRealIP],
-    queryFn: ({ signal }) => netease<{ data?: { showKeyword?: string; realkeyword?: string } }>('/search/default', {}, { signal }),
+    queryFn: ({ signal }) => axios.get<{ data?: { showKeyword?: string; realkeyword?: string } }>('/search/default', { signal }).then(({ data }) => data),
     enabled: preferences.enableSearchKeyword,
     staleTime: 60_000,
     retry: false,
@@ -55,13 +55,16 @@ export function SiteSearch() {
   const defaultKeyword = preferences.enableSearchKeyword ? defaultSearch.data?.data : undefined
   const hot = useQuery({
     queryKey: ['search-hot', preferences.realIP, preferences.useRealIP],
-    queryFn: ({ signal }) => netease<{ data?: { searchWord: string }[] }>('/search/hot/detail', {}, { signal }),
+    queryFn: ({ signal }) => axios.get<{ data?: { searchWord: string }[] }>('/search/hot/detail', { signal }).then(({ data }) => data),
     enabled: focused && !typed && preferences.showHotSearch,
     staleTime: 15 * 60 * 1000,
   })
   const suggestions = useQuery({
     queryKey: ['search-suggestions', preferences.realIP, preferences.useRealIP, debounced],
-    queryFn: ({ signal }) => netease<{ result?: { allMatch?: { keyword: string }[] } }>('/search/suggest', { keywords: debounced, type: 'mobile' }, { signal }),
+    queryFn: ({ signal }) => axios.get<{ result?: { allMatch?: { keyword: string }[] } }>(
+      '/search/suggest',
+      { params: { keywords: debounced, type: 'mobile' }, signal },
+    ).then(({ data }) => data),
     enabled: focused && Boolean(debounced) && preferences.enableSearchKeyword,
   })
   const suggestionTerms = preferences.enableSearchKeyword && typed === debounced ? suggestions.data?.result?.allMatch?.slice(0, 8) ?? [] : []

@@ -13,6 +13,7 @@ import { CatalogState, CatalogTabs, CatalogTracks, Cover } from "@/features/cata
 import { usePlayer } from "@/features/player/player-context"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { SongActions } from "@/features/song-actions"
+import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 import { HeartbeatModeButton } from "./heartbeat-mode-button"
 import { PlaylistSortButton } from "./playlist-sort-button"
@@ -20,7 +21,7 @@ import { useLibrary } from "./library-context"
 import { CreatePlaylistButton, PlaylistLibraryActions } from "./library-controls"
 import { changePlaylistTracks } from "./library-mutations"
 import {
-  fetchCloudSongs, fetchDailySongs, fetchLikedSongs, libraryLabels, libraryRequest, useLibraryCollection,
+  fetchCloudSongs, fetchDailySongs, fetchLikedSongs, libraryLabels, useLibraryCollection,
   type LibraryItem, type LibraryKind,
 } from "./library-queries"
 
@@ -136,7 +137,9 @@ export function DailySongsPage() {
     if (!requireAccount()) return
     const account = getActiveAccount()
     if (!account) return
-    await libraryRequest("/recommend/songs/dislike", { id: song.id, cookie: account.cookie })
+    await axios.get("/recommend/songs/dislike", {
+      params: { id: song.id, cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" },
+    })
     queryClient.setQueryData<PlayerTrack[]>(key, (previous) => previous?.filter((track) => track.id !== song.id))
     showNotice("已减少此类歌曲推荐")
   }
@@ -197,7 +200,9 @@ function CloudMatchDialog({ track, close, onMatched }: { track: PlayerTrack; clo
     setPending(true)
     setError("")
     try {
-      const result = await libraryRequest<{ code: number; songs?: NeteaseSong[] }>("/song/detail", { ids: id })
+      const { data: result } = await axios.get<{ songs?: NeteaseSong[] }>("/song/detail", {
+        params: { ids: id, timestamp: Date.now() }, netease: { checkCode: "library" },
+      })
       if (!result.songs?.[0]) throw new Error("未找到该歌曲")
       setMatch(toNeteaseTrack(result.songs[0]))
     } catch (reason) {
@@ -214,7 +219,9 @@ function CloudMatchDialog({ track, close, onMatched }: { track: PlayerTrack; clo
     setPending(true)
     setError("")
     try {
-      await libraryRequest("/cloud/match", { uid: profile?.id, sid: track.id, asid: match.id, cookie: account.cookie })
+      await axios.get("/cloud/match", {
+        params: { uid: profile?.id, sid: track.id, asid: match.id, cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" },
+      })
       showNotice("歌曲信息纠正成功")
       onMatched()
       close()
@@ -261,7 +268,9 @@ export function CloudPage() {
       const account = getActiveAccount()
       if (!account) return
       const ids = tracks.map(({ id }) => id)
-      await libraryRequest("/user/cloud/del", { id: ids.join(","), cookie: account.cookie })
+      await axios.get("/user/cloud/del", {
+        params: { id: ids.join(","), cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" },
+      })
       if (!getActiveAccount()) return
       for (let index = player.queue.length - 1; index >= 0; index--) {
         if (player.queue[index].source === "netease" && ids.includes(player.queue[index].id)) player.removeAt(index)

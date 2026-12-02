@@ -16,7 +16,8 @@ import { useLocalPlaylists } from "@/features/library/local-playlists"
 import { PlaylistSortButton } from "@/features/library/playlist-sort-button"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { usePreferences } from "@/features/settings/preferences"
-import { catalogRequest, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
 import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover } from "./catalog-content"
 import { catalogCover, songDetails, type CatalogEntry } from "./catalog-model"
@@ -76,12 +77,18 @@ export function AlbumPage() {
   const album = useQuery({
     queryKey: ["netease", "album", id, profile?.id, mode],
     enabled: Boolean(id),
-    queryFn: ({ signal }) => catalogRequest<{ album?: Resource; songs?: NeteaseSong[] }>("/album", { id: id ?? "" }, { signal }),
+    queryFn: ({ signal }) => axios.get<{ album?: Resource; songs?: NeteaseSong[] }>(
+      "/album",
+      { params: { id: id ?? "" }, signal, netease: { checkCode: "catalog" } },
+    ).then(({ data }) => data),
   })
   const dynamic = useQuery({
     queryKey: ["netease", "album-dynamic", id, profile?.id, mode],
     enabled: Boolean(id) && canManageLibrary,
-    queryFn: ({ signal }) => catalogRequest<{ isSub?: boolean }>("/album/detail/dynamic", { id: id ?? "" }, { signal }),
+    queryFn: ({ signal }) => axios.get<{ isSub?: boolean }>(
+      "/album/detail/dynamic",
+      { params: { id: id ?? "" }, signal, netease: { checkCode: "catalog" } },
+    ).then(({ data }) => data),
   })
   const info = album.data?.album
   const tracks = (album.data?.songs ?? []).map(toNeteaseTrack)
@@ -111,8 +118,9 @@ async function playlistTracks(id: string, playlist: Resource, signal: AbortSigna
   const results: NeteaseSong[] = []
   const limit = 500
   for (let offset = 0; declaredTotal === undefined || offset < declaredTotal; ) {
-    const { songs = [] } = await catalogRequest<{ songs?: NeteaseSong[] }>(
-      "/playlist/track/all", { id, limit, offset, timestamp: Date.now() }, { signal },
+    const { data: { songs = [] } } = await axios.get<{ songs?: NeteaseSong[] }>(
+      "/playlist/track/all",
+      { params: { id, limit, offset, timestamp: Date.now() }, signal, netease: { checkCode: "catalog" } },
     )
     if (!songs.length) break
     results.push(...songs)
@@ -152,7 +160,10 @@ function OnlinePlaylistPage({ id }: { id: string }) {
   const queryClient = useQueryClient()
   const playlist = useQuery({
     queryKey: ["playlist", id, "details", profile?.id, mode],
-    queryFn: ({ signal }) => catalogRequest<{ playlist?: Resource }>("/playlist/detail", { id, s: 0, timestamp: Date.now() }, { signal }),
+    queryFn: ({ signal }) => axios.get<{ playlist?: Resource }>(
+      "/playlist/detail",
+      { params: { id, s: 0, timestamp: Date.now() }, signal, netease: { checkCode: "catalog" } },
+    ).then(({ data }) => data),
   })
   const info = playlist.data?.playlist
   const songs = useQuery({
@@ -220,7 +231,10 @@ export function ArtistPage() {
     queryKey: ["netease", "artist", id, profile?.id, mode],
     enabled: Boolean(id),
     queryFn: async ({ signal }) => {
-      const data = await catalogRequest<{ data?: { artist?: Resource; followed?: boolean } }>("/artist/detail", { id: id ?? "" }, { signal })
+      const { data } = await axios.get<{ data?: { artist?: Resource; followed?: boolean } }>(
+        "/artist/detail",
+        { params: { id: id ?? "" }, signal, netease: { checkCode: "catalog" } },
+      )
       return data.data
     },
   })
@@ -228,13 +242,16 @@ export function ArtistPage() {
     queryKey: ["netease", "artist", id, tab, profile?.id, mode],
     enabled: Boolean(id),
     initialPageParam: 0,
-    queryFn: ({ signal, pageParam }) => catalogRequest<{
+    queryFn: ({ signal, pageParam }) => axios.get<{
       songs?: NeteaseSong[]
       hotAlbums?: CatalogEntry[]
       mvs?: CatalogEntry[]
       more?: boolean
       hasMore?: boolean
-    }>(collection.endpoint, { id: id ?? "", limit: 50, offset: pageParam, order: tab === "songs" ? "hot" : undefined }, { signal }),
+    }>(
+      collection.endpoint,
+      { params: { id: id ?? "", limit: 50, offset: pageParam, order: tab === "songs" ? "hot" : undefined }, signal, netease: { checkCode: "catalog" } },
+    ).then(({ data }) => data),
     getNextPageParam: (page, _pages, offset) => (page.more || page.hasMore) && page[collection.key]?.length ? offset + 50 : undefined,
   })
   const info = artist.data?.artist

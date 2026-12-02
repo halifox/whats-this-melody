@@ -1,3 +1,4 @@
+import { neteaseAxios as axios } from "@/lib/browser-http"
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
@@ -6,7 +7,6 @@ import type { PlayerTrack } from "@/features/player/engine/player"
 import { AddToPlaylistDialog } from "./playlist-dialogs"
 import { LibraryContext } from "./library-context"
 import { LoginDialog } from "./login-dialog"
-import { libraryRequest } from "./library-queries"
 import { LibrarySessionExpiredError, libraryAccountsKey, librarySessionKey, readSavedAccounts, readStoredSession,
   restoreSession, storeAccounts, storeSession, type AccountSession, type LibrarySession } from "./library-session"
 
@@ -29,9 +29,10 @@ function sameSession(left: LibrarySession | null, right: LibrarySession | null) 
 }
 
 async function fetchLikes(account: AccountSession, signal?: AbortSignal) {
-  const result = await libraryRequest<{ code: number; ids?: (string | number)[] }>(
-    "/likelist", { uid: account.profile.id, cookie: account.cookie }, { signal },
-  )
+  const { data: result } = await axios.get<{ ids?: (string | number)[] }>("/likelist", {
+    params: { uid: account.profile.id, cookie: account.cookie, timestamp: Date.now() },
+    signal, netease: { checkCode: "library" },
+  })
   return new Set((result.ids ?? []).map(String))
 }
 
@@ -157,7 +158,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (!(await applySession(null, true))) return
     if (current && current.mode !== "uid") {
       remember(current)
-      void libraryRequest("/logout", { cookie: current.cookie }, { noCookie: true }).catch(() => {})
+      void axios.get("/logout", {
+        params: { cookie: current.cookie, timestamp: Date.now() }, netease: { noCookie: true, checkCode: "library" },
+      }).catch(() => {})
     }
     router.push("/")
     setNotice("已退出登录")
@@ -214,7 +217,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         ?? await queryClient.fetchQuery<Set<string>>({ queryKey: likesKey, queryFn: ({ signal }) => fetchLikes(account, signal) })
       if (!sameSession(account, active.current) || !sameSession(account, readStoredSession())) return
       const like = !ids.has(id)
-      await libraryRequest("/like", { id, like, cookie: account.cookie })
+      await axios.get("/like", {
+        params: { id, like, cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" },
+      })
       if (!sameSession(account, active.current)) return
       queryClient.setQueryData<Set<string>>(likesKey, (previous) => {
         const updated = new Set(previous)

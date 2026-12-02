@@ -3,7 +3,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
-import { disconnectLastfm, LastfmError, lastfmRequest } from './lastfm'
+import { lastfmAxios as axios } from '@/lib/browser-http'
+import { disconnectLastfm, LastfmError, lastfmUrl, signLastfmParams } from './lastfm'
 import { getPreferences, updatePreferences, usePreferences } from './preferences'
 import type { Preferences } from './preferences'
 
@@ -24,10 +25,14 @@ export function LastfmSettings() {
     setMessage('')
     try {
       if (!token) {
-        const result = await lastfmRequest<{ token: string }>(lastfm, 'auth.getToken', {})
-        setToken(result.token)
+        const { data } = await axios.get<{ token: string }>(lastfmUrl, {
+          params: signLastfmParams(lastfm, 'auth.getToken', {}),
+        })
+        setToken(data.token)
       } else {
-        const { session } = await lastfmRequest<{ session: { key: string; name: string } }>(lastfm, 'auth.getSession', { token })
+        const { data: { session } } = await axios.get<{ session: { key: string; name: string } }>(lastfmUrl, {
+          params: signLastfmParams(lastfm, 'auth.getSession', { token }),
+        })
         changeLastfm({ sessionKey: session.key, username: session.name })
         setToken('')
         setMessage(`已连接 ${session.name}`)

@@ -8,18 +8,10 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { netease } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/lib/browser-http"
 import { verifyCookieLogin, verifyUidLogin, type LibrarySession, type LoginMode } from "./library-session"
 
 type SaveLogin = (session: LibrarySession) => Promise<void>
-
-function anonymous<T>(path: string, signal: AbortSignal) {
-  return netease<T>(path, { noCookie: true, timestamp: Date.now() }, { signal, noCookie: true })
-}
-
-function postAnonymous<T>(path: string, fields: Record<string, string>, signal: AbortSignal) {
-  return netease<T>(path, {}, { method: "POST", body: new URLSearchParams(fields), signal, noCookie: true })
-}
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "登录失败，请重试"
@@ -44,7 +36,9 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
     let timer: number | undefined
 
     async function load() {
-      const { data } = await anonymous<{ data?: { unikey?: string } }>("/login/qr/key", signal)
+      const { data: { data } } = await axios.get<{ data?: { unikey?: string } }>("/login/qr/key", {
+        params: { timestamp: Date.now() }, signal, netease: { noCookie: true },
+      })
       if (!data?.unikey) throw new Error("获取二维码失败")
       if (signal.aborted) return
       const key = data.unikey
@@ -61,7 +55,9 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
     }
 
     async function check(key: string) {
-      const response = await postAnonymous<{ code: number; cookie?: string; nickname?: string }>("/login/qr/check", { key }, signal)
+      const { data: response } = await axios.post<{ code: number; cookie?: string; nickname?: string }>(
+        "/login/qr/check", new URLSearchParams({ key }), { signal, netease: { noCookie: true } },
+      )
       if (signal.aborted) return
       setQR({ key, status: response.code, nickname: response.nickname })
       switch (response.code) {
@@ -114,7 +110,9 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
   const abortRef = useRef<AbortController | null>(null)
   const { data: countries } = useQuery({
     queryKey: ["library-countries"],
-    queryFn: ({ signal }) => anonymous<{ data?: CountryGroup[] }>("/countries/code/list", signal),
+    queryFn: ({ signal }) => axios.get<{ data?: CountryGroup[] }>("/countries/code/list", {
+      params: { timestamp: Date.now() }, signal, netease: { noCookie: true },
+    }).then(({ data }) => data),
     staleTime: Infinity,
   })
   useEffect(() => () => abortRef.current?.abort(), [])
@@ -137,16 +135,22 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
     setMessage("")
     try {
       if (action === "send") {
-        const result = await postAnonymous<{ code: number; message?: string }>("/captcha/sent", { phone, ctcode }, signal)
+        const { data: result } = await axios.post<{ code: number; message?: string }>(
+          "/captcha/sent", new URLSearchParams({ phone, ctcode }), { signal, netease: { noCookie: true } },
+        )
         if (result.code !== 200) throw new Error(result.message || "验证码发送失败")
         setRemaining(60)
         setMessage("验证码已发送")
         return
       }
       const params = { phone, ctcode, captcha }
-      const verified = await postAnonymous<{ code: number; data?: boolean; message?: string }>("/captcha/verify", params, signal)
+      const { data: verified } = await axios.post<{ code: number; data?: boolean; message?: string }>(
+        "/captcha/verify", new URLSearchParams(params), { signal, netease: { noCookie: true } },
+      )
       if (verified.code !== 200 || !verified.data) throw new Error(verified.message || "验证码错误")
-      const result = await postAnonymous<{ code: number; cookie?: string; message?: string }>("/login/cellphone", params, signal)
+      const { data: result } = await axios.post<{ code: number; cookie?: string; message?: string }>(
+        "/login/cellphone", new URLSearchParams(params), { signal, netease: { noCookie: true } },
+      )
       if (result.code !== 200 || !result.cookie) throw new Error(result.message || "手机号登录失败")
       const account = await verifyCookieLogin(result.cookie, signal)
       if (!signal.aborted) await onLogin({ ...account, mode: "phone", refreshedAt: Date.now() })
