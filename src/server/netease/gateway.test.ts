@@ -20,6 +20,21 @@ function fixture(status = 200, body: unknown = { code: 200 }) {
   return { endpoint, routes: new Map([[path, endpoint]]) }
 }
 
+function streamingRequest(
+  body: ReadableStream<Uint8Array>,
+  headers: Record<string, string> = {},
+  signal?: AbortSignal,
+) {
+  const init: RequestInit & { duplex: "half" } = {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", ...headers },
+    body,
+    signal,
+    duplex: "half",
+  }
+  return new Request(endpointUrl, init)
+}
+
 describe("Netease request gateway", () => {
   it("routes anonymous queries through the registered endpoint", async () => {
     const { endpoint, routes } = fixture()
@@ -104,6 +119,90 @@ describe("Netease request gateway", () => {
     const malformed = await handleNeteaseRequest(request, path, routes)
     expect(unknown.status).toBe(404)
     expect(malformed.status).toBe(400)
+    expect(endpoint).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["/login/qr/check", "key"],
+    ["/captcha/sent", "phone"],
+    ["/captcha/verify", "captcha"],
+    ["/login/cellphone", "password"],
+    ["/login/cellphone", "md5_password"],
+    ["/login/cellphone", "sca"],
+  ])("accepts %s %s only in the request body", async (loginPath, field) => {
+    const { endpoint } = fixture()
+    const routes = new Map([[loginPath, endpoint]])
+    const url = `${origin}/api/netease${loginPath}`
+    const invalid = await handleNeteaseRequest(new Request(`${url}?${field}=private-value`), loginPath, routes)
+    expect(invalid.status).toBe(400)
+    expect(await invalid.text()).not.toContain("private-value")
+    expect(endpoint).not.toHaveBeenCalled()
+
+    const request = new Request(url, {
+      method: "POST",
+      body: new URLSearchParams({ [field]: "private-value" }),
+    })
+    const valid = await handleNeteaseRequest(request, loginPath, routes)
+    expect(valid.status).toBe(200)
+    expect(endpoint).toHaveBeenCalledWith(expect.objectContaining({
+      params: { [field]: "private-value" },
+    }))
+  })
+
+  it("rejects a declared oversized request without reading it", async () => {
+    const { endpoint, routes } = fixture()
+    const pull = vi.fn()
+    const cancel = vi.fn()
+    const stream = new ReadableStream({ pull, cancel }, { highWaterMark: 0 })
+    const response = await handleNeteaseRequest(streamingRequest(stream, {
+      "Content-Length": "1048577",
+    }), path, routes)
+    expect(response.status).toBe(413)
+    expect(pull).not.toHaveBeenCalled()
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(endpoint).not.toHaveBeenCalled()
+  })
+
+  it("cancels a chunked request as soon as it exceeds the body limit", async () => {
+    const { endpoint, routes } = fixture()
+    const cancel = vi.fn()
+    const stream = new ReadableStream({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(600_000))
+      },
+      cancel,
+    })
+    const response = await handleNeteaseRequest(streamingRequest(stream), path, routes)
+    expect(response.status).toBe(413)
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(endpoint).not.toHaveBeenCalled()
+  })
+
+  it("cancels an unfinished request body at the deadline", async () => {
+    const { endpoint, routes } = fixture()
+    const cancel = vi.fn()
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("ids="))
+      },
+      cancel,
+    })
+    const response = await handleNeteaseRequest(streamingRequest(stream), path, routes, 10)
+    expect(response.status).toBe(504)
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(endpoint).not.toHaveBeenCalled()
+  })
+
+  it("cancels an unfinished request body when the caller aborts", async () => {
+    const { endpoint, routes } = fixture()
+    const controller = new AbortController()
+    const cancel = vi.fn()
+    const stream = new ReadableStream({ cancel })
+    const pending = handleNeteaseRequest(streamingRequest(stream, {}, controller.signal), path, routes)
+    controller.abort()
+    const response = await pending
+    expect(response.status).toBe(499)
+    expect(cancel).toHaveBeenCalledOnce()
     expect(endpoint).not.toHaveBeenCalled()
   })
 
