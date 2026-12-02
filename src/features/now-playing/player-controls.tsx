@@ -1,17 +1,19 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ListMusic, LoaderCircle, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, ThumbsDown, LogOut, RefreshCw, Volume2, VolumeX, X } from "lucide-react";
 import { Slider as SliderPrimitive } from "@base-ui/react/slider";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { usePersonalFm } from "@/features/media";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { netease } from "@/lib/netease";
+import { usePersonalFm } from "@/features/media/personal-fm-context";
 import { usePlayer } from "@/features/player/player-context";
 import { songLevels, updatePreferences, usePreferences, type SongLevel } from "@/features/settings/preferences";
 import { Artwork } from "./track-display";
 import { artistNames, formatTime } from "./track-text";
 import { findLyricIndex } from "./lyrics";
-import { lyricOffsetKey, useLyricPreferences } from "./lyric-preferences";
-import { useLyricText } from "./lyric-text";
+import { useLyricPreferences } from "./lyric-preferences";
+import { useLyricClockOffset, useLyricText } from "./lyric-text";
 import { useFilteredLyrics, useTrackLyrics } from "./lyric-query";
 
 function FmTransportActions({ expanded }: { expanded: boolean }) {
@@ -69,9 +71,9 @@ function ControlSlider({ label, value, max, step, disabled, onChange, onCommit, 
 }
 
 export function Progress({ className = "", allowSnap = true }: { className?: string; allowSnap?: boolean }) {
-  const { current, position, duration, seek, range } = usePlayer();
-  const { timeFormat, progressTooltipShow, progressLyricShow } = usePreferences();
-  const { offsets, traditional, punctuation, snap } = useLyricPreferences();
+  const { current, position, duration, seek, range, outputLatency } = usePlayer();
+  const { timeFormat, progressTooltipShow, progressLyricShow, progressAdjustLyric: snap } = usePreferences();
+  const { traditional, punctuation } = useLyricPreferences();
   const lyrics = useTrackLyrics(current, progressTooltipShow && progressLyricShow || allowSnap && snap);
   const [preview, setPreview] = useState<number>();
   const [draft, setDraft] = useState<number>();
@@ -79,7 +81,7 @@ export function Progress({ className = "", allowSnap = true }: { className?: str
   const remaining = `-${formatTime(duration - time)}`;
   const lyricLines = useFilteredLyrics(lyrics);
   const transform = useLyricText(traditional, punctuation);
-  const offset = current ? offsets[lyricOffsetKey(current)] ?? 0 : 0;
+  const offset = useLyricClockOffset(current, outputLatency);
   const previewLine = preview === undefined ? undefined : lyricLines[findLyricIndex(lyricLines, duration * preview * 1000 + offset)];
 
   function commit(value: number) {
@@ -168,20 +170,40 @@ export function QueueSheet() {
   );
 }
 
+const qualityKeys: Record<SongLevel, string> = {
+  standard: "l", higher: "m", exhigh: "h", lossless: "sq",
+  hires: "hr", jyeffect: "je", jymaster: "jm", sky: "sk",
+  jysurround: "jysurround", dolby: "db",
+};
+
 export function QualitySelector() {
   const { current, reload } = usePlayer();
   const { songLevel, showPlayerQuality } = usePreferences();
-  if (!current || (current.source && current.source !== "netease") || !showPlayerQuality) return null;
+  const [open, setOpen] = useState(false);
+  const supported = !!current && (!current.source || current.source === "netease") && current.commentType !== 4 && !current.url;
+  const quality = useQuery({
+    queryKey: ["song-available-quality", current?.id],
+    queryFn: ({ signal }) => netease<{ data?: Record<string, { size?: number }> }>("/song/music/detail", { id: current?.id }, { signal }),
+    enabled: open && supported && showPlayerQuality,
+    retry: false,
+    staleTime: 10 * 60 * 1000,
+  });
+  if (!supported || !showPlayerQuality) return null;
+  const available = songLevels.filter(({ value }) => quality.data?.data?.[qualityKeys[value]]);
+  const choices = available.length > 0 ? available : songLevels;
   return (
-    <Select value={songLevel} items={songLevels} onValueChange={(quality: SongLevel | null) => {
-      if (!quality || quality === songLevel) return;
-      updatePreferences({ songLevel: quality });
-      // The resolver reads the latest selected quality for the current request.
+    <Select value={songLevel} items={songLevels} open={open} onOpenChange={setOpen} onValueChange={(level: SongLevel | null) => {
+      if (!level || level === songLevel) return;
+      updatePreferences({ songLevel: level });
       void reload();
     }}>
       <SelectTrigger className="max-w-28" size="sm" aria-label="播放音质" title="播放音质"><SelectValue className="truncate" /></SelectTrigger>
-      <SelectContent alignItemWithTrigger={false}>{songLevels.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+      <SelectContent alignItemWithTrigger={false}>
+        <SelectGroup>{choices.map(({ value, label }) => {
+          const size = quality.data?.data?.[qualityKeys[value]]?.size;
+          return <SelectItem key={value} value={value} label={label}>{label}{size ? <span className="ml-auto text-xs text-muted-foreground">{(size / 1048576).toFixed(1)} MB</span> : null}</SelectItem>;
+        })}</SelectGroup>
+      </SelectContent>
     </Select>
   );
 }
-

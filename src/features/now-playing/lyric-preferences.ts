@@ -8,7 +8,6 @@ const defaults = {
   romanization: true,
   romanizeWords: true,
   follow: true,
-  snap: false,
   source: "auto",
   ttmlUrl: "https://amlldb.bikonoo.com/ncm-lyrics/%s.ttml",
   layout: "animated",

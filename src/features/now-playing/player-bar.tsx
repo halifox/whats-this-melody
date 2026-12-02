@@ -1,18 +1,20 @@
+import { lazy, Suspense } from "react";
 import { ChevronUp, Heart, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { usePreferences } from "@/features/settings/preferences";
 import { findLyricIndex } from "./lyrics";
-import { lyricOffsetKey, useLyricPreferences } from "./lyric-preferences";
+import { useLyricPreferences } from "./lyric-preferences";
 import { useFilteredLyrics, useTrackLyrics } from "./lyric-query";
-import { useLyricText } from "./lyric-text";
+import { useLyricClockOffset, useLyricText } from "./lyric-text";
 import { useLibrary } from "@/features/library/library-context";
 import { usePlayer } from "@/features/player/player-context";
 import { Progress, QualitySelector, QueueSheet, Transport, Volume } from "./player-controls";
-import { NowPlaying } from "./now-playing";
 import { Artwork } from "./track-display";
 import { artistNames } from "./track-text";
+
+const NowPlaying = lazy(() => import("./now-playing").then((module) => ({ default: module.NowPlaying })));
 
 function LikeCurrentTrack() {
   const { current } = usePlayer();
@@ -23,13 +25,13 @@ function LikeCurrentTrack() {
 }
 
 export function PlayerBar() {
-  const { current, mode, position, error } = usePlayer();
+  const { current, mode, position, error, outputLatency } = usePlayer();
   const { barLyricShow } = usePreferences();
   const lyrics = useTrackLyrics(current, barLyricShow);
   const lines = useFilteredLyrics(lyrics);
-  const { offsets, traditional, punctuation } = useLyricPreferences();
+  const { traditional, punctuation } = useLyricPreferences();
   const transform = useLyricText(traditional, punctuation);
-  const offset = current ? offsets[lyricOffsetKey(current)] ?? 0 : 0;
+  const offset = useLyricClockOffset(current, outputLatency);
   const currentLyric = lines[findLyricIndex(lines, position * 1000 + offset)]?.text;
   return (
     <footer className="relative z-20 border-t border-border bg-background/95 px-3 py-2 backdrop-blur sm:px-6 sm:py-2.5" aria-label="播放器">
@@ -47,7 +49,9 @@ export function PlayerBar() {
             <DialogContent showCloseButton={false} className="h-[100dvh] w-screen max-w-none! overflow-auto rounded-none! bg-background p-0">
               <DialogTitle className="sr-only">正在播放</DialogTitle>
               <DialogClose data-player-close aria-label="关闭正在播放" render={<Button variant="ghost" size="icon" className="absolute right-4 top-4 z-10" />}><X /></DialogClose>
-              <NowPlaying />
+              <Suspense fallback={<p role="status" className="p-8 text-sm text-muted-foreground">正在加载播放器…</p>}>
+                <NowPlaying />
+              </Suspense>
             </DialogContent>
           </Dialog>
           <div className="hidden sm:block"><LikeCurrentTrack /></div>

@@ -134,7 +134,7 @@ function supplementalRole(element: Element) {
 export function parseTtml(content: string): LyricLine[] {
   const document = new DOMParser().parseFromString(content, "application/xml");
   if (document.querySelector("parsererror")) return [];
-  const supplements = new Map<string, Pick<LyricLine, "translation" | "romanization">>();
+  const supplements = new Map<string, Pick<LyricLine, "translation" | "romanization"> & { romanizedWords?: LyricWord[] }>();
 
   for (const tag of ["translation", "transliteration"] as const) {
     for (const group of document.getElementsByTagNameNS("*", tag)) {
@@ -144,7 +144,14 @@ export function parseTtml(content: string): LyricLine[] {
         const value = entry.textContent?.trim();
         if (!key || !value) continue;
         const previous = supplements.get(key) ?? {};
-        if (!previous[type]) supplements.set(key, { ...previous, [type]: value });
+        if (previous[type]) continue;
+        const romanizedWords = type === "romanization"
+          ? Array.from(entry.getElementsByTagNameNS("*", "span")).flatMap((span) => {
+            const word = readTtmlWord(span, span.textContent ?? "");
+            return word ? [word] : [];
+          })
+          : previous.romanizedWords;
+        supplements.set(key, { ...previous, [type]: value, romanizedWords });
       }
     }
   }
@@ -153,7 +160,7 @@ export function parseTtml(content: string): LyricLine[] {
     const start = parseTtmlTime(paragraph.getAttribute("begin"));
     if (start === undefined) return [];
     const key = paragraph.getAttribute("itunes:key");
-    const supplemental = key ? { ...supplements.get(key) } : {};
+    const { romanizedWords, ...supplemental } = key ? { ...supplements.get(key) } : {};
     const words: LyricWord[] = [];
     let text = "";
     for (const node of paragraph.childNodes) {
@@ -170,19 +177,29 @@ export function parseTtml(content: string): LyricLine[] {
         continue;
       }
       if (roleOf(element) === "x-bg") continue;
-      const begin = parseTtmlTime(element.getAttribute("begin"));
-      const duration = parseTtmlTime(element.getAttribute("dur"));
-      const end = parseTtmlTime(element.getAttribute("end")) ?? (begin === undefined ? undefined : begin + (duration ?? 0));
-      if (begin !== undefined && end !== undefined) {
+      const romanization = Array.from(element.children).find((child) => supplementalRole(child) === "romanization" || child.localName === "rt");
+      const wordText = romanization
+        ? Array.from(element.childNodes).filter((child) => child !== romanization).map((child) => child.textContent ?? "").join("")
+        : content;
+      const word = readTtmlWord(element, wordText);
+      if (word) {
         const precedingSpace = text.match(/\s+$/)?.[0];
         if (precedingSpace && words.length) words[words.length - 1].text += precedingSpace;
-        words.push({ start: begin, end, text: content });
+        const romanized = romanization?.textContent?.trim() || romanizedWords?.find((entry) => Math.abs(entry.start - word.start) < 50)?.text;
+        words.push(romanized ? { ...word, romanization: romanized } : word);
       }
-      text += content;
+      text += wordText;
     }
     if (!text.trim()) return [];
     return [{ start, text: text.trim(), words: words.length ? words : undefined, ...supplemental }];
   }).sort((left, right) => left.start - right.start);
+}
+
+function readTtmlWord(span: Element, text: string): LyricWord | undefined {
+  const start = parseTtmlTime(span.getAttribute("begin"));
+  if (start === undefined) return undefined;
+  const end = parseTtmlTime(span.getAttribute("end")) ?? start + (parseTtmlTime(span.getAttribute("dur")) ?? 0);
+  return { start, end, text };
 }
 
 export function matchesLyricFilter(value: string, keywords: readonly string[], expressions: readonly RegExp[]) {

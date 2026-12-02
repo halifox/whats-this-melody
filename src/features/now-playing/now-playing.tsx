@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
 import { AudioLines, Clipboard, Download, Focus, ListMusic, Maximize, MessageCircle, Minimize, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { equalizerFrequencies, usePlayer } from "@/features/player/player-context";
 import { SongLibraryActions } from "@/features/library/library-controls";
-import { CommentPanel } from "@/features/media";
 import { useFilteredLyrics, useTrackLyrics } from "./lyric-query";
 import { exportLrc, type LyricLine } from "./lyrics";
 import { DownloadTracksButton } from "./downloads";
@@ -13,15 +12,20 @@ import { saveFile } from "./file-download";
 import { Progress, QualitySelector, QueueSheet, Transport, Volume } from "./player-controls";
 import { Artwork } from "./track-display";
 import { artistNames, formatTime } from "./track-text";
+import { resolveStreamingArtwork } from "@/features/streaming/servers";
 import { usePreferences } from "@/features/settings/preferences";
 import { changeLyricPreference, lyricOffsetKey, useLyricPreferences, type LyricPreferences } from "./lyric-preferences";
 import { CurrentLyrics } from "./current-lyrics";
 import { LyricSettings } from "./lyric-settings";
-import { lyricTextLines, useLyricText } from "./lyric-text";
+import { lyricTextLines, useLyricClockOffset, useLyricText } from "./lyric-text";
 import type { PlayerTrack } from "@/features/player/engine/player";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { AnimatedPlayerBackdrop, type CoverPalette } from "./player-appearance";
+import { usePlayerAppearance } from "./player-appearance-preferences";
+
+const CommentPanel = lazy(() => import("@/features/media/comments").then((module) => ({ default: module.CommentPanel })));
 
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((speed) => ({ value: String(speed), label: `${speed}×` }));
 
@@ -71,7 +75,7 @@ function PlaybackSettings() {
           <span className="text-sm">播放速度</span>
           <Select value={String(rate)} items={speeds} onValueChange={(value) => { if (value) setRate(Number(value)); }}>
             <SelectTrigger aria-label="播放速度"><SelectValue /></SelectTrigger>
-            <SelectContent>{speeds.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+            <SelectContent><SelectGroup>{speeds.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectGroup></SelectContent>
           </Select>
         </div>
         <label className="flex items-center justify-between gap-3 pb-2 text-sm">
@@ -203,17 +207,19 @@ function LyricOptions({ settings, lines, yrc, ttml, track }: {
 }
 
 export function NowPlaying() {
-  const { current, mode, position, seek, error } = usePlayer();
+  const { current, mode, position, seek, error, outputLatency, status } = usePlayer();
   const { countDownShow, playerType, playerBackgroundType, playerFollowCoverColor } = usePreferences();
   const lyrics = useTrackLyrics(current);
   const settings = useLyricPreferences();
   const [panel, setPanel] = useState<"lyrics" | "comments">("lyrics");
   const [focus, setFocus] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [coverTheme, setCoverTheme] = useState<{ cover: string; value: string }>();
+  const [coverTheme, setCoverTheme] = useState<{ cover: string; palette: CoverPalette }>();
+  const { coverShare, fullscreenGradient } = usePlayerAppearance();
   const screen = useRef<HTMLDivElement>(null);
+  const cover = current?.source === "streaming" ? resolveStreamingArtwork(current) : current?.cover;
   const lines = useFilteredLyrics(lyrics);
-  const offset = current ? settings.offsets[lyricOffsetKey(current)] ?? 0 : 0;
+  const offset = useLyricClockOffset(current, outputLatency);
   const online = !current?.source || current.source === "netease" || current.source === "radio";
 
   useEffect(() => {
@@ -225,11 +231,11 @@ export function NowPlaying() {
   }, []);
 
   useEffect(() => {
-    const cover = current?.cover;
     if (!cover || !playerFollowCoverColor) return;
     let cancelled = false;
     const image = new Image();
     image.crossOrigin = "anonymous";
+    image.referrerPolicy = "no-referrer";
     image.onload = () => {
       if (cancelled) return;
       const canvas = document.createElement("canvas");
@@ -239,26 +245,33 @@ export function NowPlaying() {
       if (!context) return;
       context.drawImage(image, 0, 0, 1, 1);
       const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
-      setCoverTheme({ cover, value: `rgb(${red}, ${green}, ${blue})` });
+      setCoverTheme({ cover, palette: [red, green, blue] });
     };
     image.src = cover;
     return () => { cancelled = true; };
-  }, [current?.cover, playerFollowCoverColor]);
+  }, [cover, playerFollowCoverColor]);
 
   if (!current) return <p className="p-8 text-muted-foreground">尚未播放</p>;
 
-  const accent = playerFollowCoverColor && coverTheme?.cover === current.cover ? coverTheme?.value : undefined;
-  const coverBackdrop = current.cover && (playerType === "fullscreen" || playerBackgroundType === "blur");
-  const gradient = playerBackgroundType === "animation"
-    ? `radial-gradient(ellipse at 12% 2%, color-mix(in oklab, ${accent ?? "var(--primary)"} 14%, transparent), transparent 58%)`
-    : accent && playerBackgroundType === "color"
-      ? `linear-gradient(color-mix(in oklab, ${accent} 12%, transparent), transparent)`
-      : undefined;
+  const palette = playerFollowCoverColor && coverTheme?.cover === cover ? coverTheme?.palette : undefined;
+  const coverBackdrop = cover && (playerType === "fullscreen" || playerBackgroundType === "blur");
+  const paletteColor = palette ? `rgb(${palette.join(",")})` : undefined;
+  const gradient = paletteColor && playerBackgroundType === "color"
+    ? `linear-gradient(color-mix(in oklab, ${paletteColor} 16%, transparent), transparent)`
+    : undefined;
+  const presentation = {
+    backgroundImage: gradient,
+    "--primary": paletteColor ? `color-mix(in oklab, var(--foreground) 72%, ${paletteColor})` : undefined,
+    "--primary-foreground": paletteColor ? "var(--background)" : undefined,
+    "--player-grid": `minmax(0, ${coverShare}fr) minmax(0, ${100 - coverShare}fr)`,
+  } as CSSProperties;
 
   return (
-    <div ref={screen} className="relative isolate flex min-h-full flex-col bg-background text-foreground" style={{ backgroundImage: gradient }}>
+    <div ref={screen} className="relative isolate flex min-h-full flex-col bg-background text-foreground" style={presentation}>
+      {playerBackgroundType === "animation" && <AnimatedPlayerBackdrop palette={palette} playing={status === "playing"} />}
       {coverBackdrop && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <img src={current.cover} alt="" className={`size-full object-cover ${playerType === "fullscreen" ? "opacity-[.13]" : "scale-110 opacity-20 blur-3xl"}`} />
+        <img src={cover} referrerPolicy="no-referrer" alt="" className={`size-full object-cover ${playerType === "fullscreen" ? "" : "scale-110 opacity-20 blur-3xl"}`}
+          style={playerType === "fullscreen" ? { opacity: fullscreenGradient / 100, maskImage: "linear-gradient(black, transparent 95%)" } : undefined} />
       </div>}
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-5 pr-14 sm:px-10 sm:pr-16">
         <p className="text-sm font-semibold tracking-tight">正在播放</p>
@@ -267,7 +280,7 @@ export function NowPlaying() {
           <Button variant="ghost" size="icon" aria-label="专注歌词" title="专注歌词" aria-pressed={focus} onClick={() => { setFocus(!focus); setPanel("lyrics"); }}><Focus /></Button>
         </div>
       </header>
-      <div className={`mx-auto grid w-full max-w-6xl flex-1 content-center gap-8 px-5 py-4 sm:px-10 lg:items-center lg:gap-16 ${focus ? "max-w-3xl" : "lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)]"}`}>
+      <div className={`mx-auto grid w-full max-w-6xl flex-1 content-center gap-8 px-5 py-4 sm:px-10 lg:items-center lg:gap-16 ${focus ? "max-w-3xl" : "lg:grid-cols-[var(--player-grid)]"}`}>
         <div className={focus ? "sr-only" : "mx-auto flex w-full max-w-md flex-col gap-4 lg:gap-6"}>
           {playerType !== "fullscreen" && <div className={`mx-auto w-full max-w-44 sm:max-w-60 lg:max-w-none ${playerType === "record" ? "rounded-full bg-neutral-900 p-7 lg:p-11" : ""}`}>
             <Artwork track={current} className={`w-full border lg:shadow-xl ${playerType === "record" ? "rounded-full!" : "rounded-2xl lg:rounded-3xl"}`} />
@@ -288,7 +301,7 @@ export function NowPlaying() {
             {online && <Button variant={panel === "comments" ? "secondary" : "ghost"} aria-pressed={panel === "comments"} onClick={() => setPanel("comments")}><MessageCircle />评论</Button>}
             <div className="ml-auto"><LyricOptions settings={settings} lines={lines} yrc={lyrics.data?.yrc ?? ""} ttml={lyrics.data?.ttml ?? ""} track={current} /></div>
           </div>
-          {panel === "comments" && online ? <div className="max-h-[45dvh] overflow-y-auto lg:max-h-[65dvh]"><CommentPanel key={current.id} id={current.commentId ?? current.id} type={current.commentType === 4 ? 4 : 0} /></div>
+          {panel === "comments" && online ? <div className="max-h-[45dvh] overflow-y-auto lg:max-h-[65dvh]"><Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">正在加载评论…</p>}><CommentPanel key={current.id} id={current.commentId ?? current.id} type={current.commentType === 4 ? 4 : 0} /></Suspense></div>
             : lines.length ? <CurrentLyrics lines={lines} time={position * 1000 + offset} settings={settings} seek={seek} countDownShow={countDownShow} offset={offset} />
             : <div className="grid min-h-36 place-items-center p-4 text-center text-sm text-muted-foreground" role="status">
               {lyrics.isPending ? "正在加载歌词…" : lyrics.isError ? <div className="space-y-2"><p>歌词加载失败</p><Button variant="outline" onClick={() => { void lyrics.refetch(); }}>重试</Button></div> : "暂无歌词"}

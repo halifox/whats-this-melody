@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { saveFile } from "./file-download";
@@ -15,7 +15,6 @@ const toggles = [
   ["romanization", "显示音译"],
   ["romanizeWords", "显示逐字音译"],
   ["follow", "跟随播放进度"],
-  ["snap", "拖动进度时吸附歌词"],
   ["adaptive", "自适应字号"],
   ["spring", "平滑跟随"],
   ["blur", "模糊未播放歌词"],
@@ -47,18 +46,18 @@ const selects = [
 export function LyricSettings({ compact = false }: { compact?: boolean }) {
   const settings = useLyricPreferences();
   return <div className="space-y-4">
-    {toggles.slice(0, compact ? 6 : 11).map(([key, label]) => <Label key={key} className="flex items-center justify-between gap-3">
+    {toggles.slice(0, compact ? 5 : 10).map(([key, label]) => <Label key={key} className="flex items-center justify-between gap-3">
       {label}<Switch checked={settings[key]} onCheckedChange={(checked) => changeLyricPreference(key, checked)} />
     </Label>)}
     <details className="space-y-4 rounded-lg border p-3" open={compact ? undefined : true}>
       <summary className="cursor-pointer text-sm font-medium">歌词来源和样式</summary>
       <div className="space-y-3 pt-3">
-        {compact && toggles.slice(6, 11).map(([key, label]) => <Label key={key} className="flex items-center justify-between gap-3">{label}<Switch checked={settings[key]} onCheckedChange={(checked) => changeLyricPreference(key, checked)} /></Label>)}
+        {compact && toggles.slice(5, 10).map(([key, label]) => <Label key={key} className="flex items-center justify-between gap-3">{label}<Switch checked={settings[key]} onCheckedChange={(checked) => changeLyricPreference(key, checked)} /></Label>)}
         {selects.map(([key, label, values]) => <div key={key} className="flex items-center justify-between gap-3">
           <span className="text-sm">{label}</span>
           <Select items={values.map(([value, label]) => ({ value, label }))} value={settings[key]} onValueChange={(value) => { if (value) changeLyricPreference(key, value); }}>
             <SelectTrigger aria-label={label}><SelectValue /></SelectTrigger>
-            <SelectContent>{values.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+            <SelectContent><SelectGroup>{values.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectGroup></SelectContent>
           </Select>
         </div>)}
         {settings.source !== "official" && <Label className="grid gap-1.5">
@@ -83,7 +82,7 @@ export function LyricSettings({ compact = false }: { compact?: boolean }) {
     <details className="space-y-4 rounded-lg border p-3">
       <summary className="cursor-pointer text-sm font-medium">歌词过滤</summary>
       <div className="space-y-3 pt-3">
-        {toggles.slice(11).map(([key, label]) => <Label key={key} className="flex items-center justify-between gap-3">
+        {toggles.slice(10).map(([key, label]) => <Label key={key} className="flex items-center justify-between gap-3">
           {label}<Switch checked={settings[key]} onCheckedChange={(checked) => changeLyricPreference(key, checked)} />
         </Label>)}
         <Label className="grid gap-1.5">关键词（每行一个）<Textarea value={settings.keywords} onChange={(event) => changeLyricPreference("keywords", event.target.value)} /></Label>

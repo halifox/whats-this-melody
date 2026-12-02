@@ -3,13 +3,13 @@ import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { PlayerTrack } from "@/features/player/engine/player";
 import { netease, secureMediaUrl } from "@/lib/netease";
 import { exportLrc } from "./lyrics";
 import { loadTrackLyrics } from "./lyric-query";
-import { resolveStreamingUrl } from "@/features/streaming";
+import { resolveStreamingUrl } from "@/features/streaming/servers";
 import { saveFile } from "./file-download";
 // eslint-disable-next-line react-refresh/only-export-components -- public download helper shares this entry point.
 export { saveFile } from "./file-download";
@@ -26,7 +26,7 @@ function filename(name: string) {
 }
 
 async function downloadTrack(track: PlayerTrack, options: { quality: string; lyrics: boolean }) {
-  let url = resolveStreamingUrl(track) ?? track.url;
+  let url = track.source === "streaming" ? resolveStreamingUrl(track) : track.url;
   let extension = url?.match(/\.([a-z0-9]{1,5})(?:[?#]|$)/i)?.[1];
   if ((!track.source || track.source === "netease") && !url) {
     const result = await netease<{ message?: string; data?: { url?: string; type?: string } }>("/song/download/url/v1", {
@@ -91,7 +91,7 @@ export function DownloadTracksButton({ tracks, compact = false, open, onOpenChan
             <span className="text-sm">下载音质</span>
             <Select value={quality} items={qualities} onValueChange={(value) => { if (value) setQuality(value); }} disabled={running}>
               <SelectTrigger aria-label="下载音质"><SelectValue /></SelectTrigger>
-              <SelectContent>{qualities.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+              <SelectContent><SelectGroup>{qualities.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectGroup></SelectContent>
             </Select>
           </div>}
           <Label className="flex items-center justify-between gap-4">同时下载歌词 <Switch checked={lyrics} onCheckedChange={setLyrics} disabled={running} /></Label>

@@ -23,7 +23,7 @@ export function CurrentLyrics({ lines, time, settings, seek, countDownShow, offs
     if (active < 0 && settings.follow) container?.scrollTo({ top: 0 });
     if (!container || !line || !settings.follow) return;
     const top = line.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - container.clientHeight * settings.anchor / 100;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     container.scrollTo({ top, behavior: motion || !settings.spring || settings.animation !== "slide" ? "instant" : "smooth" });
   }, [active, lines, settings.follow, settings.anchor, settings.spring, settings.animation]);
 
@@ -57,9 +57,18 @@ export function CurrentLyrics({ lines, time, settings, seek, countDownShow, offs
             onClick={() => seek(Math.max(0, (line.start - offset) / 1000))}>
             <span className="block whitespace-pre-wrap leading-tight tracking-tight" style={primaryStyle}>
               {current && settings.words && line.words
-                ? line.words.map((word, wordIndex) => <span key={`${word.start}:${wordIndex}`} className={time >= word.start ? "text-primary" : "text-foreground/60"}>
-                  {settings.romanization && settings.romanizeWords && word.romanization ? <ruby>{transform(word.text)}<rt>{word.romanization}</rt></ruby> : transform(word.text)}
-                </span>)
+                ? line.words.map((word, wordIndex) => {
+                  const progress = Math.min(1, Math.max(0, (time - word.start) / Math.max(1, word.end - word.start)));
+                  const style = progress > 0 && progress < 1
+                    ? { backgroundImage: `linear-gradient(90deg, var(--primary) ${progress * 100}%, color-mix(in oklab, var(--foreground) 60%, transparent) ${progress * 100}%)` }
+                    : undefined;
+                  return <span key={`${word.start}:${wordIndex}`} style={style}
+                    className={style ? "bg-clip-text text-transparent" : progress >= 1 ? "text-primary" : "text-foreground/60"}>
+                    {settings.romanization && settings.romanizeWords && word.romanization
+                      ? <ruby>{transform(word.text)}<rt>{word.romanization}</rt></ruby>
+                      : transform(word.text)}
+                  </span>;
+                })
                 : transform(line.text) || "♪"}
             </span>
             {secondary.map(({ key, text, size }) => text && <span key={key} className="mt-1 block whitespace-pre-line leading-relaxed text-muted-foreground" style={{ fontSize: `clamp(.75rem, 2.8vw, ${size}px)` }}>{transform(text)}</span>)}

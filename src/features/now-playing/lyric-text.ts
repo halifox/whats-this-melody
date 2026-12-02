@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { usePreferences } from "@/features/settings/preferences";
+import type { PlayerTrack } from "@/features/player/engine/player";
+import { lyricOffsetKey, useLyricPreferences } from "./lyric-preferences";
 import type { LyricLine } from "./lyrics";
 
 type Transform = (value: string) => string;
@@ -26,4 +29,11 @@ export function lyricTextLines(line: LyricLine, settings: { translation: boolean
   const translation = settings.translation && line.translation;
   const romanization = settings.romanization && line.romanization;
   return [line.text, ...(settings.swap ? [romanization, translation] : [translation, romanization])].filter((part): part is string => !!part);
+}
+
+export function useLyricClockOffset(track: PlayerTrack | undefined, outputLatency: number) {
+  const { offsets } = useLyricPreferences();
+  const { audioLatencyHint, audioDelayCompensation } = usePreferences();
+  const trackOffset = track ? offsets[lyricOffsetKey(track)] ?? 0 : 0;
+  return trackOffset + (audioLatencyHint === "playback" ? audioDelayCompensation - outputLatency * 1000 : 0);
 }

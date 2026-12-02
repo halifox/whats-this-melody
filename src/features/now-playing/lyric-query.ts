@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { netease } from "@/lib/netease";
 import type { PlayerTrack } from "@/features/player/engine/player";
-import { loadStreamingLyrics } from "@/features/streaming";
+import { loadStreamingLyrics } from "@/features/streaming/servers";
 import { buildLyrics, matchesLyricFilter, parseTtml, type LyricResponse } from "./lyrics";
 import { useLyricPreferences } from "./lyric-preferences";
 
