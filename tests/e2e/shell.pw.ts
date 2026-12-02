@@ -87,3 +87,17 @@ test('developer code requires confirmation and is disabled after reloading', asy
   await expect(page.getByRole('button', { name: '启用开发者模式' })).toBeVisible()
   await expect(page.locator('html')).not.toHaveAttribute('data-local-custom-script', 'active')
 })
+
+test('quality preferences remove AI-enhanced levels while retaining Dolby', async ({ page }) => {
+  await page.goto('/settings/playback')
+  const quality = page.getByRole('combobox', { name: '在线歌曲音质' })
+  await quality.click()
+  await page.getByRole('option', { name: '超清母带' }).click()
+  await expect(quality).toHaveText(/超清母带/)
+  await page.getByRole('switch', { name: '隐藏 AI 增强音质' }).click()
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('music.preferences') ?? '{}'))).toMatchObject({ disableAiAudio: true, songLevel: 'hires' })
+  await expect(quality).toHaveText(/高解析度无损/)
+  await quality.click()
+  await expect(page.getByRole('option', { name: '超清母带' })).toHaveCount(0)
+  await expect(page.getByRole('option', { name: '杜比全景声' })).toBeVisible()
+})

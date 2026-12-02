@@ -19,6 +19,7 @@ import { resetPlayerAppearance } from '@/features/now-playing/player-appearance-
 import { supportsFfmpeg } from '@/features/audio-codec/ffmpeg'
 import { usePlayer } from '@/features/player/player-context'
 import { StreamingServerSettings } from '@/features/streaming/server-settings'
+import { isAiEnhancedQuality } from '@/lib/netease-quality'
 import { DeveloperSettings } from './custom-code'
 import { LastfmSettings } from './lastfm-settings'
 import { getPreferences, resetPreferences, songLevels, updatePreferences, usePreferences } from './preferences'
@@ -186,7 +187,17 @@ function PlaybackSettings() {
   const { volume, setVolume, reload } = usePlayer()
   return <>
     <Section title="音频">
-      <Choice title="在线歌曲音质" value={preferences.songLevel} choices={songLevels} onChange={(songLevel) => { updatePreferences({ songLevel }); void reload() }} />
+      <Choice key={preferences.disableAiAudio ? 'filtered-quality' : 'all-quality'} title="在线歌曲音质" value={preferences.songLevel} choices={preferences.disableAiAudio ? songLevels.filter(({ value }) => !isAiEnhancedQuality(value)) : songLevels}
+        onChange={(songLevel) => { updatePreferences({ songLevel }); void reload() }} />
+      <Setting title="隐藏 AI 增强音质" description="隐藏 AI 增强选项，保留杜比全景声。" id="disable-ai-audio">
+        <Switch id="disable-ai-audio" checked={preferences.disableAiAudio} onCheckedChange={(disableAiAudio) => {
+          const downgrade = disableAiAudio && isAiEnhancedQuality(getPreferences().songLevel)
+          updatePreferences({ disableAiAudio, ...(downgrade ? { songLevel: 'hires' } : {}) })
+          if (downgrade) void reload()
+        }} />
+      </Setting>
+      <Toggle title="跳过 DJ 与短视频改编" preference="skipDjTracks" description="自动跳过标题包含 DJ、抖音、慢摇等关键词的歌曲。" />
+      <Toggle title="还原歌词屏蔽词" preference="uncensorMaskedProfanity" />
       <Setting title="音量" id="settings-volume">
         <Slider className="w-24 sm:w-36" value={[Math.round(volume * 100)]} onValueChange={(value) => setVolume((typeof value === 'number' ? value : value[0]) / 100)} aria-label="音量" id="settings-volume" />
         <span className="w-9 text-right text-xs tabular-nums text-muted-foreground">{Math.round(volume * 100)}%</span>

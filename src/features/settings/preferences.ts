@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type SongLevel = 'standard' | 'higher' | 'exhigh' | 'lossless' | 'hires' | 'jyeffect' | 'jymaster' | 'sky' | 'jysurround' | 'dolby'
+export type SongLevel = 'standard' | 'higher' | 'exhigh' | 'lossless' | 'hires' | 'jyeffect' | 'jymaster' | 'sky' | 'vivid' | 'dolby'
 export type HomeSection = 'playlist' | 'radar' | 'artist' | 'video' | 'radio' | 'album'
 export type SidebarItem = 'discover' | 'personal-fm' | 'radio-hot' | 'like' | 'cloud' | 'history' | 'user-playlists' | 'liked-playlists' | 'heartbeat'
 
@@ -9,7 +9,7 @@ export const songLevels: { value: SongLevel; label: string }[] = [
   { value: 'exhigh', label: '极高音质 HQ' }, { value: 'lossless', label: '无损音质 SQ' },
   { value: 'hires', label: '高解析度无损 Hi-Res' }, { value: 'jyeffect', label: '高清臻音' },
   { value: 'jymaster', label: '超清母带' }, { value: 'sky', label: '沉浸环绕声' },
-  { value: 'jysurround', label: '臻音全景声' }, { value: 'dolby', label: '杜比全景声' },
+  { value: 'vivid', label: '臻音全景声' }, { value: 'dolby', label: '杜比全景声' },
 ]
 
 export interface Preferences {
@@ -40,6 +40,9 @@ export interface Preferences {
   audioEngine: 'native' | 'ffmpeg'
   audioLatencyHint: 'interactive' | 'playback'
   audioDelayCompensation: number
+  disableAiAudio: boolean
+  skipDjTracks: boolean
+  uncensorMaskedProfanity: boolean
   scrobbleSong: boolean
   scrobbleThresholdRatio: number
   scrobbleThresholdSeconds: number
@@ -79,6 +82,7 @@ const defaults: Preferences = {
   hideBracketedContent: false, showSearchHistory: true, showHotSearch: true, enableSearchKeyword: true,
   searchInputBehavior: 'normal', excludedCommentTerms: [], shareUrlFormat: 'web',
   songLevel: 'exhigh', audioEngine: 'native', audioLatencyHint: 'interactive', audioDelayCompensation: 0,
+  disableAiAudio: false, skipDjTracks: false, uncensorMaskedProfanity: false,
   scrobbleSong: false, scrobbleThresholdRatio: 50, scrobbleThresholdSeconds: 240, allowTrial: false, rememberPosition: true, prefetchNext: true, fadeSeconds: 0,
   replayGain: 'off', progressTooltipShow: true, progressLyricShow: true, progressAdjustLyric: false,
   barLyricShow: true, showPlayerQuality: true, showPlaylistCount: true, countDownShow: true,
@@ -92,8 +96,8 @@ const listeners = new Set<() => void>()
 
 function readPreferences(): Preferences {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}') as Partial<Preferences>
-    return { ...defaults, ...saved, lastfm: { ...defaults.lastfm, ...saved.lastfm } }
+    const { songLevel, ...saved } = JSON.parse(localStorage.getItem(storageKey) ?? '{}') as Partial<Omit<Preferences, 'songLevel'>> & { songLevel?: SongLevel | 'jysurround' }
+    return { ...defaults, ...saved, songLevel: songLevel === 'jysurround' ? 'vivid' : songLevel ?? defaults.songLevel, lastfm: { ...defaults.lastfm, ...saved.lastfm } }
   } catch {
     return defaults
   }

@@ -93,8 +93,8 @@ function Navigation({ collapsed = false, onNavigate }: { collapsed?: boolean; on
               <DropdownMenuTrigger render={<Button size="icon-xs" variant="ghost" aria-label="切换歌单来源" title="切换歌单来源" />}><MoreHorizontal /></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuRadioGroup value={preferences.playlistMode} onValueChange={(value) => updatePreferences({ playlistMode: value === 'local' ? 'local' : 'online' })}>
-                  <DropdownMenuRadioItem value="online">在线歌单</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="local">本地歌单</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="online" closeOnClick>在线歌单</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="local" closeOnClick>本地歌单</DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>

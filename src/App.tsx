@@ -29,8 +29,8 @@ async function resolveTrack(track: PlayerTrack, options?: { signal?: AbortSignal
 }
 
 function MusicApp() {
-  const { mediaSessionEnabled, rememberPosition, prefetchNext, fadeSeconds, replayGain, audioEngine, audioLatencyHint } = usePreferences()
-  return <PlayerProvider resolveURL={resolveTrack} resolveArtwork={resolveStreamingArtwork} mediaSessionEnabled={mediaSessionEnabled} prepareURL={audioEngine === 'ffmpeg' ? prepareAudioURL : undefined} preferences={{ rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint }}>
+  const { mediaSessionEnabled, rememberPosition, prefetchNext, fadeSeconds, replayGain, audioEngine, audioLatencyHint, skipDjTracks } = usePreferences()
+  return <PlayerProvider resolveURL={resolveTrack} resolveArtwork={resolveStreamingArtwork} mediaSessionEnabled={mediaSessionEnabled} prepareURL={audioEngine === 'ffmpeg' ? prepareAudioURL : undefined} preferences={{ rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, skipDjTracks }}>
     <LibraryProvider>
       <PersonalFmProvider>
         <BrowserEffects />
