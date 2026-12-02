@@ -9,19 +9,21 @@ test('decodes an encrypted EAPI lyric response and preserves upstream cookies', 
     'CE44DA6B394BC542E40239EB88CDFA655611BE11CAA5160694DF3D007C08B3ED97E569D307D5F9455CE1A16EF498D3B5',
     'hex',
   );
-  const expectedCookies = ['NMTID=fixture; Path=/', 'MUSIC_U=fixture; Path=/; HttpOnly'];
+  const expectedCookies = [
+    'NMTID=fixture; Path=/; Expires=Wed, 21 Oct 2030 07:28:00 GMT',
+    'MUSIC_U=fixture; Path=/; HttpOnly',
+  ];
   const headers = new Headers();
   expectedCookies.forEach((cookie) => headers.append('Set-Cookie', cookie));
-  const fetchMock = vi.fn(async (url: URL, init: RequestInit) => {
-    expect(url.href).toBe('https://interfacepc.music.163.com/eapi/song/lyric');
-    expect(init.method).toBe('POST');
-    expect(String(init.body)).toMatch(/^params=[0-9A-F]+$/);
+  const fetchMock = vi.fn(async (request: Request) => {
+    expect(request.url).toBe('https://interfacepc.music.163.com/eapi/song/lyric');
+    expect(request.method).toBe('POST');
+    expect(await request.text()).toMatch(/^params=[0-9A-F]+$/);
     return new Response(fixture, { headers });
   });
   vi.stubGlobal('fetch', fetchMock);
 
-  await expect(requestUpstream('/api/song/lyric', { id: 347230 }, {
-    encryptResponse: true,
+  await expect(requestUpstream('/api/song/lyric', { id: 347230, e_r: 'true' }, {
     anonymous: false,
   })).resolves.toEqual({
     status: 200,
@@ -31,11 +33,12 @@ test('decodes an encrypted EAPI lyric response and preserves upstream cookies', 
 });
 
 test('returns QR login state as data and sends the caller session only to the fixed upstream', async () => {
-  const fetchMock = vi.fn(async (url: URL, init: RequestInit) => {
-    expect(url.href).toBe('https://music.163.com/weapi/login/qrcode/client/login');
-    expect(new Headers(init.headers).get('Cookie')).toContain('MUSIC_U=caller-fixture');
-    expect(new Headers(init.headers).get('X-Forwarded-For')).toBe('203.0.113.42');
-    expect(init.redirect).toBe('manual');
+  const fetchMock = vi.fn(async (request: Request) => {
+    expect(request.url).toBe('https://music.163.com/weapi/login/qrcode/client/login');
+    expect(request.headers.get('Cookie')).toContain('MUSIC_U=caller-fixture');
+    expect(request.headers.get('X-Forwarded-For')).toBe('203.0.113.42');
+    expect(request.redirect).toBe('manual');
+    expect(request.cache).toBe('no-store');
     return Response.json({ code: '802', message: '待确认' });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -67,13 +70,16 @@ test('propagates caller cancellation without sending a request', async () => {
 test('keeps concurrent cold guest setup within each caller’s request', async () => {
   const first = new AbortController();
   const setupSignals: AbortSignal[] = [];
-  const fetchMock = vi.fn(async (url: URL, init: RequestInit) => {
-    if (url.pathname !== '/api/gorilla/anti/crawler/security/key/get') {
+  let notifySetupStarted!: () => void;
+  const setupStarted = new Promise<void>((resolve) => { notifySetupStarted = resolve; });
+  const fetchMock = vi.fn(async (request: Request) => {
+    if (new URL(request.url).pathname !== '/api/gorilla/anti/crawler/security/key/get') {
       return Response.json({ code: 200 });
     }
-    const signal = init.signal!;
+    const signal = request.signal;
     setupSignals.push(signal);
     if (setupSignals.length === 1) {
+      notifySetupStarted();
       await new Promise<never>((_, reject) => {
         signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       });
@@ -84,6 +90,7 @@ test('keeps concurrent cold guest setup within each caller’s request', async (
   vi.stubGlobal('fetch', fetchMock);
 
   const cancelled = requestUpstream('/api/song/lyric', {}, { signal: first.signal });
+  await setupStarted;
   const concurrent = requestUpstream('/api/song/lyric');
   const cancelledResult = expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
   first.abort();
@@ -91,4 +98,21 @@ test('keeps concurrent cold guest setup within each caller’s request', async (
   await cancelledResult;
   await expect(concurrent).resolves.toMatchObject({ status: 200 });
   expect(setupSignals.map((signal) => signal.aborted)).toEqual([true, false]);
+});
+
+test('preserves a manual redirect and cancels its response body', async () => {
+  const cancel = vi.fn();
+  const fetchMock = vi.fn(async () => new Response(new ReadableStream({ cancel }), {
+    status: 302,
+    headers: { Location: 'https://example.com', 'Set-Cookie': 'MUSIC_U=fixture; Path=/' },
+  }));
+  vi.stubGlobal('fetch', fetchMock);
+
+  await expect(requestUpstream('/api/song/lyric', {}, { anonymous: false })).resolves.toEqual({
+    status: 302,
+    body: { code: 302 },
+    cookies: ['MUSIC_U=fixture; Path=/'],
+  });
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(fetchMock).toHaveBeenCalledOnce();
 });
