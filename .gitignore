@@ -12,4 +12,7 @@
 !.env.example
 /.next/
 /next-env.d.ts
-/public/ffmpeg/
+/.open-next/
+/.wrangler/
+/.dev.vars
+/.dev.vars.*

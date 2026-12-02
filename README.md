@@ -1,6 +1,6 @@
 # SPlayer Web
 
-SPlayer Web 是基于 Next.js App Router、TypeScript、TanStack Query 和 shadcn/ui Base UI 的浏览器音乐播放器。网页和同源 `/api/netease` 接口由同一个 Next.js Node.js 服务提供。接口处理器直接请求网易云音乐上游，接口行为基线见 [网易云 API 对照](docs/netease-api-parity.md)，页面功能范围见 [网页功能规格](docs/web-parity.md)。
+SPlayer Web 是基于 Next.js App Router、TypeScript、TanStack Query 和 shadcn/ui Base UI 的浏览器音乐播放器。网页和同源 `/api/netease` 接口由同一个 Next.js 应用提供。接口处理器直接请求网易云音乐上游，接口行为基线见 [网易云 API 对照](docs/netease-api-parity.md)，页面功能范围见 [网页功能规格](docs/web-parity.md)。
 
 ## 本地启动
 
@@ -23,13 +23,18 @@ pnpm build
 pnpm start --hostname 0.0.0.0 --port 3000
 ```
 
-反向代理应将网页及 `/api/netease/*` 转发至同一个 Next.js 监听端口，保留路径和查询参数。Node.js 服务需要能访问网易云音乐上游，浏览器需要能访问上游返回的音源地址。部署目录需包含 `.next/`、`public/`、项目配置和运行依赖。生产环境使用 HTTPS 站点时，音源也须支持 HTTPS。
+反向代理应将网页及 `/api/netease/*` 转发至同一个 Next.js 监听端口，保留路径和查询参数。Node.js 服务需要能访问网易云音乐上游，浏览器需要能访问上游返回的音源地址。部署目录需包含 `.next/`、项目配置和运行依赖。生产环境使用 HTTPS 站点时，音源也须支持 HTTPS。
 
-## 可选的 FFmpeg 音频转换
+## Cloudflare Workers 本地预览
 
-播放器默认使用浏览器原生音频。开启 FFmpeg 后，浏览器先下载整首歌曲并转为 FLAC，再交给原生播放器。首次启用时会从应用站点加载约 31 MB 的 WASM。音源必须可被浏览器通过 Fetch 读取。文件转换最多使用 20 秒，输入和输出分别限制在 24 MiB，超过限制或转换失败时直接尝试原始音源。
+使用同一份 Next.js 应用构建 OpenNext 产物，并在 Wrangler 的本地 Workers 运行时启动。安装依赖后执行以下命令，打开 [http://127.0.0.1:16818](http://127.0.0.1:16818)。
 
-上游 FFmpeg 引擎支持一边下载一边解码，本项目使用单线程的完整文件转换。随构建提供的 `@ffmpeg/core@0.12.10` 使用 GPL-2.0-or-later，可在对应版本查看源代码和构建脚本。[ffmpeg.wasm v0.12.10](https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.10)
+```sh
+pnpm build:workers
+pnpm preview:workers
+```
+
+修改代码后重新构建，再启动预览。运行所需的网页和静态资源位于 `.open-next/`。本地预览无需 Cloudflare 账号，网易云接口仍需能访问上游。[OpenNext Cloudflare 文档](https://opennext.js.org/cloudflare/get-started)
 
 ## 验证
 
