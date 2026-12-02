@@ -1,16 +1,14 @@
-import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
-import { Clock3, Search, TrendingUp, X } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Clock3, Search, Trash2, TrendingUp, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { createSerializer, parseAsString, useQueryState } from 'nuqs'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { Button } from '@/components/ui/button'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { Combobox, ComboboxCollection, ComboboxContent, ComboboxGroup, ComboboxInput, ComboboxItem, ComboboxLabel, ComboboxList, ComboboxSeparator } from '@/components/ui/combobox'
+import { InputGroupAddon, InputGroupButton } from '@/components/ui/input-group'
 import { Kbd } from '@/components/ui/kbd'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { Separator } from '@/components/ui/separator'
 import { usePreferences } from '@/features/settings/preferences'
 import { neteaseAxios as axios } from '@/lib/browser-http'
 import { localJsonStorage, onLocalStorageChange } from '@/lib/local-storage'
@@ -48,6 +46,9 @@ onLocalStorageChange(historyKey, useSearchHistory.persist.rehydrate)
 const keywordParser = parseAsString.withDefault('')
 const serializeSearch = createSerializer({ keyword: keywordParser })
 
+type SearchOption = { label: string; value: string; action: 'suggestion' | 'history' | 'hot' | 'clear'; rank?: number }
+type SearchGroup = { value: string; items: SearchOption[] }
+
 export function SiteSearch() {
   const preferences = usePreferences()
   const pathname = usePathname()
@@ -57,14 +58,20 @@ export function SiteSearch() {
   const keyword = pathname.startsWith('/search') ? committedKeyword : ''
   const syncKey = preferences.searchInputBehavior === 'sync' ? `${pathname}?${search}` : null
   const [focused, setFocused] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
   const history = useSearchHistory((state) => state.history)
   const remember = useSearchHistory((state) => state.remember)
   const clearHistory = useSearchHistory((state) => state.clear)
   const [debounced, setDebounced] = useState('')
-  const [initialKeyword] = useState(keyword)
+  const [input, setInput] = useState(keyword)
+  const [lastSync, setLastSync] = useState({ key: syncKey, keyword })
   const field = useRef<HTMLInputElement>(null)
-  const triggerId = useId()
   const panel = useRef<HTMLDivElement>(null)
+
+  if (lastSync.key !== syncKey || lastSync.keyword !== keyword) {
+    setLastSync({ key: syncKey, keyword })
+    if (syncKey !== null) setInput(keyword)
+  }
 
   const defaultSearch = useQuery({
     queryKey: ['search-default', preferences.realIP, preferences.useRealIP],
@@ -74,26 +81,9 @@ export function SiteSearch() {
     retry: false,
   })
   const defaultKeyword = preferences.enableSearchKeyword ? defaultSearch.data?.data : undefined
-  const form = useForm({
-    defaultValues: { keyword: initialKeyword },
-    onSubmit: ({ value }) => {
-      const term = value.keyword.trim() || defaultKeyword?.realkeyword?.trim()
-      if (!term) return
-      remember(term)
-      setFocused(false)
-      field.current?.blur()
-      form.setFieldValue('keyword', preferences.searchInputBehavior === 'clear' ? '' : term)
-      router.push(serializeSearch('/search/songs', { keyword: term }))
-    },
-  })
-  const input = useStore(form.store, (state) => state.values.keyword)
   const typed = input.trim()
 
   useEffect(() => { void useSearchHistory.persist.rehydrate() }, [])
-
-  useLayoutEffect(() => {
-    if (syncKey !== null) form.setFieldValue('keyword', keyword)
-  }, [form, keyword, syncKey])
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebounced(typed), 250)
@@ -116,96 +106,102 @@ export function SiteSearch() {
   })
   const suggestionTerms = preferences.enableSearchKeyword && typed === debounced ? suggestions.data?.result?.allMatch?.slice(0, 8) ?? [] : []
   const hotTerms = preferences.showHotSearch ? hot.data?.data?.slice(0, 10) ?? [] : []
-  const showsHistory = preferences.showSearchHistory && history.length > 0
-  const showPanel = focused && (typed ? suggestionTerms.length > 0 : showsHistory || hotTerms.length > 0)
-
-  function selectTerm(term: string) {
-    form.setFieldValue('keyword', term)
-    void form.handleSubmit()
+  const groups: SearchGroup[] = []
+  if (typed && suggestionTerms.length) {
+    groups.push({ value: '搜索建议', items: suggestionTerms.map(({ keyword }) => ({ label: keyword, value: keyword, action: 'suggestion' })) })
+  }
+  if (!typed && preferences.showSearchHistory && history.length) {
+    groups.push({
+      value: '最近搜索',
+      items: [
+        ...history.map((term): SearchOption => ({ label: term, value: term, action: 'history' })),
+        { label: '清除搜索历史', value: 'clear-history', action: 'clear' },
+      ],
+    })
+  }
+  if (!typed && hotTerms.length) {
+    groups.push({ value: '热搜榜', items: hotTerms.map(({ searchWord }, index) => ({ label: searchWord, value: searchWord, action: 'hot', rank: index + 1 })) })
   }
 
-  function onFocus() {
-    if (preferences.searchInputBehavior === 'sync' && typed !== keyword) form.setFieldValue('keyword', keyword)
-    setFocused(true)
+  function submitSearch(value: string) {
+    const term = value.trim() || defaultKeyword?.realkeyword?.trim()
+    if (!term) return
+    remember(term)
+    setFocused(false)
+    field.current?.blur()
+    setInput(preferences.searchInputBehavior === 'clear' ? '' : term)
+    router.push(serializeSearch('/search/songs', { keyword: term }))
   }
 
   return (
-    <form role="search" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} className="w-full min-w-0 sm:max-w-sm"
+    <form role="search" onSubmit={(event) => { event.preventDefault(); submitSearch(input) }} className="w-full min-w-0 sm:max-w-sm"
       onBlur={(event) => {
         if (event.currentTarget.contains(event.relatedTarget) || panel.current?.contains(event.relatedTarget)) return
         setFocused(false)
-        if (preferences.searchInputBehavior === 'clear') form.setFieldValue('keyword', '')
-        else if (preferences.searchInputBehavior === 'sync') form.setFieldValue('keyword', keyword)
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && focused) {
-          event.stopPropagation()
-          setFocused(false)
-          field.current?.blur()
-        }
+        if (preferences.searchInputBehavior === 'clear') setInput('')
+        else if (preferences.searchInputBehavior === 'sync') setInput(keyword)
       }}>
-      <Popover open={showPanel} triggerId={triggerId}>
-        <PopoverTrigger id={triggerId} nativeButton={false} tabIndex={-1} render={<InputGroup role="group" />}>
-          <InputGroupAddon>
-            <Search aria-hidden="true" />
-          </InputGroupAddon>
-          <form.Field name="keyword">
-            {(keywordField) => (
-              <InputGroupInput
-                ref={field} aria-label="搜索音乐" autoComplete="off" spellCheck={false} value={keywordField.state.value}
-                placeholder={defaultKeyword?.showKeyword || '搜索歌曲、歌手或播客'} data-shell-search
-                onFocus={onFocus} onBlur={keywordField.handleBlur}
-                onChange={(event) => keywordField.handleChange(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'ArrowDown') return
-                  const firstAction = panel.current?.querySelector('button')
-                  if (!showPanel || !firstAction) return
-                  event.preventDefault()
-                  firstAction.focus()
-                }}
-              />
-            )}
-          </form.Field>
+      <Combobox<SearchOption> items={groups} filter={null} value={null} inputValue={input} openOnInputClick
+        open={focused && !dismissed && groups.length > 0} highlightItemOnHover={false}
+        onOpenChange={(open, details) => {
+          if (open || details.reason === 'escape-key' || details.reason === 'focus-out' || details.reason === 'outside-press') {
+            setDismissed(!open)
+          }
+        }}
+        onInputValueChange={(value, details) => {
+          if (details.reason !== 'input-change') return
+          setInput(value)
+          setDismissed(false)
+        }}
+        onValueChange={(option, details) => {
+          if (!option) return
+          if (option.action === 'clear') {
+            details.cancel()
+            clearHistory()
+          } else submitSearch(option.value)
+        }}>
+        <ComboboxInput ref={field} aria-label="搜索音乐" showTrigger={false} autoComplete="off" spellCheck={false}
+          placeholder={defaultKeyword?.showKeyword || '搜索歌曲、歌手或播客'} data-shell-search
+          onFocus={() => {
+            if (preferences.searchInputBehavior === 'sync' && !focused) setInput(keyword)
+            setFocused(true)
+            setDismissed(false)
+          }}>
+          <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
           <InputGroupAddon align="inline-end" className="hidden sm:flex">
-            {input ? <Button type="button" variant="ghost" size="icon-xs" aria-label="清空搜索" onClick={() => { form.setFieldValue('keyword', ''); field.current?.focus() }}><X aria-hidden="true" /></Button>
+            {input ? <InputGroupButton variant="ghost" size="icon-xs" aria-label="清空搜索" onFocus={() => setDismissed(true)} onClick={() => {
+              field.current?.focus()
+              setInput('')
+              setDismissed(false)
+            }}><X aria-hidden="true" /></InputGroupButton>
               : <Kbd>/</Kbd>}
           </InputGroupAddon>
-        </PopoverTrigger>
-        <PopoverContent align="start" initialFocus={false} finalFocus={false}
-          ref={panel} className="max-h-[65dvh] w-(--anchor-width) overflow-y-auto">
-          <PopoverTitle className="sr-only">搜索建议</PopoverTitle>
-          {typed ? suggestionTerms.map(({ keyword: term }) => (
-            <Button type="button" variant="ghost" className="w-full justify-start" key={term} onClick={() => selectTerm(term)}>
-              <Search data-icon="inline-start" />{term}
-            </Button>
-          )) : <>
-            {showsHistory && <>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-medium">最近搜索</h2>
-                <Button type="button" variant="ghost" size="xs" onClick={clearHistory}>清除</Button>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {history.map((term) => <Button key={term} type="button" variant="secondary" size="sm" className="max-w-full" onClick={() => selectTerm(term)}><Clock3 data-icon="inline-start" /><span className="truncate">{term}</span></Button>)}
-              </div>
-            </>}
-            {hotTerms.length > 0 && <>
-              {showsHistory && <Separator />}
-              <h2 className="text-sm font-medium">热搜榜</h2>
-              <ol className="flex flex-col gap-1">
-                {hotTerms.map(({ searchWord }, index) => (
-                  <li key={searchWord}>
-                    <Button type="button" variant="ghost" className="w-full justify-start" onClick={() => selectTerm(searchWord)}>
-                      <span className="w-5 text-center tabular-nums text-muted-foreground">{index + 1}</span>
-                      <span className="truncate">{searchWord}</span>
-                      {index < 3 && <TrendingUp data-icon="inline-end" className="ml-auto" />}
-                    </Button>
-                  </li>
-                ))}
-              </ol>
-            </>}
-          </>}
-        </PopoverContent>
-      </Popover>
+        </ComboboxInput>
+        <ComboboxContent ref={panel}>
+          <ComboboxList aria-label="搜索建议">
+            {(group: SearchGroup, index: number) => (
+              <ComboboxGroup key={group.value} items={group.items}>
+                {index > 0 && <ComboboxSeparator />}
+                <ComboboxLabel>{group.value}</ComboboxLabel>
+                <ComboboxCollection>
+                  {(option: SearchOption) => (
+                    <ComboboxItem key={`${option.action}:${option.value}`} value={option}>
+                      {option.action === 'history' && <Clock3 aria-hidden="true" />}
+                      {option.action === 'suggestion' && <Search aria-hidden="true" />}
+                      {option.action === 'clear' && <Trash2 aria-hidden="true" />}
+                      {option.rank && <span aria-hidden="true" className="w-5 text-center tabular-nums">{option.rank}</span>}
+                      <span className="truncate">{option.label}</span>
+                      {option.rank && option.rank <= 3 && <TrendingUp aria-hidden="true" className="ml-auto" />}
+                    </ComboboxItem>
+                  )}
+                </ComboboxCollection>
+              </ComboboxGroup>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+      {/* The combobox adds a form input for its selected value. */}
+      <Button type="submit" hidden>搜索</Button>
     </form>
   )
 }

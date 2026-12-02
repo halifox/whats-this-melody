@@ -1,13 +1,13 @@
 'use client'
 
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ChevronUp, CircleAlert, Heart, History, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Item, ItemActions, ItemGroup } from "@/components/ui/item";
+import { ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { usePreferences } from "@/features/settings/preferences";
 import { findLyricIndex } from "./lyrics";
@@ -17,7 +17,7 @@ import { useLyricClockOffset, useLyricText } from "./lyric-text";
 import { useLibrary } from "@/features/library/library-context";
 import { usePlayer } from "@/features/player/player-context";
 import { Progress, QualitySelector, QueueSheet, Transport, Volume } from "./player-controls";
-import { Artwork } from "./track-display";
+import { Artwork, TrackListItem } from "./track-display";
 import { artistNames } from "./track-text";
 
 const NowPlaying = lazy(() => import("./now-playing").then((module) => ({ default: module.NowPlaying })));
@@ -78,31 +78,29 @@ export function PlayerBar() {
 
 export function PlaybackHistory() {
   const { history, play, enqueue, clearHistory } = usePlayer();
+  const [confirmClear, setConfirmClear] = useState(false);
   return <section className="flex flex-col gap-5 pb-8">
     <header className="flex items-center justify-between gap-3">
       <h1 className="text-3xl font-semibold tracking-tight">最近播放</h1>
-      <AlertDialog>
+      <AlertDialog open={confirmClear} onOpenChange={setConfirmClear}>
         <AlertDialogTrigger disabled={!history.length} render={<Button variant="outline" />}>清空历史</AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>清空播放历史？</AlertDialogTitle><AlertDialogDescription>清除本设备的最近播放记录。</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogCancel variant="destructive" onClick={clearHistory}>清空</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => {
+              clearHistory();
+              setConfirmClear(false);
+            }}>清空</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </header>
     {history.length ? <ItemGroup className="gap-2">
-      {history.map((track, index) => <Item key={`${track.source ?? ""}:${track.id}:${index}`} role="listitem" variant="outline" size="xs" className="min-w-0 flex-nowrap">
-        <Button variant="ghost" className="h-auto min-w-0 flex-1 justify-start gap-3 text-left" onClick={() => { void play(track, history); }}>
-          <Artwork track={track} className="size-10" />
-          <span className="min-w-0">
-            <span className="block truncate">{track.title}</span>
-            <span className="block truncate text-xs text-muted-foreground">{artistNames(track)}</span>
-          </span>
-        </Button>
-        <ItemActions><Button size="sm" variant="ghost" onClick={() => enqueue(track)}>加入队列</Button></ItemActions>
-      </Item>)}
+      {history.map((track, index) => <TrackListItem key={`${track.source ?? ""}:${track.id}:${index}`} track={track}
+        onPlay={() => { void play(track, history); }}>
+        <Button size="sm" variant="ghost" onClick={() => enqueue(track)}>加入队列</Button>
+      </TrackListItem>)}
     </ItemGroup> : <Empty><EmptyHeader><EmptyMedia variant="icon"><History /></EmptyMedia><EmptyTitle>暂无播放记录</EmptyTitle><EmptyDescription>播放过的歌曲会显示在这里。</EmptyDescription></EmptyHeader></Empty>}
   </section>;
 }

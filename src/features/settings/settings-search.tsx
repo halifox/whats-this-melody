@@ -1,16 +1,15 @@
 import { Search } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from "next/link"
 import { usePathname, useSearchParams } from 'next/navigation'
 import { parseAsString, useQueryState } from 'nuqs'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox'
+import { InputGroupAddon } from '@/components/ui/input-group'
 
 import { settingTabs } from './settings-tabs'
 
 type Section = typeof settingTabs[number][0]
+type SettingResult = { title: string; group: string; section: Section }
 const indexed: Record<Section, string[]> = {
   general: ['搜索', '显示搜索历史', '显示热搜榜', '搜索关键词建议', '搜索框行为', '隐藏括号内容', '分享链接格式', '评论排除规则', '重置所有设置', '清除全部数据'],
   appearance: ['主题模式', '主题色', '全局字体', '页面切换动画', '开发者模式', '自定义 CSS', '自定义 JavaScript', '播放器样式', '播放器背景', '播放器主色跟随封面', '动态封面', '背景动画帧率', '背景动画流动速度', '背景渲染缩放比例', '底栏显示歌词', '显示播放列表数量', '显示音质切换按钮', '显示前奏倒计时', '时间显示格式', '侧边栏', '显示歌单封面', '显示首页问候', '首页栏目', '歌单详情', '显示歌手', '显示专辑', '显示时长', '显示操作', '显示歌曲音质'],
@@ -23,11 +22,8 @@ const indexed: Record<Section, string[]> = {
 
 export function SettingsSearch() {
   const [search, setSearch] = useState('')
-  const [focused, setFocused] = useState(false)
+  const [open, setOpen] = useState(false)
   const [repeat, setRepeat] = useState(0)
-  const field = useRef<HTMLInputElement>(null)
-  const triggerId = useId()
-  const popup = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
   const params = useSearchParams()
   const query = params.toString()
@@ -59,67 +55,42 @@ export function SettingsSearch() {
   }, [focus, query, repeat])
 
   return (
-    <Popover open={focused && Boolean(typed)} triggerId={triggerId} onOpenChange={(open, details) => {
-      if (details.reason !== 'trigger-press') setFocused(open)
-    }}>
-      <PopoverTrigger id={triggerId} nativeButton={false} tabIndex={-1} render={<InputGroup role="group" />}
-        className="w-full sm:max-w-64"
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget) && !popup.current?.contains(event.relatedTarget)) setFocused(false)
-        }}>
-          <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
-          <InputGroupInput ref={field} type="search" aria-label="搜索设置" autoComplete="off" placeholder="搜索设置" value={search}
-            onFocus={() => setFocused(true)}
-            onClick={() => setFocused(true)}
-            onChange={(event) => { setSearch(event.currentTarget.value); setFocused(true) }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && focused) {
-                event.stopPropagation()
-                setFocused(false)
-              }
-              if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
-                const firstResult = popup.current?.querySelector('a')
-                if (!firstResult || !focused) return
-                event.preventDefault()
-                firstResult.focus()
-              }
-            }} />
-      </PopoverTrigger>
-      <PopoverContent ref={popup} align="start" initialFocus={false}
-        finalFocus={false}
-        className="max-h-[38dvh] w-(--anchor-width) overflow-auto"
-        aria-label="设置搜索结果"
-        onKeyDown={(event) => {
-          if (event.key !== 'Escape') return
-          event.stopPropagation()
-          field.current?.focus()
-          setFocused(false)
-        }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== field.current) setFocused(false)
-        }}>
-        {results.length ? (
-          <ItemGroup>
-            {results.map(({ section, group, title }) => {
-              const path = `/settings/${section}`
-              const targetQuery = new URLSearchParams({ focus: title }).toString()
-              return (
-                <Item key={`${section}-${title}`} size="sm" render={<Link href={`${path}?${targetQuery}`}
-                  onClick={() => { setFocused(false); setSearch('') }}
-                  onNavigate={(event) => {
-                    if (pathname !== path || query !== targetQuery) return
-                    event.preventDefault()
-                    setRepeat((value) => value + 1)
-                  }} />}>
-                  <ItemContent><ItemTitle>{title}</ItemTitle><ItemDescription>{group}</ItemDescription></ItemContent>
-                </Item>
-              )
-            })}
-          </ItemGroup>
-        ) : (
-          <Empty role="status"><EmptyHeader><EmptyTitle>未找到相关设置</EmptyTitle></EmptyHeader></Empty>
-        )}
-      </PopoverContent>
-    </Popover>
+    <Combobox<SettingResult> items={results} filter={null} itemToStringLabel={(item) => item.title}
+      inputValue={search} open={open && Boolean(typed)} onOpenChange={setOpen}
+      onInputValueChange={(value, details) => {
+        if (details.reason !== 'input-change') return
+        setSearch(value)
+        setOpen(true)
+      }}>
+      <ComboboxInput type="search" aria-label="搜索设置" placeholder="搜索设置" showTrigger={false}
+        className="w-full sm:max-w-64" onFocus={() => setOpen(true)}>
+        <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+      </ComboboxInput>
+      <ComboboxContent>
+        <ComboboxEmpty>未找到相关设置</ComboboxEmpty>
+        <ComboboxList aria-label="设置搜索结果">
+          {(result: SettingResult) => {
+            const { section, title, group } = result
+            const path = `/settings/${section}`
+            const targetQuery = new URLSearchParams({ focus: title }).toString()
+            return (
+              <ComboboxItem key={`${section}-${title}`} value={result} render={<Link href={`${path}?${targetQuery}`}
+                onNavigate={(event) => {
+                  setOpen(false)
+                  setSearch('')
+                  if (pathname !== path || query !== targetQuery) return
+                  event.preventDefault()
+                  setRepeat((value) => value + 1)
+                }} />}>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{title}</span>
+                  <span className="text-xs text-muted-foreground">{group}</span>
+                </span>
+              </ComboboxItem>
+            )
+          }}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   )
 }

@@ -14,7 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
-import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover, type CatalogEntry } from "./catalog-content"
+import { CatalogGrid, CatalogState, CatalogNavigation, CatalogTracks, Cover, type CatalogEntry } from "./catalog-content"
 import { catalogCover, catalogHref } from "./catalog-model"
 
 const tabs = { playlists: "歌单", toplists: "排行榜", artists: "歌手", new: "最新音乐" }
@@ -275,7 +275,7 @@ export function DiscoverPage() {
     <section className="flex flex-col gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">发现音乐</h1>
-        <CatalogTabs root="/discover" tabs={tabs} />
+        <CatalogNavigation root="/discover" tabs={tabs} />
       </header>
       <Separator />
       <View />

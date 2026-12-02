@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 test('search, navigation, and theme preference survive normal application transitions', async ({ page }) => {
   await page.goto('/')
-  const search = page.getByRole('textbox', { name: '搜索音乐' })
+  const search = page.getByRole('combobox', { name: '搜索音乐' })
   await expect(search).toBeVisible()
   await page.keyboard.press('/')
   await expect(search).toBeFocused()
@@ -68,22 +68,34 @@ test('mobile navigation reaches settings and dismisses the drawer', async ({ pag
   await expect(trigger).toBeFocused()
 })
 
-test('search suggestions preserve the clear button in keyboard order', async ({ page }) => {
+test('navigates search suggestions with arrows and submits free text', async ({ page }) => {
   await mountNeteaseFixture(page, ({ path }) => path.endsWith('/search/suggest/keyword')
-    ? { code: 200, result: { allMatch: [{ keyword: '验收建议' }] } }
+    ? { code: 200, result: { allMatch: [{ keyword: '第一条建议' }, { keyword: '第二条建议' }] } }
     : { code: 200 })
   await page.goto('/')
   await page.keyboard.press('/')
-  const search = page.getByRole('textbox', { name: '搜索音乐' })
+  const search = page.getByRole('combobox', { name: '搜索音乐' })
   await search.fill('验收')
-  const suggestion = page.getByRole('button', { name: '验收建议' })
-  await expect(suggestion).toBeVisible()
+  const first = page.getByRole('option', { name: '第一条建议' })
+  const second = page.getByRole('option', { name: '第二条建议' })
+  await expect(first).toBeVisible()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: '清空搜索' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(search).toBeFocused()
+  await expect(search).toHaveAttribute('aria-expanded', 'true')
   await search.press('ArrowDown')
-  await expect(suggestion).toBeFocused()
-  await suggestion.press('Enter')
+  await expect(search).toHaveAttribute('aria-activedescendant', (await first.getAttribute('id'))!)
+  await search.press('ArrowDown')
+  await expect(search).toHaveAttribute('aria-activedescendant', (await second.getAttribute('id'))!)
+  await search.press('Enter')
   await expect(page).toHaveURL(/\/search\/songs\?keyword=/)
+  expect(new URL(page.url()).searchParams.get('keyword')).toBe('第二条建议')
+
+  await search.fill('任意关键词')
+  await expect(first).toBeVisible()
+  await search.press('Enter')
+  await expect.poll(() => new URL(page.url()).searchParams.get('keyword')).toBe('任意关键词')
 })
 
 for (const width of [390, 1440]) {
@@ -106,11 +118,42 @@ for (const width of [390, 1440]) {
 
 test('searches settings across categories and opens the matching option', async ({ page }) => {
   await page.goto('/settings')
-  const search = page.getByRole('searchbox', { name: '搜索设置' })
+  const search = page.getByRole('combobox', { name: '搜索设置' })
+  await search.fill('播放')
+  const results = page.getByRole('listbox', { name: '设置搜索结果' }).getByRole('option')
+  await expect(results.nth(1)).toBeVisible()
+  await search.press('ArrowDown')
+  await expect(search).toHaveAttribute('aria-activedescendant', (await results.first().getAttribute('id'))!)
+  await search.press('ArrowDown')
+  await expect(search).toHaveAttribute('aria-activedescendant', (await results.nth(1).getAttribute('id'))!)
+  await search.press('Escape')
+  await expect(search).toHaveAttribute('aria-expanded', 'false')
+  await expect(search).toBeFocused()
   await search.fill('Web Audio')
-  await page.getByRole('link', { name: /Web Audio 延迟策略/ }).click()
+  await expect(page.getByRole('option', { name: /Web Audio 延迟策略/ })).toBeVisible()
+  await search.press('ArrowDown')
+  await search.press('Enter')
   await expect(page).toHaveURL(/\/settings\/playback\?focus=/)
   await expect(page.getByRole('combobox', { name: 'Web Audio 延迟策略' })).toBeInViewport()
+})
+
+test('custom theme colors pair with readable foregrounds and restore the b0 defaults', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('music.preferences', JSON.stringify({ theme: 'light' })))
+  await page.goto('/settings/appearance')
+  const swatch = page.getByLabel('主题色', { exact: true })
+  const tokens = () => page.evaluate(() => {
+    const { style } = document.documentElement
+    return ['--primary-foreground', '--sidebar-primary-foreground', '--ring', '--sidebar-ring']
+      .map((name) => style.getPropertyValue(name))
+  })
+
+  await swatch.fill('#ffffff')
+  await expect.poll(tokens).toEqual(['#000000', '#000000', '', ''])
+  await swatch.fill('#000000')
+  await expect.poll(tokens).toEqual(['#ffffff', '#ffffff', '#000000', '#000000'])
+
+  await page.getByRole('button', { name: '使用默认主题色' }).click()
+  await expect.poll(tokens).toEqual(['', '', '', ''])
 })
 
 test('selecting the same settings result scrolls and highlights it again', async ({ page }) => {
@@ -125,8 +168,8 @@ test('selecting the same settings result scrolls and highlights it again', async
     })
   })
   await page.goto('/settings/playback')
-  const search = page.getByRole('searchbox', { name: '搜索设置' })
-  const result = page.getByRole('link', { name: /预载下一首歌曲/ })
+  const search = page.getByRole('combobox', { name: '搜索设置' })
+  const result = page.getByRole('option', { name: /预载下一首歌曲/ })
   const setting = page.locator('[data-setting-name="预载下一首歌曲"]')
 
   await search.fill('预载下一首歌曲')
@@ -214,7 +257,7 @@ test('quality preferences remove AI-enhanced levels while retaining Dolby', asyn
 
 test('a submitted search drops the previous query and fragment while preserving browser history', async ({ page }) => {
   await page.goto('/search/songs?keyword=old&keep=1#fragment')
-  const search = page.getByRole('textbox', { name: '搜索音乐' })
+  const search = page.getByRole('combobox', { name: '搜索音乐' })
   await search.fill('夜曲')
   await search.press('Enter')
   await expect(page).toHaveURL((url) =>
@@ -249,7 +292,7 @@ test('pushes discover filters into browser history while preserving unrelated qu
 test('preserves query parameters on legacy route aliases and handles invalid routes', async ({ page }) => {
   await page.goto(`/search?${new URLSearchParams({ keyword: '夜曲' })}`)
   await expect(page).toHaveURL((url) => url.pathname === '/search/songs' && url.searchParams.get('keyword') === '夜曲')
-  await expect(page.getByRole('textbox', { name: '搜索音乐' })).toHaveValue('夜曲')
+  await expect(page.getByRole('combobox', { name: '搜索音乐' })).toHaveValue('夜曲')
 
   await page.goto('/playlist?id=%20')
   await expect(page).toHaveURL(/\/403$/)

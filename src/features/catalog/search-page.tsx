@@ -16,7 +16,7 @@ import { LibraryContext } from "@/features/library/library-context"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
-import { ArtistAvatar, CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover } from "./catalog-content"
+import { ArtistAvatar, CatalogGrid, CatalogState, CatalogNavigation, CatalogTracks, Cover } from "./catalog-content"
 import { catalogCover, catalogHref, type CatalogEntry } from "./catalog-model"
 
 const searchTypes = {
@@ -93,10 +93,10 @@ export function SearchPage() {
   return (
     <section className="flex flex-col gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="min-w-0 break-words text-3xl font-semibold tracking-tight">搜索「{keyword}」</h1>
+        <h1 className="min-w-0 break-words font-heading text-3xl font-semibold tracking-tight">搜索「{keyword}」</h1>
         {typeof total === "number" && <Badge variant="secondary">共 {total.toLocaleString()} 个结果</Badge>}
       </header>
-      <CatalogTabs root="/search" tabs={tabs} query={searchParams} />
+      <CatalogNavigation root="/search" tabs={tabs} query={searchParams} />
       <div className={cn("grid items-start gap-5", related.length > 0 && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
         {related.length > 0 && (
           <aside className="xl:order-last">

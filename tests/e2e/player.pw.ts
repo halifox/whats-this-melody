@@ -56,7 +56,7 @@ async function prepare(page: Page) {
 }
 
 async function searchForTrack(page: Page) {
-  const search = page.getByRole('textbox', { name: '搜索音乐' })
+  const search = page.getByRole('combobox', { name: '搜索音乐' })
   await search.fill(keyword)
   await search.press('Enter')
   await expect(page).toHaveURL(/\/search\/songs\?keyword=/)
@@ -106,8 +106,37 @@ test('plays a searched track and keeps the same audio running after navigation',
 
   await page.getByRole('link', { name: '歌单', exact: true }).click()
   await expect(page).toHaveURL(/\/search\/playlists\?keyword=/)
+  await expect(page.getByRole('link', { name: '歌单', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(player.getByRole('button', { name: '暂停', exact: true })).toBeVisible()
   await expect.poll(() => elapsedTime(page, true)).toBeGreaterThan(beforeNavigation + 0.25)
+})
+
+test('distinguishes cancelling from clearing playback history', async ({ page }) => {
+  await prepare(page)
+  await page.goto('/')
+  await searchForTrack(page)
+  await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
+  const bar = page.getByRole('contentinfo', { name: '播放器' })
+  await expect(bar.getByRole('button', { name: '暂停', exact: true })).toBeVisible()
+  await bar.getByRole('button', { name: '播放队列' }).click()
+  const queue = page.getByRole('dialog', { name: '播放队列' })
+  await queue.getByRole('button', { name: `移除 ${track.name}` }).click()
+  await expect(queue.getByText('队列为空')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(queue).toHaveCount(0)
+  await page.getByRole('link', { name: '最近播放' }).click()
+
+  const row = page.getByRole('main').getByRole('listitem').filter({ hasText: track.name })
+  const clear = page.getByRole('button', { name: '清空历史' })
+  const dialog = page.getByRole('alertdialog', { name: '清空播放历史？' })
+  await expect(row).toBeVisible()
+  await clear.click()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(row).toBeVisible()
+  await clear.click()
+  await dialog.getByRole('button', { name: '清空', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('暂无播放记录')).toBeVisible()
 })
 
 test('plays the original media URL with a legacy FFmpeg preference', async ({ page }) => {

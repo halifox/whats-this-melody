@@ -7,7 +7,7 @@ import { cn } from "cn"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { usePlayer } from "@/features/player/player-context"
 import { songLevels, usePreferences } from "@/features/settings/preferences"
+import { CategoryNavigation } from "@/features/shell/category-navigation"
 import { BatchSongActions, SongActions } from "@/features/song-actions"
 import type { TrackCallback } from "@/features/song-actions/song-actions"
 import { catalogCover, catalogHref, type CatalogEntry, type CatalogKind } from "./catalog-model"
@@ -86,24 +87,13 @@ export function CatalogGrid({
   ) : results
 }
 
-export function CatalogTabs({ root, tabs, query }: { root: string; tabs: Record<string, string>; query?: URLSearchParams }) {
+export function CatalogNavigation({ root, tabs, query }: { root: string; tabs: Record<string, string>; query?: URLSearchParams }) {
   const pathname = usePathname()
-  const active = Object.keys(tabs).find((key) => pathname === `${root}/${key}`)
-
-  return (
-    <nav aria-label="内容分类" className="flex flex-wrap gap-1">
-      {Object.entries(tabs).map(([key, label]) => (
-        <Link
-          key={key}
-          className={buttonVariants({ variant: key === active ? "secondary" : "ghost" })}
-          href={`${root}/${key}${query?.size ? `?${query}` : ""}`}
-          aria-current={key === active ? "page" : undefined}
-        >
-          {label}
-        </Link>
-      ))}
-    </nav>
-  )
+  return <CategoryNavigation label="内容分类" sections={Object.entries(tabs).map(([key, label]) => ({
+    label,
+    href: `${root}/${key}${query?.size ? `?${query}` : ""}`,
+    active: pathname === `${root}/${key}`,
+  }))} />
 }
 
 export function CatalogState({

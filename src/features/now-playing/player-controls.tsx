@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, ThumbsDown, LogOut, RefreshCw, Volume2, VolumeX, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { ItemGroup } from "@/components/ui/item";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
@@ -16,8 +17,8 @@ import { neteaseAxios as axios } from "@/lib/browser-http";
 import { usePersonalFm } from "@/features/media/personal-fm-context";
 import { usePlayer } from "@/features/player/player-context";
 import { songLevels, updatePreferences, usePreferences, type SongLevel } from "@/features/settings/preferences";
-import { Artwork } from "./track-display";
-import { artistNames, formatTime } from "./track-text";
+import { TrackListItem } from "./track-display";
+import { formatTime } from "./track-text";
 import { findLyricIndex } from "./lyrics";
 import { useLyricPreferences } from "./lyric-preferences";
 import { useLyricClockOffset, useLyricText } from "./lyric-text";
@@ -166,21 +167,14 @@ export function QueueSheet() {
           <Button variant="outline" size="sm" disabled={!queue.length} onClick={clearQueue}>清空队列</Button>
         </div>
         {queue.length ? <ScrollArea className="min-h-0 flex-1">
-          <ol className="flex flex-col gap-1 px-4 pb-4">
-            {queue.map((track, itemIndex) => <li key={`${track.source ?? ""}:${track.id}:${itemIndex}`} className="flex min-w-0 items-center gap-1">
-              <Button variant={itemIndex === index ? "secondary" : "ghost"} className="h-auto min-w-0 flex-1 justify-start py-2 text-left"
-                aria-current={itemIndex === index ? "true" : undefined} onClick={() => { void playAt(itemIndex); }}>
-                <Artwork track={track} className="size-9" />
-                <span className="grid min-w-0">
-                  <span className="truncate">{track.title}</span>
-                  <span className="truncate text-xs text-muted-foreground">{artistNames(track)}</span>
-                </span>
-              </Button>
+          <ItemGroup className="px-4 pb-4">
+            {queue.map((track, itemIndex) => <TrackListItem key={`${track.source ?? ""}:${track.id}:${itemIndex}`}
+              track={track} current={itemIndex === index} onPlay={() => { void playAt(itemIndex); }}>
               <Button size="icon-sm" variant="ghost" disabled={itemIndex === 0} aria-label={`上移 ${track.title}`} onClick={() => move(itemIndex, itemIndex - 1)}><ArrowUp /></Button>
               <Button size="icon-sm" variant="ghost" disabled={itemIndex === queue.length - 1} aria-label={`下移 ${track.title}`} onClick={() => move(itemIndex, itemIndex + 1)}><ArrowDown /></Button>
               <Button size="icon-sm" variant="ghost" aria-label={`移除 ${track.title}`} onClick={() => { void removeAt(itemIndex); }}><X /></Button>
-            </li>)}
-          </ol>
+            </TrackListItem>)}
+          </ItemGroup>
         </ScrollArea> : <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>队列为空</EmptyTitle></EmptyHeader></Empty>}
       </SheetContent>
     </Sheet>

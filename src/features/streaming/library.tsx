@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Disc3, ListMusic, ListPlus, Music2, Play, Plus, RefreshCw, Server } from "lucide-react"
 import Link from "next/link"
-import { NavLink } from "@/features/shell/nav-link"
+import { CategoryNavigation } from "@/features/shell/category-navigation"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -280,13 +280,9 @@ export function StreamingLibrary({ section }: { section: Section }) {
           {active && <Button variant="ghost" disabled={connection.isPending} onClick={() => connection.mutate(null)}>断开连接</Button>}
         </CardFooter>
       </Card>
-      <nav aria-label="流媒体分类" className="flex flex-wrap gap-1">
-        {Object.entries(sections).map(([key, title]) => (
-          <NavLink key={key} href={`/streaming/${key}`} className={({ isActive }) => buttonVariants({ variant: isActive ? "secondary" : "ghost" })}>
-            {title}
-          </NavLink>
-        ))}
-      </nav>
+      <CategoryNavigation label="流媒体分类" sections={Object.entries(sections).map(([key, label]) => ({
+        label, href: `/streaming/${key}`, active: section === key,
+      }))} />
       <Separator />
       {!active ? (
         <Empty>

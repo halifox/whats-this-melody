@@ -19,7 +19,7 @@ function Location() {
 function mount(initialPath?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={client}><MemoryNavigation initialPath={initialPath}><SiteSearch /><Location /><Link href="/search/albums?keyword=海边">查看专辑</Link></MemoryNavigation></QueryClientProvider>)
-  return screen.getByRole<HTMLInputElement>('textbox', { name: '搜索音乐' })
+  return screen.getByRole<HTMLInputElement>('combobox', { name: '搜索音乐' })
 }
 
 it('submits a trimmed keyword through the normal search route and remembers it', async () => {
@@ -44,9 +44,21 @@ it('opens a fresh search URL when selecting history from the current search', as
   const input = mount('/search/songs?keyword=old&keep=1&keep=2#fragment')
   fireEvent.change(input, { target: { value: '' } })
   fireEvent.focus(input)
-  fireEvent.click(screen.getByRole('button', { name: '海边' }))
+  fireEvent.click(screen.getByRole('option', { name: '海边' }))
 
   await waitFor(() => expect(screen.getByTestId('route').textContent).toBe('/search/songs?keyword=%E6%B5%B7%E8%BE%B9'))
   expect(input.value).toBe('')
   expect(JSON.parse(localStorage.getItem('music.search-history') ?? '[]')).toEqual(['海边', '夜曲'])
+})
+
+it('clears history without submitting a search', async () => {
+  updatePreferences({ showHotSearch: false, enableSearchKeyword: false, showSearchHistory: true })
+  localStorage.setItem('music.search-history', JSON.stringify(['夜曲']))
+  const input = mount()
+  fireEvent.focus(input)
+  fireEvent.click(await screen.findByRole('option', { name: '清除搜索历史' }))
+
+  expect(screen.getByTestId('route').textContent).toBe('/')
+  expect(input.value).toBe('')
+  expect(localStorage.getItem('music.search-history')).toBe('[]')
 })

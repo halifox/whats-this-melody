@@ -17,7 +17,7 @@ import { Progress, ProgressLabel } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { ArtistAvatar, CatalogState, CatalogTabs, CatalogTracks, Cover } from "@/features/catalog/catalog-content"
+import { ArtistAvatar, CatalogState, CatalogNavigation, CatalogTracks, Cover } from "@/features/catalog/catalog-content"
 import { usePlayer } from "@/features/player/player-context"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { SongActions } from "@/features/song-actions"
@@ -74,7 +74,7 @@ export function LibraryPage({ kind }: { kind: LibraryKind }) {
   const tabs = mode === "uid" ? { playlists: libraryLabels.playlists } : libraryLabels
 
   return <LibraryAccess title="我的收藏" publicOnly={kind === "playlists"}>
-    <CatalogTabs root="/like" tabs={tabs} />
+    <CatalogNavigation root="/like" tabs={tabs} />
     {kind === "playlists" && <div className="flex flex-wrap items-center justify-between gap-2">
       <ToggleGroup aria-label="歌单归属" variant="outline" value={[owned ? "owned" : "saved"]}
         onValueChange={([value]) => { if (value) setOwned(value === "owned") }}>

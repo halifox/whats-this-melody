@@ -23,7 +23,7 @@ import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 import { getNeteaseCookie } from "@/lib/netease-session"
 
-import { ArtistAvatar, CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover } from "./catalog-content"
+import { ArtistAvatar, CatalogGrid, CatalogState, CatalogNavigation, CatalogTracks, Cover } from "./catalog-content"
 import { catalogCover, type CatalogEntry } from "./catalog-model"
 import { fetchPlaylistTracks, type PlaylistDetail } from "./playlist-queries"
 
@@ -255,7 +255,7 @@ export function ArtistPage() {
         {info && <ResourceHeader name={info.name} cover={catalogCover(info)} artist description={info.briefDesc}
           actions={<LibraryResourceAction kind="artists" id={id} subscribed={artist.data?.followed} />} />}
       </CatalogState>
-      <CatalogTabs root="/artist" tabs={artistTabs} query={params} />
+      <CatalogNavigation root="/artist" tabs={artistTabs} query={params} />
       <CatalogState pending={collections.isPending} error={collections.isError && !pages.length ? collections.error : null}
         empty={!entries.length && !tracks.length} retry={collections.refetch}>
         {"kind" in collection ? <CatalogGrid entries={entries} kind={collection.kind} /> : <CatalogTracks tracks={tracks} />}

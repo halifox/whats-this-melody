@@ -6,7 +6,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ExternalLink, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -14,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { Kbd } from '@/components/ui/kbd'
-import { NavigationMenu, NavigationMenuItem, NavigationMenuLink, NavigationMenuList } from '@/components/ui/navigation-menu'
+import { CategoryNavigation } from '@/features/shell/category-navigation'
 import { Input } from '@/components/ui/input'
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -428,20 +427,12 @@ export function SettingsPage() {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="font-heading text-2xl font-semibold tracking-tight">设置</h1>
+        <h1 className="font-heading text-3xl font-semibold tracking-tight">设置</h1>
         <SettingsSearch />
       </header>
-      <NavigationMenu aria-label="设置分类">
-        <NavigationMenuList className="flex-wrap justify-start">
-          {settingTabs.map(([value, label]) => (
-            <NavigationMenuItem key={value}>
-              <NavigationMenuLink active={section === value} render={<Link href={`/settings/${value}`} />}>
-                {label}
-              </NavigationMenuLink>
-            </NavigationMenuItem>
-          ))}
-        </NavigationMenuList>
-      </NavigationMenu>
+      <CategoryNavigation label="设置分类" sections={settingTabs.map(([value, label]) => ({
+        label, href: `/settings/${value}`, active: section === value,
+      }))} />
       <div className="flex flex-col gap-4">
         {sections[section as keyof typeof sections] ?? sections.general}
       </div>
