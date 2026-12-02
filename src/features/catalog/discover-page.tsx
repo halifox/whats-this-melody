@@ -1,11 +1,12 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
-import { useLocation, useSearchParams } from "react-router-dom"
+import { Link, useLocation, useSearchParams } from "react-router-dom"
 
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { netease, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
-import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, type CatalogEntry } from "./catalog-content"
+import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover, type CatalogEntry } from "./catalog-content"
+import { catalogCover, catalogHref } from "./catalog-model"
 
 const tabs = { playlists: "歌单", toplists: "排行榜", artists: "歌手", new: "最新音乐" }
 const perPage = 50
@@ -93,12 +94,38 @@ function DiscoverToplists() {
     queryFn: ({ signal }) => netease<{ list?: (CatalogEntry & { ToplistType?: string; tracks?: { first: string; second: string }[] })[] }>("/toplist/detail", {}, { signal }),
   })
   const entries = top.data?.list ?? []
-  const official = entries.filter((entry) => entry.ToplistType || entry.tracks?.length)
-  const other = entries.filter((entry) => !entry.ToplistType && !entry.tracks?.length)
+  const official = entries.filter((entry) => entry.ToplistType !== undefined)
+  const other = entries.filter((entry) => entry.ToplistType === undefined)
 
   return (
     <CatalogState pending={top.isPending} error={top.error} empty={!entries.length} retry={top.refetch}>
-      {official.length > 0 && <section className="flex flex-col gap-3"><h2 className="text-xl font-semibold">官方榜</h2><CatalogGrid entries={official} kind="playlist" /></section>}
+      {official.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-xl font-semibold">官方榜</h2>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {official.map((entry) => (
+              <li key={entry.id}>
+                <Link to={catalogHref("playlist", entry.id)} className="flex h-full items-start gap-3 rounded-lg border p-3 hover:bg-muted">
+                  <Cover url={catalogCover(entry)} className="size-16 rounded-md" />
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <h3 className="truncate text-sm font-semibold">{entry.name}</h3>
+                    {entry.updateFrequency && <p className="text-xs text-muted-foreground">{entry.updateFrequency}</p>}
+                    {!!entry.tracks?.length && (
+                      <ol className="flex min-w-0 list-decimal flex-col gap-0.5 pl-4 text-xs text-muted-foreground">
+                        {entry.tracks.slice(0, 3).map(({ first, second }) => (
+                          <li className="min-w-0" key={`${first}-${second}`}>
+                            <span className="block truncate">{first} · {second}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {other.length > 0 && <section className="flex flex-col gap-3"><h2 className="text-xl font-semibold">精选榜</h2><CatalogGrid entries={other} kind="playlist" /></section>}
     </CatalogState>
   )
@@ -122,9 +149,11 @@ const initials = [
 
 function DiscoverArtists() {
   const [params, setParams] = useSearchParams()
-  const typeIndex = Number(params.get("type") ?? 0)
-  const { area, type } = artistTypes[typeIndex] ?? artistTypes[0]
-  const initial = params.get("initial") || "-1"
+  const requestedType = Number(params.get("type") ?? 0)
+  const typeIndex = artistTypes[requestedType] ? requestedType : 0
+  const { area, type } = artistTypes[typeIndex]
+  const requestedInitial = params.get("initial")?.toUpperCase()
+  const initial = initials.find(({ value }) => value === requestedInitial)?.value ?? "-1"
   const artists = useInfiniteQuery({
     queryKey: ["netease", "discover-artists", area, type, initial],
     initialPageParam: 0,
@@ -163,8 +192,9 @@ const newRegions = [
 function DiscoverNewMusic() {
   const [params, setParams] = useSearchParams()
   const songs = params.get("type") === "1"
-  const region = Number(params.get("area") ?? 0)
-  const area = newRegions[region] ?? newRegions[0]
+  const requestedRegion = Number(params.get("area") ?? 0)
+  const region = newRegions[requestedRegion] ? requestedRegion : 0
+  const area = newRegions[region]
   const music = useInfiniteQuery({
     queryKey: ["netease", "discover-new", songs, area.album],
     initialPageParam: 0,

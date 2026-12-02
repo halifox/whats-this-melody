@@ -42,7 +42,7 @@ export function ResourceHeader({
   return (
     <header className="flex flex-col items-start gap-5 sm:flex-row sm:items-end sm:gap-6">
       <Cover url={cover} className={`size-36 sm:size-48 ${artist ? "rounded-full" : "rounded-xl"}`} />
-      <div className="min-w-0 space-y-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{name}</h1>
         {details && <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{details}</div>}
         {description && <p className="max-h-32 max-w-3xl overflow-auto whitespace-pre-line text-sm text-muted-foreground">{description}</p>}
@@ -105,19 +105,30 @@ async function playlistTracks(id: string, playlist: Resource, signal: AbortSigna
 
   const results: NeteaseSong[] = []
   const limit = 500
-  for (let offset = 0; declaredTotal === undefined || offset < declaredTotal; offset += limit) {
+  for (let offset = 0; declaredTotal === undefined || offset < declaredTotal; ) {
     const { songs = [] } = await netease<{ songs?: NeteaseSong[] }>(
       "/playlist/track/all", { id, limit, offset, timestamp: Date.now() }, { signal },
     )
+    if (!songs.length) break
     results.push(...songs)
-    if (songs.length < limit) break
+    offset += songs.length
+    if (declaredTotal === undefined && songs.length < limit) break
   }
-  if (results.length || !playlist.trackIds?.length) return results.length ? results : playlist.tracks ?? []
-  const batches = []
-  for (let offset = 0; offset < playlist.trackIds.length; offset += limit) {
-    batches.push(await songDetails(playlist.trackIds.slice(offset, offset + limit).map(({ id }) => id), signal))
+
+  if (!playlist.trackIds?.length || results.length >= playlist.trackIds.length) {
+    return results.length ? results : playlist.tracks ?? []
   }
-  return batches.flat()
+
+  const known = new Map([...(playlist.tracks ?? []), ...results].map((song) => [String(song.id), song]))
+  const missing = playlist.trackIds.map(({ id }) => id).filter((id) => !known.has(String(id)))
+  for (let offset = 0; offset < missing.length; offset += limit) {
+    const songs = await songDetails(missing.slice(offset, offset + limit), signal)
+    songs.forEach((song) => known.set(String(song.id), song))
+  }
+  return playlist.trackIds.flatMap(({ id }) => {
+    const song = known.get(String(id))
+    return song ? [song] : []
+  })
 }
 
 export function PlaylistPage() {
