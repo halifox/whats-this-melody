@@ -283,3 +283,112 @@ test("pausing during browser buffering allows a later resume", async () => {
   await player.resume();
   expect(player.getSnapshot().status).toBe("playing");
 });
+
+test("shuffle displays the next order and restores the updated original playlist on disable", async () => {
+  const { player } = setup();
+  const third = { id: "3", title: "Third", artists: [] };
+  const fourth = { id: "4", title: "Fourth", artists: [] };
+  const added = { id: "5", title: "Added", artists: [] };
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+  try {
+    await player.play(first, [first, second, third, fourth]);
+    player.setShuffle(true);
+    expect(player.getSnapshot().queue).toEqual([first, fourth, second, third]);
+    player.move(3, 1);
+    expect(player.getSnapshot().queue).toEqual([first, third, fourth, second]);
+    player.removeAt(2);
+    player.enqueue(added);
+    await player.next();
+    expect(player.getSnapshot().current).toBe(third);
+    player.setShuffle(false);
+    expect(player.getSnapshot().queue).toEqual([first, second, third, added]);
+    expect(player.getSnapshot().index).toBe(2);
+    expect(player.getSnapshot().current).toBe(third);
+  } finally {
+    random.mockRestore();
+  }
+});
+
+test("entering and leaving heartbeat mode with the same song preserves ongoing playback", async () => {
+  const { player, audio } = setup();
+  const recommendation = { id: "recommended", title: "Recommendation", artists: [] };
+  await player.play(first, [first, second]);
+  player.seek(29);
+  const nativePlay = vi.spyOn(audio, "play");
+  await player.playHeartbeat(first, [recommendation]);
+  expect(player.getSnapshot().mode).toBe("heartbeat");
+  expect(player.getSnapshot().queue).toEqual([first, recommendation]);
+  expect(audio.currentTime).toBe(29);
+  expect(nativePlay).not.toHaveBeenCalled();
+  await player.exitHeartbeat();
+  expect(player.getSnapshot().mode).toBe("normal");
+  expect(player.getSnapshot().queue).toEqual([first, second]);
+  expect(audio.currentTime).toBe(29);
+});
+
+test("reordering the shuffled queue prefetches the new next track", async () => {
+  const audio = new BrowserAudio();
+  const third = { id: "3", title: "Third", artists: [] };
+  const resolveURL = vi.fn(async (track: PlayerTrack) => `https://example.test/${track.id}.mp3`);
+  const player = createPlayer({ audio, resolveURL, preferences: () => ({ prefetchNext: true }) });
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+  try {
+    await player.play(first, [first, second, third]);
+    player.setShuffle(true);
+    await Promise.resolve();
+    expect(resolveURL.mock.calls.map(([track]) => track.id)).toEqual(["1", "2", "3"]);
+    await player.next();
+    expect(player.getSnapshot().current).toBe(third);
+    expect(audio.src).toBe("https://example.test/3.mp3");
+    expect(resolveURL.mock.calls.map(([track]) => track.id)).toEqual(["1", "2", "3", "2"]);
+  } finally {
+    random.mockRestore();
+  }
+});
+
+test("a shuffle session restores the same visible order and original list after reopening", async () => {
+  const records = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => records.get(key) ?? null,
+    setItem: (key: string, value: string) => records.set(key, value),
+  };
+  const third = { id: "3", title: "Third", artists: [] };
+  const resolveURL = async () => "https://example.test/audio.mp3";
+  const player = createPlayer({ audio: new BrowserAudio(), resolveURL, storage });
+  await player.play(second, [first, second, third]);
+  player.setShuffle(true);
+  const shuffled = player.getSnapshot().queue.map((track) => track.id);
+  const reopened = createPlayer({ audio: new BrowserAudio(), resolveURL, storage });
+  expect(reopened.getSnapshot().queue.map((track) => track.id)).toEqual(shuffled);
+  expect(reopened.getSnapshot().current?.id).toBe(second.id);
+  reopened.setShuffle(false);
+  expect(reopened.getSnapshot().queue.map((track) => track.id)).toEqual(["1", "2", "3"]);
+  expect(reopened.getSnapshot().index).toBe(1);
+});
+
+test("heartbeat leaves a paused song paused when entering and exiting the mode", async () => {
+  const { player } = setup();
+  await player.play(second, [first, second]);
+  player.pause();
+  player.seek(44);
+  await player.playHeartbeat(second, [first]);
+  expect(player.getSnapshot().status).toBe("paused");
+  await player.exitHeartbeat();
+  expect(player.getSnapshot().status).toBe("paused");
+  expect(player.getSnapshot().position).toBe(44);
+});
+
+test("removing a streaming server's tracks advances once and preserves unrelated queue entries", async () => {
+  const { player, audio } = setup();
+  const removed = { ...first, id: "server-a:1", source: "streaming" };
+  const removedNext = { ...first, id: "server-a:2", source: "streaming" };
+  const otherServer = { ...second, id: "server-b:1", source: "streaming" };
+  await player.play(removed, [first, removed, removedNext, otherServer, second]);
+  const nativePlay = vi.spyOn(audio, "play");
+  await player.removeTracks((track) => track.id.startsWith("server-a:"));
+
+  expect(player.getSnapshot().queue).toEqual([first, otherServer, second]);
+  expect(player.getSnapshot().current).toBe(otherServer);
+  expect(player.getSnapshot().index).toBe(1);
+  expect(nativePlay).toHaveBeenCalledTimes(1);
+});

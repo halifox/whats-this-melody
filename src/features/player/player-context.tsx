@@ -18,12 +18,13 @@ const Context = createContext<ReturnType<typeof createPlayer> | null>(null);
 
 type Resolver = (track: PlayerTrack, options?: { signal?: AbortSignal }) => Promise<string>;
 
-export function PlayerProvider({ children, resolveURL, mediaSessionEnabled = true, preferences = {}, prepareURL }: {
+export function PlayerProvider({ children, resolveURL, mediaSessionEnabled = true, preferences = {}, prepareURL, resolveArtwork }: {
   children: ReactNode;
   resolveURL: Resolver;
   mediaSessionEnabled?: boolean;
   preferences?: PlayerPreferences;
   prepareURL?: PrepareAudioURL;
+  resolveArtwork?: (track: PlayerTrack) => string | undefined;
 }) {
   const [player] = useState(() => {
     let storage: Storage | undefined;
@@ -52,14 +53,15 @@ export function PlayerProvider({ children, resolveURL, mediaSessionEnabled = tru
     let pending = false;
     let disposed = false;
 
-    async function sync() {
+    async function sync(visibilityChanged = false) {
+      const wasHolding = shouldHold;
       shouldHold = !disposed && document.visibilityState === "visible" && player.getSnapshot().status === "playing";
       if (!shouldHold) {
         if (lock && !lock.released) void lock.release().catch(() => {});
         lock = undefined;
         return;
       }
-      if (pending || (lock && !lock.released)) return;
+      if (pending || (lock && !lock.released) || (wasHolding && !visibilityChanged)) return;
       pending = true;
       try {
         const next = await navigator.wakeLock.request("screen");
@@ -73,12 +75,13 @@ export function PlayerProvider({ children, resolveURL, mediaSessionEnabled = tru
     }
 
     const unsubscribe = player.subscribe(() => { void sync(); });
-    document.addEventListener("visibilitychange", sync);
+    const onVisibilityChange = () => { void sync(true); };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     void sync();
     return () => {
       disposed = true;
       unsubscribe();
-      document.removeEventListener("visibilitychange", sync);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       void sync();
     };
   }, [player, preferences.preventSleep]);
@@ -120,11 +123,12 @@ export function PlayerProvider({ children, resolveURL, mediaSessionEnabled = tru
       if (previousTrack !== current) {
         previousTrack = current;
         if (typeof MediaMetadata !== "undefined") {
+          const cover = current?.cover ?? (current ? resolveArtwork?.(current) : undefined);
           session.metadata = current ? new MediaMetadata({
             title: current.title,
             artist: current.artists.map(({ name }) => name).join(" / "),
             album: current.album?.name,
-            artwork: current.cover ? [{ src: current.cover }] : [],
+            artwork: cover ? [{ src: cover }] : [],
           }) : null;
         }
       }
@@ -151,7 +155,7 @@ export function PlayerProvider({ children, resolveURL, mediaSessionEnabled = tru
       session.playbackState = "none";
       session.setPositionState?.();
     };
-  }, [mediaSessionEnabled, player]);
+  }, [mediaSessionEnabled, player, resolveArtwork]);
 
   return <Context.Provider value={player}>{children}</Context.Provider>;
 }

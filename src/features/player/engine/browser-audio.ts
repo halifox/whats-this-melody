@@ -24,7 +24,14 @@ const events = ["ended", "timeupdate", "durationchange", "loadedmetadata", "erro
 export class BrowserAudio extends EventTarget {
   private element = new Audio();
   private context: AudioContext | undefined;
-  private graph: { source: MediaElementAudioSourceNode; filters: BiquadFilterNode[]; analyser: AnalyserNode } | undefined;
+  private contextMode: AudioContextLatencyCategory | undefined;
+  private latencyHint: AudioContextLatencyCategory = "interactive";
+  private graph: {
+    source: MediaElementAudioSourceNode;
+    filters: BiquadFilterNode[];
+    analyser: AnalyserNode;
+    volume: GainNode;
+  } | undefined;
   private equalizer = defaultEqualizer();
   private unprocessedURLs = new Set<string>();
   private effectsLoading = false;
@@ -44,7 +51,9 @@ export class BrowserAudio extends EventTarget {
   set src(url: string) {
     this.clearGraph();
     this.generation += 1;
-    if (this.equalizer.enabled && !this.unprocessedURLs.has(url)) this.initializeGraph();
+    if ((this.equalizer.enabled || this.latencyHint === "playback") && !this.unprocessedURLs.has(url)) {
+      this.initializeGraph();
+    }
     this.effectsLoading = !!this.graph;
     this.element.src = url;
   }
@@ -121,6 +130,21 @@ export class BrowserAudio extends EventTarget {
     return !!this.graph && this.equalizer.enabled;
   }
 
+  setLatencyHint(hint: AudioContextLatencyCategory) {
+    this.latencyHint = hint;
+  }
+
+  releaseResources() {
+    this.clearGraph();
+    void this.context?.close().catch(() => {});
+    this.context = undefined;
+  }
+
+  getOutputLatency() {
+    if (!this.graph || !this.context) return 0;
+    return (this.context.baseLatency || 0) + (this.context.outputLatency || 0);
+  }
+
   getSpectrumData() {
     if (!this.graph) return undefined;
     const frequencies = new Uint8Array(this.graph.analyser.frequencyBinCount);
@@ -162,7 +186,13 @@ export class BrowserAudio extends EventTarget {
   }
 
   private applyVolume() {
-    this.element.volume = Math.min(1, this.baseVolume * this.trackGain * this.fade);
+    const gain = this.baseVolume * this.trackGain * this.fade;
+    if (this.graph) {
+      this.graph.volume.gain.value = gain;
+      this.element.volume = 1;
+    } else {
+      this.element.volume = Math.min(1, gain);
+    }
   }
 
   private attach(element: HTMLAudioElement) {
@@ -185,23 +215,30 @@ export class BrowserAudio extends EventTarget {
     if (typeof AudioContext === "undefined") return;
     const element = this.element;
     try {
-      this.context ??= new AudioContext();
+      if (this.context && this.contextMode !== this.latencyHint) {
+        void this.context.close().catch(() => {});
+        this.context = undefined;
+      }
+      const context = this.context ??= new AudioContext({ latencyHint: this.latencyHint });
+      this.contextMode = this.latencyHint;
       element.crossOrigin = "anonymous";
-      const source = this.context.createMediaElementSource(element);
+      const source = context.createMediaElementSource(element);
       const filters = equalizerFrequencies.map((frequency) => {
-        const filter = this.context!.createBiquadFilter();
+        const filter = context.createBiquadFilter();
         filter.type = "peaking";
-        filter.frequency.value = Math.min(frequency, this.context!.sampleRate / 2);
+        filter.frequency.value = Math.min(frequency, context.sampleRate / 2);
         filter.Q.value = 1.4;
         return filter;
       });
-      const analyser = this.context.createAnalyser();
+      const analyser = context.createAnalyser();
       analyser.fftSize = 256;
       let output: AudioNode = source;
       for (const filter of filters) output = output.connect(filter);
-      output.connect(analyser).connect(this.context.destination);
-      this.graph = { source, filters, analyser };
+      const volume = context.createGain();
+      output.connect(volume).connect(analyser).connect(context.destination);
+      this.graph = { source, filters, analyser, volume };
       this.syncEqualizer();
+      this.applyVolume();
     } catch {
       this.replaceElement();
     }
@@ -213,6 +250,7 @@ export class BrowserAudio extends EventTarget {
     this.graph.source.disconnect();
     this.graph.filters.forEach((filter) => filter.disconnect());
     this.graph.analyser.disconnect();
+    this.graph.volume.disconnect();
     this.graph = undefined;
     this.replaceElement();
   }
