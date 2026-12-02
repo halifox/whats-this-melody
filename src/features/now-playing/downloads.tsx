@@ -6,6 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { PlayerTrack } from "@/features/player/engine/player";
+import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/lib/netease-quality";
+import { songLevels, usePreferences, type SongLevel } from "@/features/settings/preferences";
 import { netease, secureMediaUrl } from "@/lib/netease";
 import { exportLrc } from "./lyrics";
 import { loadTrackLyrics } from "./lyric-query";
@@ -14,18 +16,11 @@ import { saveFile } from "./file-download";
 // eslint-disable-next-line react-refresh/only-export-components -- public download helper shares this entry point.
 export { saveFile } from "./file-download";
 
-const qualities = [
-  { value: "standard", label: "标准" },
-  { value: "exhigh", label: "极高" },
-  { value: "lossless", label: "无损" },
-  { value: "hires", label: "Hi-Res" },
-];
-
 function filename(name: string) {
   return name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 150);
 }
 
-async function downloadTrack(track: PlayerTrack, options: { quality: string; lyrics: boolean }) {
+async function downloadTrack(track: PlayerTrack, options: { quality: SongLevel; lyrics: boolean }) {
   let url = track.source === "streaming" ? resolveStreamingUrl(track) : track.url;
   let extension = url?.match(/\.([a-z0-9]{1,5})(?:[?#]|$)/i)?.[1];
   if ((!track.source || track.source === "netease") && !url) {
@@ -37,7 +32,7 @@ async function downloadTrack(track: PlayerTrack, options: { quality: string; lyr
     if (!url) throw new Error(result.message ?? "当前音质没有可用的下载地址");
   }
   if (!url) throw new Error("音乐来源未提供下载地址");
-  const response = await fetch(url, { credentials: "omit" });
+  const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
   if (!response.ok) throw new Error(`下载失败（${response.status}）`);
   const name = filename([track.artists.map(({ name }) => name).join("、"), track.title].filter(Boolean).join(" - "));
   saveFile(await response.blob(), `${name}.${extension?.replace(/[^a-z0-9]/gi, "").toLowerCase() || "mp3"}`);
@@ -58,7 +53,10 @@ export function DownloadTracksButton({ tracks, compact = false, open, onOpenChan
   onOpenChange?: (open: boolean) => void;
   hideTrigger?: boolean;
 }) {
-  const [quality, setQuality] = useState("exhigh");
+  const { disableAiAudio } = usePreferences();
+  const qualities = disableAiAudio ? songLevels.filter(({ value }) => !isAiEnhancedQuality(value)) : songLevels;
+  const [requestedQuality, setQuality] = useState<SongLevel>("exhigh");
+  const quality = effectiveNeteaseQuality(requestedQuality, disableAiAudio);
   const [lyrics, setLyrics] = useState(false);
   const [running, setRunning] = useState(false);
   const [feedback, setFeedback] = useState("");

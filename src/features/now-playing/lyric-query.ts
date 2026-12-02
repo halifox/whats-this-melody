@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { usePreferences } from "@/features/settings/preferences";
 import { netease } from "@/lib/netease";
 import type { PlayerTrack } from "@/features/player/engine/player";
 import { loadStreamingLyrics } from "@/features/streaming/servers";
 import { buildLyrics, matchesLyricFilter, parseTtml, type LyricResponse } from "./lyrics";
+import { uncensorLyricLine } from "./lyric-profanity";
 import { useLyricPreferences } from "./lyric-preferences";
 
 export async function loadTrackLyrics(track: PlayerTrack, signal?: AbortSignal) {
@@ -86,14 +88,18 @@ function compileRegex(patterns: string) {
 
 export function useFilteredLyrics(result: ReturnType<typeof useTrackLyrics>) {
   const settings = useLyricPreferences();
+  const { uncensorMaskedProfanity } = usePreferences();
   const wordLines = result.data?.wordLines ?? [];
   const lineLines = result.data?.lines ?? [];
   const lines = settings.words && wordLines.length ? wordLines : lineLines.length ? lineLines : wordLines;
   const filter = result.data?.ttml ? settings.filterTtml : settings.filterOfficial;
   return useMemo(() => {
-    if (!filter || (!settings.keywords.trim() && !settings.regex.trim())) return lines;
-    const keywords = settings.keywords.toLowerCase().split("\n").map((keyword) => keyword.trim()).filter(Boolean);
-    const expressions = compileRegex(settings.regex);
-    return lines.filter((line) => !matchesLyricFilter(line.text, keywords, expressions));
-  }, [filter, lines, settings.keywords, settings.regex]);
+    let visible = lines;
+    if (filter && (settings.keywords.trim() || settings.regex.trim())) {
+      const keywords = settings.keywords.toLowerCase().split("\n").map((keyword) => keyword.trim()).filter(Boolean);
+      const expressions = compileRegex(settings.regex);
+      visible = lines.filter((line) => !matchesLyricFilter(line.text, keywords, expressions));
+    }
+    return uncensorMaskedProfanity ? visible.map(uncensorLyricLine) : visible;
+  }, [filter, lines, settings.keywords, settings.regex, uncensorMaskedProfanity]);
 }

@@ -9,6 +9,7 @@ const track = { id, name: title, ar: [{ id: 511, name: '验收歌手' }], dt: to
 test('mobile now playing opens the queue and seeks via translated official lyrics after TTML fallback', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => {
+    localStorage.setItem('music.preferences', JSON.stringify({ disableAiAudio: true }))
     const observedAudio: HTMLAudioElement[] = []
     Reflect.set(window, 'nowPlayingAudio', observedAudio)
     window.Audio = new Proxy(window.Audio, {
@@ -70,6 +71,12 @@ test('mobile now playing opens the queue and seeks via translated official lyric
   await page.keyboard.press('Escape')
   await expect(queue).toHaveCount(0)
   await expect(nowPlaying).toBeVisible()
+
+  await nowPlaying.getByRole('combobox', { name: '播放音质' }).click()
+  await expect(page.getByRole('option', { name: '杜比全景声' })).toBeVisible()
+  await expect(page.getByRole('option', { name: '超清母带' })).toHaveCount(0)
+  await expect(page.getByRole('option', { name: '臻音全景声' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
 
   await nowPlaying.getByRole('button', { name: '播放设置' }).click()
   const settings = page.getByRole('dialog', { name: '播放设置' })

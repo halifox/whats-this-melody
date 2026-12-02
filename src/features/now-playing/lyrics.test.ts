@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
+import { uncensorLyricLine } from "./lyric-profanity";
 import { buildLyrics, exportLrc, findLyricIndex, parseLrc, parseTtml } from "./lyrics";
 
 describe("synced lyrics", () => {
@@ -46,5 +47,19 @@ describe("synced lyrics", () => {
     }]);
     expect(parseTtml("<html>unavailable</html>")).toEqual([]);
     expect(parseTtml("<tt>unclosed")).toEqual([]);
+  });
+  it("restores masked words without moving timed YRC fragments", () => {
+    const { wordLines } = buildLyrics({
+      yrc: { lyric: "[1000,1000](1000,250,0)as(1250,150,0)**(1400,600,0)le" },
+      tlyric: { lyric: "[00:01]f**k" },
+    });
+    const original = wordLines[0];
+    const restored = uncensorLyricLine(original);
+    expect(original.text).toBe("as**le");
+    expect(restored.text).toBe("asshole");
+    expect(restored.translation).toBe("fuck");
+    expect(restored.words?.map(({ text }) => text).join("")).toBe(restored.text);
+    expect(restored.words?.map(({ start, end }) => [start, end]))
+      .toEqual(original.words?.map(({ start, end }) => [start, end]));
   });
 });

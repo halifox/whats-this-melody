@@ -5,6 +5,7 @@ import { Slider as SliderPrimitive } from "@base-ui/react/slider";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/lib/netease-quality";
 import { netease } from "@/lib/netease";
 import { usePersonalFm } from "@/features/media/personal-fm-context";
 import { usePlayer } from "@/features/player/player-context";
@@ -173,12 +174,12 @@ export function QueueSheet() {
 const qualityKeys: Record<SongLevel, string> = {
   standard: "l", higher: "m", exhigh: "h", lossless: "sq",
   hires: "hr", jyeffect: "je", jymaster: "jm", sky: "sk",
-  jysurround: "jysurround", dolby: "db",
+  vivid: "vivid", dolby: "db",
 };
 
 export function QualitySelector() {
   const { current, reload } = usePlayer();
-  const { songLevel, showPlayerQuality } = usePreferences();
+  const { songLevel, showPlayerQuality, disableAiAudio } = usePreferences();
   const [open, setOpen] = useState(false);
   const supported = !!current && (!current.source || current.source === "netease") && current.commentType !== 4 && !current.url;
   const quality = useQuery({
@@ -190,10 +191,12 @@ export function QualitySelector() {
   });
   if (!supported || !showPlayerQuality) return null;
   const available = songLevels.filter(({ value }) => quality.data?.data?.[qualityKeys[value]]);
-  const choices = available.length > 0 ? available : songLevels;
+  const supportedChoices = available.length > 0 ? available : songLevels;
+  const choices = disableAiAudio ? supportedChoices.filter(({ value }) => !isAiEnhancedQuality(value)) : supportedChoices;
+  const configuredQuality = effectiveNeteaseQuality(songLevel, disableAiAudio);
   return (
-    <Select value={songLevel} items={songLevels} open={open} onOpenChange={setOpen} onValueChange={(level: SongLevel | null) => {
-      if (!level || level === songLevel) return;
+    <Select value={configuredQuality} items={songLevels} open={open} onOpenChange={setOpen} onValueChange={(level: SongLevel | null) => {
+      if (!level || level === configuredQuality) return;
       updatePreferences({ songLevel: level });
       void reload();
     }}>
