@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
-import { catalogRequest, netease, NeteaseHttpError, setNeteaseCookie } from "./netease"
+import { catalogRequest, netease, NeteaseHttpError, resolveNeteaseUrl, setNeteaseCookie, toNeteaseTrack } from "./netease"
 
 beforeEach(() => {
   vi.stubEnv("VITE_API_URL", "/api/netease")
@@ -74,4 +74,43 @@ test("honors timeout and caller cancellation and preserves special service codes
   expect(usedSignal?.aborted).toBe(true)
   await expect(catalogRequest("/cloudsearch")).rejects.toMatchObject({ name: "NeteaseHttpError", status: 801 })
   await expect(catalogRequest("/cloudsearch")).rejects.toBeInstanceOf(NeteaseHttpError)
+})
+
+test.each(["jymaster", "sky", "jyeffect", "vivid", "jysurround"] as const)(
+  "requests Hi-Res when AI-enhanced %s is disabled",
+  async (level) => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () =>
+      Response.json({ data: [{ url: "https://audio.example.test/song.flac" }] }),
+    )
+    vi.stubGlobal("fetch", fetch)
+    await expect(resolveNeteaseUrl({ id: "9", title: "原版录音", artists: [] }, { level, disableAiAudio: true }))
+      .resolves.toBe("https://audio.example.test/song.flac")
+    const url = new URL(String(fetch.mock.calls[0][0]), "https://music.test")
+    expect(url.pathname).toBe("/api/netease/song/url/v1")
+    expect(url.searchParams.get("level")).toBe("hires")
+  },
+)
+
+test("keeps supported Dolby available and converts the old spatial preference to vivid", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockImplementationOnce(async () => Response.json({ data: { db: { br: 999000 } } }))
+    .mockImplementation(async () => Response.json({ data: [{ url: "https://audio.example.test/song.flac" }] }))
+  vi.stubGlobal("fetch", fetch)
+  const track = { id: "9", title: "原版录音", artists: [] }
+  await resolveNeteaseUrl(track, { level: "dolby", disableAiAudio: true })
+  await resolveNeteaseUrl(track, { level: "jysurround" })
+
+  const [check, dolby, vivid] = fetch.mock.calls.map(([url]) => new URL(String(url), "https://music.test"))
+  expect(check.pathname).toBe("/api/netease/song/music/detail")
+  expect(dolby.pathname).toBe("/api/netease/song/url")
+  expect(dolby.searchParams.get("immerseType")).toBe("c51")
+  expect(vivid.searchParams.get("level")).toBe("vivid")
+})
+
+test("maps NetEase alternate titles and keeps Dolby quality when AI metadata is excluded", () => {
+  expect(toNeteaseTrack({
+    id: 9, name: "歌名", alia: ["英文标题", " 英文标题 ", "现场版"], level: "jymaster", db: { br: 999000 },
+  })).toMatchObject({
+    aliases: ["英文标题", "现场版"], catalogQuality: "jymaster", catalogNonAiQuality: "dolby",
+  })
 })

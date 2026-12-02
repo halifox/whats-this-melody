@@ -110,18 +110,18 @@ export function CatalogTracks({
   trackActions,
   filterable = false,
 }: {
-  tracks: (PlayerTrack & { catalogQuality?: string })[]
+  tracks: (PlayerTrack & { catalogQuality?: string; catalogNonAiQuality?: string })[]
   showPlayAll?: boolean
   onRemoveFromPlaylist?: TrackCallback
   trackActions?: (track: PlayerTrack) => ReactNode
   filterable?: boolean
 }) {
   const { play, enqueue } = usePlayer()
-  const { showSongAlbum, showSongArtist, showSongDuration, showSongOperations, showSongQuality, hideBracketedContent } = usePreferences()
+  const { showSongAlbum, showSongArtist, showSongDuration, showSongOperations, showSongQuality, hideBracketedContent, disableAiAudio } = usePreferences()
   const [search, setSearch] = useState("")
   const keyword = search.trim().toLocaleLowerCase()
   const visible = filterable && keyword
-    ? tracks.filter((track) => [track.title, track.album?.name, ...track.artists.map((artist) => artist.name)]
+    ? tracks.filter((track) => [track.title, track.album?.name, ...(track.aliases ?? []), ...track.artists.map((artist) => artist.name)]
       .some((value) => value?.toLocaleLowerCase().includes(keyword)))
     : tracks
   const first = visible[0]
@@ -138,58 +138,62 @@ export function CatalogTracks({
         </div>
       )}
       {!first && filterable ? <CatalogState empty>{null}</CatalogState> : <ol className="divide-y divide-border rounded-lg border">
-        {visible.map((track, index) => (
-          <li key={`${track.id}-${index}`} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-2 hover:bg-muted/45 ${showSongAlbum ? "md:grid-cols-[minmax(0,1fr)_minmax(0,0.45fr)_auto]" : ""}`}>
-            <div className="flex min-w-0 items-center gap-2">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="group/play shrink-0 text-muted-foreground hover:text-foreground"
-                aria-label={`播放 ${track.title}`}
-                onClick={() => void play(track, visible)}
-              >
-                <span className="text-xs tabular-nums group-hover/play:hidden group-focus-visible/play:hidden">{index + 1}</span>
-                <PlayIcon className="hidden group-hover/play:block group-focus-visible/play:block" />
-              </Button>
-              <Cover url={track.cover} className="size-9 rounded-md" />
-              <div className="min-w-0">
-                <button type="button" className="block w-full truncate text-left text-sm font-medium hover:underline" onClick={() => void play(track, visible)}>
-                  {label(track.title)}
-                </button>
-                {showSongArtist && <div className="truncate text-xs text-muted-foreground">
-                  {track.artists.map((artist, index) => (
-                    <span key={`${artist.id ?? artist.name}-${index}`}>
-                      {index > 0 && " / "}
-                      {artist.id
-                        ? <Link to={catalogHref("artist", artist.id)} className="hover:underline">{label(artist.name)}</Link>
-                        : label(artist.name)}
-                    </span>
-                  ))}
-                </div>}
+        {visible.map((track, index) => {
+          const quality = disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality
+          return (
+            <li key={`${track.id}-${index}`} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-2 hover:bg-muted/45 ${showSongAlbum ? "md:grid-cols-[minmax(0,1fr)_minmax(0,0.45fr)_auto]" : ""}`}>
+              <div className="flex min-w-0 items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="group/play shrink-0 text-muted-foreground hover:text-foreground"
+                  aria-label={`播放 ${track.title}`}
+                  onClick={() => void play(track, visible)}
+                >
+                  <span className="text-xs tabular-nums group-hover/play:hidden group-focus-visible/play:hidden">{index + 1}</span>
+                  <PlayIcon className="hidden group-hover/play:block group-focus-visible/play:block" />
+                </Button>
+                <Cover url={track.cover} className="size-9 rounded-md" />
+                <div className="min-w-0">
+                  <button type="button" className="block w-full truncate text-left text-sm font-medium hover:underline" onClick={() => void play(track, visible)}>
+                    {label(track.title)}
+                    {!!track.aliases?.length && <span className="ml-2 text-xs font-normal text-muted-foreground">{track.aliases.join(" / ")}</span>}
+                  </button>
+                  {showSongArtist && <div className="truncate text-xs text-muted-foreground">
+                    {track.artists.map((artist, index) => (
+                      <span key={`${artist.id ?? artist.name}-${index}`}>
+                        {index > 0 && " / "}
+                        {artist.id
+                          ? <Link to={catalogHref("artist", artist.id)} className="hover:underline">{label(artist.name)}</Link>
+                          : label(artist.name)}
+                      </span>
+                    ))}
+                  </div>}
+                </div>
               </div>
-            </div>
-            {showSongAlbum && <div className="hidden truncate text-xs text-muted-foreground md:block">
-              {track.album?.id
-                ? <Link to={catalogHref("album", track.album.id)} className="hover:underline">{label(track.album.name)}</Link>
-                : track.album?.name && label(track.album.name)}
-            </div>}
-            <div className="flex items-center gap-1">
-              {showSongQuality && track.catalogQuality && track.catalogQuality !== "none" && (
-                <Badge variant="secondary" className="hidden lg:inline-flex">
-                  {songLevels.find(({ value }) => value === track.catalogQuality)?.label ?? track.catalogQuality}
-                </Badge>
-              )}
-              {showSongOperations && <><Button
-                aria-label={`将 ${track.title} 加入播放队列`}
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => enqueue(track)}
-              ><ListPlusIcon /></Button>
-              {trackActions ? trackActions(track) : <SongActions track={track} onRemoveFromPlaylist={onRemoveFromPlaylist} />}</>}
-              {showSongDuration && track.duration !== undefined && <span className="hidden min-w-9 text-right text-xs text-muted-foreground tabular-nums sm:inline">{formatTime(track.duration)}</span>}
-            </div>
-          </li>
-        ))}
+              {showSongAlbum && <div className="hidden truncate text-xs text-muted-foreground md:block">
+                {track.album?.id
+                  ? <Link to={catalogHref("album", track.album.id)} className="hover:underline">{label(track.album.name)}</Link>
+                  : track.album?.name && label(track.album.name)}
+              </div>}
+              <div className="flex items-center gap-1">
+                {showSongQuality && quality && (
+                  <Badge variant="secondary" className="hidden lg:inline-flex">
+                    {songLevels.find(({ value }) => value === quality)?.label ?? quality}
+                  </Badge>
+                )}
+                {showSongOperations && <><Button
+                  aria-label={`将 ${track.title} 加入播放队列`}
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => enqueue(track)}
+                ><ListPlusIcon /></Button>
+                {trackActions ? trackActions(track) : <SongActions track={track} onRemoveFromPlaylist={onRemoveFromPlaylist} />}</>}
+                {showSongDuration && track.duration !== undefined && <span className="hidden min-w-9 text-right text-xs text-muted-foreground tabular-nums sm:inline">{formatTime(track.duration)}</span>}
+              </div>
+            </li>
+          )
+        })}
       </ol>}
     </div>
   )

@@ -1,6 +1,10 @@
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { getPreferences } from "@/features/settings/preferences"
 
+import { effectiveNeteaseQuality, isAiEnhancedQuality, type NeteaseQuality } from "./netease-quality"
+
+export type { NeteaseQuality } from "./netease-quality"
+
 type Scalar = string | number | boolean
 type NeteaseParams = Record<string, Scalar | readonly (string | number)[] | undefined>
 
@@ -133,6 +137,10 @@ export interface NeteaseSong {
   artists?: Artist[]
   al?: Album
   album?: Album
+  alia?: string | string[]
+  alias?: string | string[]
+  transNames?: string[]
+  tns?: string[]
   mv?: EntityId
   mvid?: EntityId
   level?: string
@@ -178,7 +186,7 @@ const qualityByField = {
 } as const
 const qualityFields = Object.keys(qualityByField) as (keyof typeof qualityByField)[]
 
-export function toNeteaseTrack(song: NeteaseSong): PlayerTrack & { catalogQuality?: string } {
+export function toNeteaseTrack(song: NeteaseSong): PlayerTrack & { catalogQuality?: string; catalogNonAiQuality?: string } {
   const data = song.simpleSong ?? song.songInfo ?? song.mainSong ?? song.song ?? song
   const album = data.al ?? data.album
   const artists = data.ar ?? data.artists ?? data.artist ?? song.dj?.nickname ?? []
@@ -186,37 +194,42 @@ export function toNeteaseTrack(song: NeteaseSong): PlayerTrack & { catalogQualit
     ?? (typeof album === "object" ? album.picUrl ?? album.xInfo?.picUrl : undefined)
     ?? song.picUrl ?? song.coverUrl
   const duration = data.dt ?? data.duration
-  const best = qualityFields.find((key) => (data[key]?.br ?? 0) > 0)
-  const catalogQuality = data.level ?? data.privilege?.playMaxBrLevel ?? data.privilege?.plLevel
-    ?? (best ? qualityByField[best] : undefined)
+  const aliases = [data.alia, data.alias, data.transNames, data.tns].flat()
+    .filter((alias) => typeof alias === "string")
+    .map((alias) => alias.trim())
+    .filter(Boolean)
+  const explicitQuality = data.level ?? data.privilege?.playMaxBrLevel ?? data.privilege?.plLevel
+  const qualities = [explicitQuality === "jysurround" ? "vivid" : explicitQuality,
+    ...qualityFields.filter((key) => (data[key]?.br ?? 0) > 0).map((key) => qualityByField[key])]
+    .filter((quality) => quality && quality !== "none")
+  const catalogNonAiQuality = qualities.find((quality) => !isAiEnhancedQuality(quality))
   return {
     id: String(song.mainTrackId ?? data.id),
     title: data.name,
+    aliases: aliases.length ? [...new Set(aliases)] : undefined,
     mvId: data.mv || data.mvid ? String(data.mv || data.mvid) : undefined,
     artists: (Array.isArray(artists) ? artists : [artists]).map(namedEntity).filter((artist) => artist.name),
     album: album ? namedEntity(album) : undefined,
     cover: secureMediaUrl(cover),
     duration: duration === undefined ? undefined : duration / 1000,
     source: "netease",
-    catalogQuality,
+    catalogQuality: qualities[0],
+    catalogNonAiQuality,
   }
 }
-
-export type NeteaseQuality =
-  | "standard" | "higher" | "exhigh" | "lossless" | "hires"
-  | "jyeffect" | "sky" | "dolby" | "jymaster" | "jysurround"
 
 interface NeteasePlaybackOptions {
   level?: NeteaseQuality
   signal?: AbortSignal
   allowTrial?: boolean
+  disableAiAudio?: boolean
 }
 
 export async function resolveNeteaseUrl(track: PlayerTrack, options: NeteasePlaybackOptions = {}): Promise<string> {
   if (track.url) return track.url
 
   const { signal, allowTrial = false } = options
-  let level = options.level ?? "exhigh"
+  let level = effectiveNeteaseQuality(options.level ?? "exhigh", options.disableAiAudio ?? getPreferences().disableAiAudio)
   if (level === "dolby") {
     try {
       const { data } = await netease<{ data?: { db?: { br: number }; hr?: { br: number }; sq?: { br: number } } }>(
