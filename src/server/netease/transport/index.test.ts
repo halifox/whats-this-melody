@@ -63,3 +63,32 @@ test('propagates caller cancellation without sending a request', async () => {
   })).rejects.toBe(reason);
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+test('keeps concurrent cold guest setup within each caller’s request', async () => {
+  const first = new AbortController();
+  const setupSignals: AbortSignal[] = [];
+  const fetchMock = vi.fn(async (url: URL, init: RequestInit) => {
+    if (url.pathname !== '/api/gorilla/anti/crawler/security/key/get') {
+      return Response.json({ code: 200 });
+    }
+    const signal = init.signal!;
+    setupSignals.push(signal);
+    if (setupSignals.length === 1) {
+      await new Promise<never>((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    }
+    // The independent setup can fail and fall back to a cookie-free public request.
+    return Response.json({ code: 500 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  const cancelled = requestUpstream('/api/song/lyric', {}, { signal: first.signal });
+  const concurrent = requestUpstream('/api/song/lyric');
+  const cancelledResult = expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
+  first.abort();
+
+  await cancelledResult;
+  await expect(concurrent).resolves.toMatchObject({ status: 200 });
+  expect(setupSignals.map((signal) => signal.aborted)).toEqual([true, false]);
+});

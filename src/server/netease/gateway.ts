@@ -8,7 +8,11 @@ const upstreamTimeout = 14_000
 const maxBodyBytes = 1024 * 1024
 // Advertise one IPv4 address per process, as the Enhanced server did.
 const chinaPrefixes = [1, 13, 78, 85, 95, 129, 135, 153, 162, 165, 167, 181, 182, 192, 205, 207, 242]
-const chineseIp = `116.${chinaPrefixes[randomInt(chinaPrefixes.length)]}.${randomInt(256)}.${randomInt(256)}`
+let chineseIp: string | undefined
+
+function getChineseIp() {
+  return chineseIp ??= `116.${chinaPrefixes[randomInt(chinaPrefixes.length)]}.${randomInt(256)}.${randomInt(256)}`
+}
 const reservedFields = new Set([
   "cookie", "crypto", "domain", "encryptResponse", "host", "ip", "proxy", "realIP",
   "randomCNIP", "ua", "url", "__proto__", "constructor", "prototype",
@@ -123,7 +127,7 @@ async function readInput(request: Request, query: URLSearchParams, signal: Abort
     }
   }
 
-  const clientIp = isIP(realIp) ? realIp : randomChineseIp ? chineseIp : undefined
+  const clientIp = isIP(realIp) ? realIp : randomChineseIp ? getChineseIp() : undefined
   return { params, files, cookie: cookie || undefined, clientIp, signal }
 }
 

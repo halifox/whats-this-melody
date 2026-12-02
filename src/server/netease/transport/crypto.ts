@@ -42,7 +42,7 @@ function decryptEcb(key: Buffer, text: Buffer): Buffer {
 
 function encryptCbc(key: string, text: string): string {
   const cipher = createCipheriv('aes-128-cbc', key, '0102030405060708');
-  return Buffer.concat([cipher.update(text), cipher.final()]).toString('base64');
+  return Buffer.concat([cipher.update(Buffer.from(text)), cipher.final()]).toString('base64');
 }
 
 export function encodeWeapi(data: Record<string, unknown>): Record<string, string> {
@@ -110,7 +110,7 @@ function negotiateXeapiKey(dynamicKey: Buffer, server: XeapiPublicKey): Buffer {
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-128-gcm', key, nonce);
   const encrypted = Buffer.concat([
-    cipher.update(`${dynamicKey.toString('base64')}|android|${server.sk}`),
+    cipher.update(Buffer.from(`${dynamicKey.toString('base64')}|android|${server.sk}`)),
     cipher.final(),
   ]);
   return Buffer.concat([localKey, nonce, encrypted, cipher.getAuthTag()]);

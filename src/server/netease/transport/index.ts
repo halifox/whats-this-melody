@@ -71,16 +71,22 @@ const profiles = {
   iphone: { os: 'iPhone OS', osver: '16.2', appver: '9.0.90', channel: 'distribution' },
 };
 const statusAsSuccess = new Set([201, 302, 400, 502, 800, 801, 802, 803]);
-const deviceId = randomBytes(26).toString('hex').toUpperCase();
-const clientId = `${Array.from({ length: 6 }, () => String.fromCharCode(97 + randomInt(26))).join('')}.${Date.now()}.01.0`;
 const contentType = 'application/x-www-form-urlencoded;charset=utf-8';
 const timeoutMs = 12_000;
 const identityTtlMs = 12 * 60 * 60 * 1000;
 
+// Cache completed setup values only. Workers bind pending I/O to the request that started it.
 let guest: { token: string; validUntil: number } | undefined;
-let guestRegistration: Promise<string> | undefined;
 let sharedKey: { key: XeapiPublicKey; validUntil: number } | undefined;
-let sharedKeyRequest: Promise<XeapiPublicKey> | undefined;
+let identity: { deviceId: string; clientId: string } | undefined;
+
+function getIdentity() {
+  // Workers only allow cryptographic randomness inside request handlers.
+  return identity ??= {
+    deviceId: randomBytes(26).toString('hex').toUpperCase(),
+    clientId: `${Array.from({ length: 6 }, () => String.fromCharCode(97 + randomInt(26))).join('')}.${Date.now()}.01.0`,
+  };
+}
 
 function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
@@ -115,6 +121,7 @@ function form(data: Record<string, unknown>): URLSearchParams {
 }
 
 function buildCookies(cookie: Record<string, string>, path: string): Record<string, string> {
+  const { clientId, deviceId } = getIdentity();
   const profilesByName: Record<string, typeof profiles.pc> = profiles;
   const profile = Object.hasOwn(profiles, cookie.os) ? profilesByName[cookie.os] : profiles.pc;
   const nuid = cookie._ntes_nuid || randomBytes(32).toString('hex');
@@ -134,22 +141,6 @@ function buildCookies(cookie: Record<string, string>, path: string): Record<stri
 
 async function post(url: URL, headers: Headers, params: URLSearchParams, signal: AbortSignal): Promise<Response> {
   return fetch(url, { method: 'POST', headers, body: params, cache: 'no-store', redirect: 'manual', signal });
-}
-
-// Shared anonymous setup has its own timeout. One caller's cancellation must not
-// cancel another caller's setup, but that caller can immediately stop waiting.
-async function waitForSetup<T>(setup: Promise<T>, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted();
-  let stop: () => void = () => {};
-  const cancellation = new Promise<never>((_, reject) => {
-    stop = () => reject(signal.reason);
-    signal.addEventListener('abort', stop, { once: true });
-  });
-  try {
-    return await Promise.race([setup, cancellation]);
-  } finally {
-    signal.removeEventListener('abort', stop);
-  }
 }
 
 async function retrievePublicKey(id: string, signal: AbortSignal): Promise<XeapiPublicKey> {
@@ -184,17 +175,16 @@ async function retrievePublicKey(id: string, signal: AbortSignal): Promise<Xeapi
   return decodeXeapiPublicKey(key.encryptedData);
 }
 
-function loadPublicKey(id: string, signal: AbortSignal): Promise<XeapiPublicKey> {
-  if (id !== deviceId) return retrievePublicKey(id, signal);
-  if (sharedKey && sharedKey.validUntil > Date.now()) return Promise.resolve(sharedKey.key);
-  sharedKeyRequest ??= retrievePublicKey(id, AbortSignal.timeout(timeoutMs)).then((key) => {
-    sharedKey = { key, validUntil: Date.now() + identityTtlMs };
-    return key;
-  }).finally(() => { sharedKeyRequest = undefined; });
-  return waitForSetup(sharedKeyRequest, signal);
+async function loadPublicKey(id: string, signal: AbortSignal): Promise<XeapiPublicKey> {
+  if (id !== getIdentity().deviceId) return retrievePublicKey(id, signal);
+  if (sharedKey && sharedKey.validUntil > Date.now()) return sharedKey.key;
+  const key = await retrievePublicKey(id, signal);
+  sharedKey = { key, validUntil: Date.now() + identityTtlMs };
+  return key;
 }
 
 async function registerGuest(signal: AbortSignal): Promise<string> {
+  const { deviceId } = getIdentity();
   const xorKey = '3go8&$8*3*3h0k(2)2';
   const scrambledId = [...deviceId].map((digit, index) =>
     String.fromCharCode(digit.charCodeAt(0) ^ xorKey.charCodeAt(index % xorKey.length)),
@@ -208,13 +198,11 @@ async function registerGuest(signal: AbortSignal): Promise<string> {
   return token;
 }
 
-function getGuestToken(signal: AbortSignal): Promise<string> {
-  if (guest && guest.validUntil > Date.now()) return Promise.resolve(guest.token);
-  guestRegistration ??= registerGuest(AbortSignal.timeout(timeoutMs)).then((token) => {
-    guest = { token, validUntil: Date.now() + identityTtlMs };
-    return token;
-  }).finally(() => { guestRegistration = undefined; });
-  return waitForSetup(guestRegistration, signal);
+async function getGuestToken(signal: AbortSignal): Promise<string> {
+  if (guest && guest.validUntil > Date.now()) return guest.token;
+  const token = await registerGuest(signal);
+  guest = { token, validUntil: Date.now() + identityTtlMs };
+  return token;
 }
 
 function setXeapiHeaders(headers: Headers, cookies: Record<string, string>, build: string) {
