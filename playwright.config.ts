@@ -11,7 +11,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'pnpm dev --host 127.0.0.1 --port 4179 --strictPort',
+    command: 'pnpm dev --mode acceptance --host 127.0.0.1 --port 4179 --strictPort --bypass-lock',
     env: { VITE_API_URL: '/api/netease' },
     url: baseURL,
   },

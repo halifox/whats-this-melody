@@ -76,8 +76,7 @@ function elapsedTime(page: Page, preserveIdentity = false) {
   }, { source: audioPath, preserveIdentity })
 }
 
-test('plays a searched track and keeps the same audio running after navigation', async ({ page }) => {
-  await prepare(page)
+async function observeAudio(page: Page) {
   await page.addInitScript(() => {
     const audioElements: HTMLAudioElement[] = []
     const observed = window as ObservedWindow
@@ -90,6 +89,11 @@ test('plays a searched track and keeps the same audio running after navigation',
       },
     })
   })
+}
+
+test('plays a searched track and keeps the same audio running after navigation', async ({ page }) => {
+  await prepare(page)
+  await observeAudio(page)
   await page.goto('/')
   await searchForTrack(page)
 
@@ -105,6 +109,29 @@ test('plays a searched track and keeps the same audio running after navigation',
   await expect(page).toHaveURL(/\/search\/playlists\?keyword=/)
   await expect(player.getByRole('button', { name: '暂停', exact: true })).toBeVisible()
   await expect.poll(() => elapsedTime(page, true)).toBeGreaterThan(beforeNavigation + 0.25)
+})
+
+test('uses the bundled FFmpeg decoder when selected in playback settings', async ({ page }) => {
+  await prepare(page)
+  await observeAudio(page)
+  await page.goto('/settings/playback')
+  const engine = page.getByLabel('音频处理引擎', { exact: true })
+  await expect(engine).toContainText('浏览器默认')
+  await engine.click()
+  await page.getByRole('option', { name: 'FFmpeg (WASM)', exact: true }).click()
+  await expect(engine).toContainText('FFmpeg (WASM)')
+  await searchForTrack(page)
+  await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
+
+  await expect.poll(() => page.evaluate(async () => {
+    const observed = window as ObservedWindow
+    const audio = observed.observedAudio?.find((element) => !element.paused && element.currentSrc.startsWith('blob:'))
+    if (!audio || audio.currentTime <= 0.25) return null
+    const decoded = await fetch(audio.currentSrc)
+    const mime = decoded.headers.get('content-type')
+    await decoded.body?.cancel()
+    return mime
+  })).toBe('audio/flac')
 })
 
 test('fits the search results and player into a mobile viewport', async ({ page }) => {

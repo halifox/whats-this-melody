@@ -13,14 +13,18 @@ function rewriteNeteasePath(path: string) {
 
 export default defineConfig(({ mode }) => {
   const { VITE_NETEASE_PROXY_TARGET: proxyTarget } = loadEnv(mode, process.cwd())
+  const acceptance = mode === 'acceptance'
 
   return {
+    cacheDir: acceptance ? 'node_modules/.vite-acceptance' : undefined,
     plugins: [react(), tailwindcss()],
+    // Keep first use of the optional worker from triggering a Vite reload.
+    optimizeDeps: { exclude: ['@ffmpeg/ffmpeg'] },
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },
     server: {
-      proxy: proxyTarget
+      proxy: !acceptance && proxyTarget
         ? {
             [proxyRule]: {
               target: proxyTarget,
