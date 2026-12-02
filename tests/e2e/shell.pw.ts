@@ -53,6 +53,7 @@ for (const width of [390, 1440]) {
   test(`content has a gutter and a reachable player at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/discover')
+    await expect(page.getByRole('heading', { name: '发现音乐' })).toBeVisible()
     const content = page.locator('.music-page')
     await expect(content).toBeVisible()
     const metrics = await content.evaluate((element) => ({
