@@ -37,4 +37,3 @@ export class NeteaseHttpError extends Error {
     this.data = data
   }
 }
-
