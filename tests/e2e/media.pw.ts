@@ -85,7 +85,7 @@ async function mockSignedInAccount(page: Page) {
     localStorage.setItem("music.library.active", JSON.stringify({
       mode: "cookie",
       profile: { id: "1", name: "验收账号" },
-      cookie: "MUSIC_U=browser-test-only",
+      cookie: "MUSIC_U=browser-test-only;os=pc;",
       refreshedAt: Date.now(),
     }))
   })
@@ -130,7 +130,9 @@ test("toggles comment likes and displays hug counts against the signed-in fixtur
   const requests: RecordRequest[] = []
   await mockSignedInAccount(page)
   await mountMediaFixtures(page, requests)
+  const restored = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/netease/likelist")
   await page.goto("/comment?id=401&type=4")
+  await restored
   await expect(page.getByRole("heading", { name: "验收节目一" })).toBeVisible()
   await page.getByRole("button", { name: "点赞", exact: true }).click()
   await expect(page.getByRole("button", { name: "取消点赞" })).toHaveText("4")
@@ -160,7 +162,9 @@ test("uses podcast subscription controls and queues every episode for play all",
   const requests: RecordRequest[] = []
   await mockSignedInAccount(page)
   await mountMediaFixtures(page, requests)
+  const restored = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/netease/likelist")
   await page.goto("/radio?id=202")
+  await restored
   await page.getByRole("button", { name: "订阅播客", exact: true }).click()
   await page.getByRole("button", { name: "取消订阅播客", exact: true }).click()
   await expect(page.getByRole("button", { name: "订阅播客", exact: true })).toBeVisible()
@@ -185,7 +189,9 @@ test("checks in actual playback time for a signed-in playlist track", async ({ p
     }))
   })
   await mountMediaFixtures(page, [])
+  const restored = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/netease/likelist")
   await page.goto("/playlist?id=256")
+  await restored
   const requestPromise = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/netease/scrobble")
   await page.getByRole("button", { name: "播放 验收打卡曲目", exact: true }).click()
   const request = await requestPromise
