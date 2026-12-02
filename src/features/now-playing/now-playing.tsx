@@ -208,7 +208,7 @@ function LyricOptions({ settings, lines, yrc, ttml, track }: {
 
 export function NowPlaying() {
   const { current, mode, position, seek, error, outputLatency, status } = usePlayer();
-  const { countDownShow, playerType, playerBackgroundType, playerFollowCoverColor } = usePreferences();
+  const { countDownShow, playerType, playerBackgroundType, playerFollowCoverColor, dynamicCover } = usePreferences();
   const lyrics = useTrackLyrics(current);
   const settings = useLyricPreferences();
   const [panel, setPanel] = useState<"lyrics" | "comments">("lyrics");
@@ -283,7 +283,7 @@ export function NowPlaying() {
       <div className={`mx-auto grid w-full max-w-6xl flex-1 content-center gap-8 px-5 py-4 sm:px-10 lg:items-center lg:gap-16 ${focus ? "max-w-3xl" : "lg:grid-cols-[var(--player-grid)]"}`}>
         <div className={focus ? "sr-only" : "mx-auto flex w-full max-w-md flex-col gap-4 lg:gap-6"}>
           {playerType !== "fullscreen" && <div className={`mx-auto w-full max-w-44 sm:max-w-60 lg:max-w-none ${playerType === "record" ? "rounded-full bg-neutral-900 p-7 lg:p-11" : ""}`}>
-            <Artwork track={current} className={`w-full border lg:shadow-xl ${playerType === "record" ? "rounded-full!" : "rounded-2xl lg:rounded-3xl"}`} />
+            <Artwork track={current} motion={dynamicCover && playerType === "cover" && !focus} className={`w-full border lg:shadow-xl ${playerType === "record" ? "rounded-full!" : "rounded-2xl lg:rounded-3xl"}`} />
           </div>}
           <div className="text-center lg:text-left">
             <h1 className="text-2xl font-semibold tracking-tight text-balance lg:text-4xl">{current.title}</h1>
