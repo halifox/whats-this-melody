@@ -13,8 +13,12 @@ import { verifyCookieLogin, verifyUidLogin, type LibrarySession, type LoginMode 
 
 type SaveLogin = (session: LibrarySession) => Promise<void>
 
-async function anonymous<T>(path: string, params: Record<string, string> = {}, signal?: AbortSignal) {
-  return netease<T>(path, { ...params, noCookie: true, timestamp: Date.now() }, { signal, noCookie: true })
+function anonymous<T>(path: string, signal: AbortSignal) {
+  return netease<T>(path, { noCookie: true, timestamp: Date.now() }, { signal, noCookie: true })
+}
+
+function postAnonymous<T>(path: string, fields: Record<string, string>, signal: AbortSignal) {
+  return netease<T>(path, {}, { method: "POST", body: new URLSearchParams(fields), signal, noCookie: true })
 }
 
 function errorMessage(error: unknown) {
@@ -40,7 +44,7 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
     let timer: number | undefined
 
     async function load() {
-      const { data } = await anonymous<{ data?: { unikey?: string } }>("/login/qr/key", {}, signal)
+      const { data } = await anonymous<{ data?: { unikey?: string } }>("/login/qr/key", signal)
       if (!data?.unikey) throw new Error("获取二维码失败")
       if (signal.aborted) return
       const key = data.unikey
@@ -57,7 +61,7 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
     }
 
     async function check(key: string) {
-      const response = await anonymous<{ code: number; cookie?: string; nickname?: string }>("/login/qr/check", { key }, signal)
+      const response = await postAnonymous<{ code: number; cookie?: string; nickname?: string }>("/login/qr/check", { key }, signal)
       if (signal.aborted) return
       setQR({ key, status: response.code, nickname: response.nickname })
       switch (response.code) {
@@ -110,7 +114,7 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
   const abortRef = useRef<AbortController | null>(null)
   const { data: countries } = useQuery({
     queryKey: ["library-countries"],
-    queryFn: ({ signal }) => anonymous<{ data?: CountryGroup[] }>("/countries/code/list", {}, signal),
+    queryFn: ({ signal }) => anonymous<{ data?: CountryGroup[] }>("/countries/code/list", signal),
     staleTime: Infinity,
   })
   useEffect(() => () => abortRef.current?.abort(), [])
@@ -133,16 +137,16 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
     setMessage("")
     try {
       if (action === "send") {
-        const result = await anonymous<{ code: number; message?: string }>("/captcha/sent", { phone, ctcode }, signal)
+        const result = await postAnonymous<{ code: number; message?: string }>("/captcha/sent", { phone, ctcode }, signal)
         if (result.code !== 200) throw new Error(result.message || "验证码发送失败")
         setRemaining(60)
         setMessage("验证码已发送")
         return
       }
       const params = { phone, ctcode, captcha }
-      const verified = await anonymous<{ code: number; data?: boolean; message?: string }>("/captcha/verify", params, signal)
+      const verified = await postAnonymous<{ code: number; data?: boolean; message?: string }>("/captcha/verify", params, signal)
       if (verified.code !== 200 || !verified.data) throw new Error(verified.message || "验证码错误")
-      const result = await anonymous<{ code: number; cookie?: string; message?: string }>("/login/cellphone", params, signal)
+      const result = await postAnonymous<{ code: number; cookie?: string; message?: string }>("/login/cellphone", params, signal)
       if (result.code !== 200 || !result.cookie) throw new Error(result.message || "手机号登录失败")
       const account = await verifyCookieLogin(result.cookie, signal)
       if (!signal.aborted) await onLogin({ ...account, mode: "phone", refreshedAt: Date.now() })

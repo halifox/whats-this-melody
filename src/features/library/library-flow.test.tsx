@@ -72,6 +72,56 @@ test("Cookie 登录恢复后可取消喜欢，并随会话发送歌曲操作", a
   expect(requests.some(({ url }) => url.pathname.endsWith("/login/status"))).toBe(true)
 })
 
+test("扫码轮询和手机号登录通过匿名表单发送敏感字段", async () => {
+  const requests = new Map<string, { url: URL; init: RequestInit }>()
+  const profile = { userId: 19, nickname: "账号甲" }
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
+    const url = new URL(input, "https://music.test")
+    const path = url.pathname.slice("/api/netease".length)
+    requests.set(path, { url, init })
+    switch (path) {
+      case "/login/qr/key": return Response.json({ data: { unikey: "qr+fixture" } })
+      case "/login/qr/check": return Response.json({ code: 802, nickname: "待确认账号" })
+      case "/captcha/verify": return Response.json({ code: 200, data: true })
+      case "/login/cellphone": return Response.json({ code: 200, cookie: "MUSIC_U=phone-fixture;" })
+      case "/user/account": return Response.json({ code: 200, profile })
+      default: return Response.json({ code: 200 })
+    }
+  }))
+
+  const user = userEvent.setup()
+  mountLibrary()
+  await user.click(screen.getByRole("button", { name: "登录" }))
+  expect(await screen.findByText("待确认账号", {}, { timeout: 2500 })).toBeTruthy()
+  const qrSignal = requests.get("/login/qr/check")?.init.signal
+  expect(qrSignal?.aborted).toBe(false)
+  await user.click(screen.getByRole("tab", { name: "手机号" }))
+  expect(qrSignal?.aborted).toBe(true)
+
+  const phone = "15555550100"
+  const captcha = "2468"
+  await user.type(screen.getByRole("textbox", { name: "手机号" }), phone)
+  await user.click(screen.getByRole("button", { name: "获取验证码" }))
+  expect(await screen.findByText("验证码已发送")).toBeTruthy()
+  await user.type(screen.getByRole("textbox", { name: "验证码" }), captcha)
+  await user.click(screen.getByRole("button", { name: /^登录$/ }))
+  expect(await screen.findByRole("button", { name: "账号菜单" })).toBeTruthy()
+
+  const expected = {
+    "/login/qr/check": { key: "qr+fixture" },
+    "/captcha/sent": { phone, ctcode: "86" },
+    "/captcha/verify": { phone, ctcode: "86", captcha },
+    "/login/cellphone": { phone, ctcode: "86", captcha },
+  }
+  for (const [path, fields] of Object.entries(expected)) {
+    const request = requests.get(path)
+    expect(request?.url.search).toBe("")
+    expect(request?.init).toMatchObject({ method: "POST", credentials: "omit", signal: expect.any(AbortSignal) })
+    expect(request?.init.body).toBeInstanceOf(URLSearchParams)
+    expect(Object.fromEntries(new URLSearchParams(String(request?.init.body)))).toEqual(fields)
+  }
+})
+
 test("UID 登录只允许公开读取，并拒绝喜欢歌曲", async () => {
   const requests: URL[] = []
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
