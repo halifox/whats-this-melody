@@ -15,4 +15,3 @@ export function Artwork({ track, className = "", motion = false }: { track?: Pla
     </div>
   );
 }
-

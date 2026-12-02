@@ -8,4 +8,3 @@ export function formatTime(time: number) {
 export function artistNames(track?: PlayerTrack) {
   return track?.artists.map(({ name }) => name).join(" / ") || "未知歌手";
 }
-

@@ -90,4 +90,3 @@ export function AppRoutes() {
     <Route path="*" element={<Navigate replace to="/404" />} />
   </Routes></Suspense>
 }
-

@@ -78,4 +78,3 @@ export function CurrentLyrics({ lines, time, settings, seek, countDownShow, offs
     </ol>
   </div>;
 }
-

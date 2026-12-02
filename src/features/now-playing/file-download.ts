@@ -8,4 +8,3 @@ export function saveFile(content: Blob, name: string) {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
-
