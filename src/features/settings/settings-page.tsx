@@ -6,40 +6,47 @@ import { Link, useLocation } from 'react-router-dom'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { LyricSettings, resetLyricPreferences } from '@/features/now-playing'
+import { useLibrary } from '@/features/library/library-context'
+import { LyricSettings } from '@/features/now-playing/lyric-settings'
+import { resetLyricPreferences } from '@/features/now-playing/lyric-preferences'
+import { PlayerAppearanceSettings } from '@/features/now-playing/player-appearance'
+import { resetPlayerAppearance } from '@/features/now-playing/player-appearance-preferences'
 import { supportsFfmpeg } from '@/features/audio-codec/ffmpeg'
 import { usePlayer } from '@/features/player/player-context'
-import { StreamingServerSettings } from '@/features/streaming'
+import { StreamingServerSettings } from '@/features/streaming/server-settings'
+import { DeveloperSettings } from './custom-code'
 import { LastfmSettings } from './lastfm-settings'
 import { getPreferences, resetPreferences, songLevels, updatePreferences, usePreferences } from './preferences'
 import type { HomeSection, Preferences, SidebarItem } from './preferences'
 
-const tabs = [
-  ['general', '常规'], ['appearance', '外观'], ['playback', '播放'], ['lyrics', '歌词'], ['network', '网络'], ['shortcuts', '快捷键'], ['about', '关于'],
-] as const
+import { SettingsSearch } from './settings-search'
+import { settingTabs } from './settings-tabs'
 
 type BooleanPreference = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences]
 const sidebarItems: [SidebarItem, string][] = [
   ['discover', '发现音乐'], ['personal-fm', '私人漫游'], ['radio-hot', '播客电台'], ['like', '我的收藏'],
-  ['cloud', '我的云盘'], ['history', '最近播放'], ['user-playlists', '创建的歌单'], ['liked-playlists', '收藏的歌单'],
+  ['cloud', '我的云盘'], ['history', '最近播放'], ['user-playlists', '创建的歌单'], ['liked-playlists', '收藏的歌单'], ['heartbeat', '心动模式'],
 ]
 const homeLabels: Record<HomeSection, string> = { playlist: '专属歌单', radar: '雷达歌单', artist: '歌手推荐', video: '推荐 MV', radio: '推荐播客', album: '新碟上架' }
 const playlistLabels: Record<keyof Preferences['playlistPageElements'], string> = { tags: '标签', creator: '创建者 / 艺术家', time: '创建 / 更新时间', description: '描述' }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="space-y-2"><h2 className="text-base font-semibold">{title}</h2><div className="divide-y divide-border rounded-2xl border bg-card px-4 sm:px-5">{children}</div></section>
+  return <section className="space-y-2"><h2 className="text-base font-semibold">{title}</h2><FieldGroup className="gap-0 divide-y divide-border rounded-2xl border bg-card px-4 sm:px-5">{children}</FieldGroup></section>
 }
 
 function Setting({ title, description, children, id }: { title: string; description?: string; children: ReactNode; id?: string }) {
-  return <div className="flex min-h-16 items-center justify-between gap-4 py-3">
-    <div className="min-w-0"><Label htmlFor={id} className="leading-normal">{title}</Label>{description && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p>}</div>
+  return <Field orientation="horizontal" data-setting-name={title} className="min-h-16 items-center! justify-between gap-4 py-3">
+    <FieldContent className="min-w-0">
+      {id ? <FieldLabel htmlFor={id}>{title}</FieldLabel> : <FieldTitle>{title}</FieldTitle>}
+      {description && <FieldDescription className="text-xs leading-relaxed">{description}</FieldDescription>}
+    </FieldContent>
     <div className="flex flex-none items-center gap-2">{children}</div>
-  </div>
+  </Field>
 }
 
 function Toggle({ title, preference, description }: { title: string; preference: BooleanPreference; description?: string }) {
@@ -83,15 +90,15 @@ function GeneralSettings() {
       <Toggle title="隐藏括号内容" preference="hideBracketedContent" />
       <Choice title="分享链接格式" value={preferences.shareUrlFormat} onChange={(shareUrlFormat) => updatePreferences({ shareUrlFormat })}
         choices={[{ label: '网页版', value: 'web' }, { label: '移动版', value: 'mobile' }]} />
-      <div className="space-y-2 py-4">
-        <Label htmlFor="excluded-comment-terms">评论排除规则</Label>
+      <Field className="py-4">
+        <FieldLabel htmlFor="excluded-comment-terms">评论排除规则</FieldLabel>
         <Textarea id="excluded-comment-terms" placeholder={'每行一个关键词或正则表达式，例如 /关键词/i'} rows={3} value={terms} onChange={(event) => setTerms(event.currentTarget.value)} />
-        <Button size="sm" variant="outline" onClick={() => updatePreferences({ excludedCommentTerms: [...new Set(terms.split('\n').map((term) => term.trim()).filter(Boolean))] })}>保存评论规则</Button>
-      </div>
+        <Button size="sm" variant="outline" className="w-fit!" onClick={() => updatePreferences({ excludedCommentTerms: [...new Set(terms.split('\n').map((term) => term.trim()).filter(Boolean))] })}>保存评论规则</Button>
+      </Field>
     </Section>
     <Section title="重置">
       <Setting title="重置所有设置" description="恢复界面和播放偏好默认值。">
-        <Confirm title="重置所有设置" description="保存的偏好将恢复为默认值。" action={() => { resetPreferences(); resetLyricPreferences(); setTerms('') }}>重置设置</Confirm>
+        <Confirm title="重置所有设置" description="保存的偏好将恢复为默认值。" action={() => { const reload = Boolean(getPreferences().developerMode && getPreferences().customJs); resetPreferences(); resetLyricPreferences(); resetPlayerAppearance(); setTerms(''); if (reload) window.location.reload() }}>重置设置</Confirm>
       </Setting>
       <Setting title="清除全部数据" description="清除当前浏览器保存的账号、设置和历史记录。">
         <Confirm destructive title="清除全部数据" description="此操作会删除当前站点保存在浏览器中的数据并重新加载页面。" action={() => { localStorage.clear(); sessionStorage.clear(); window.location.reload() }}>清除数据</Confirm>
@@ -102,6 +109,7 @@ function GeneralSettings() {
 
 function AppearanceSettings() {
   const preferences = usePreferences()
+  const { canManageLibrary } = useLibrary()
   function shiftSection(index: number, direction: number) {
     const sections = [...getPreferences().homePageSections]
     const next = index + direction
@@ -123,14 +131,19 @@ function AppearanceSettings() {
         <Input id="theme-font" className="w-35 sm:w-48" placeholder="默认字体" value={preferences.fontFamily} onChange={(event) => updatePreferences({ fontFamily: event.currentTarget.value })} />
       </Setting>
       <Choice title="页面切换动画" value={preferences.routeAnimation} onChange={(routeAnimation) => updatePreferences({ routeAnimation })}
-        choices={[{ label: '无动画', value: 'none' }, { label: '淡入淡出', value: 'fade' }, { label: '滑动', value: 'slide' }]} />
+        choices={[{ label: '无动画', value: 'none' }, { label: '淡入淡出', value: 'fade' }, { label: '缩放', value: 'zoom' }, { label: '滑动', value: 'slide' }, { label: '上浮', value: 'up' }, { label: '流体', value: 'flow' }, { label: '左右遮罩', value: 'mask-left' }, { label: '上下遮罩', value: 'mask-top' }]} />
     </Section>
     <Section title="播放器外观">
       <Choice title="播放器样式" value={preferences.playerType} onChange={(playerType) => updatePreferences({ playerType })}
         choices={[{ label: '封面模式', value: 'cover' }, { label: '唱片模式', value: 'record' }, { label: '全屏封面', value: 'fullscreen' }]} />
       <Choice title="播放器背景" value={preferences.playerBackgroundType} onChange={(playerBackgroundType) => updatePreferences({ playerBackgroundType })}
-        choices={[{ label: '流体效果', value: 'animation' }, { label: '封面模糊', value: 'blur' }, { label: '封面主色', value: 'color' }]} />
+        choices={[{ label: '流体效果', value: 'animation' }, { label: '封面模糊', value: 'blur' }, { label: '封面主色', value: 'color' }, { label: '无背景', value: 'none' }]} />
+      <div className="py-4"><PlayerAppearanceSettings /></div>
       <Toggle title="播放器主色跟随封面" preference="playerFollowCoverColor" />
+      <Setting title="动态封面" description={canManageLibrary ? '为支持的歌曲在封面模式显示动态封面。' : '请先正常登录'} id="dynamic-cover">
+        <Switch id="dynamic-cover" title={canManageLibrary ? undefined : '请先正常登录'} disabled={!canManageLibrary} checked={canManageLibrary && preferences.dynamicCover}
+          onCheckedChange={(dynamicCover) => updatePreferences({ dynamicCover })} />
+      </Setting>
       <Toggle title="底栏显示歌词" preference="barLyricShow" />
       <Toggle title="显示播放列表数量" preference="showPlaylistCount" />
       <Toggle title="显示音质切换按钮" preference="showPlayerQuality" />
@@ -164,6 +177,7 @@ function AppearanceSettings() {
       <Toggle title="显示操作" preference="showSongOperations" />
       <Toggle title="显示歌曲音质" preference="showSongQuality" />
     </Section>
+    <Section title="开发者模式"><DeveloperSettings /></Section>
   </>
 }
 
@@ -179,6 +193,16 @@ function PlaybackSettings() {
       </Setting>
       {supportsFfmpeg() && <Choice title="音频处理引擎" description="格式兼容模式会先读取完整音源，再使用 WebAssembly 转换。" value={preferences.audioEngine} onChange={(audioEngine) => updatePreferences({ audioEngine })}
         choices={[{ label: '浏览器默认', value: 'native' }, { label: 'FFmpeg (WASM)', value: 'ffmpeg' }]} />}
+      {preferences.audioEngine === 'native' && 'AudioContext' in window && <Choice title="Web Audio 延迟策略"
+        description="低延迟优先响应速度，高效能优先播放稳定性。下次播放开始时应用。" value={preferences.audioLatencyHint}
+        onChange={(audioLatencyHint) => updatePreferences({ audioLatencyHint })}
+        choices={[{ label: '低延迟模式', value: 'interactive' }, { label: '高效能模式', value: 'playback' }]} />}
+      {preferences.audioLatencyHint === 'playback' && <Setting title="音频与歌词同步补偿"
+        description="正值使歌词提前，负值使歌词延后。" id="audio-delay-compensation">
+        <Input id="audio-delay-compensation" type="number" min={-1000} max={1000} step={10} className="w-23" value={preferences.audioDelayCompensation}
+          onChange={(event) => { if (event.currentTarget.validity.valid) updatePreferences({ audioDelayCompensation: event.currentTarget.valueAsNumber || 0 }) }} />
+        <span className="text-xs text-muted-foreground">ms</span>
+      </Setting>}
       <Toggle title="播放试听" preference="allowTrial" description="歌曲只开放试听时，播放可用片段。" />
       <Choice title="音量平衡" value={preferences.replayGain} onChange={(replayGain) => updatePreferences({ replayGain })}
         choices={[{ label: '关闭', value: 'off' }, { label: '单曲', value: 'track' }, { label: '专辑', value: 'album' }]} />
@@ -190,9 +214,22 @@ function PlaybackSettings() {
     <Section title="播放控制">
       <Toggle title="记忆上次播放位置" preference="rememberPosition" />
       <Toggle title="预载下一首歌曲" preference="prefetchNext" />
-      {Boolean(navigator.wakeLock) && <Toggle title="阻止系统息屏" preference="preventSleep" description="应用在前台播放时保持屏幕亮起。" />}
       <Toggle title="显示进度条悬浮信息" preference="progressTooltipShow" />
       <Toggle title="进度条悬浮时显示歌词" preference="progressLyricShow" />
+      <Toggle title="进度调节吸附最近歌词" preference="progressAdjustLyric" />
+    </Section>
+    <Section title="网易云播放记录">
+      <Toggle title="听歌打卡" preference="scrobbleSong" description="登录后，将符合条件的网易云歌曲播放记录同步到网易云音乐。" />
+      {preferences.scrobbleSong && <>
+        <Setting title="打卡阈值比例" id="scrobble-ratio">
+          <Input id="scrobble-ratio" type="number" min={1} max={100} required className="w-22" value={preferences.scrobbleThresholdRatio}
+            onChange={(event) => { if (event.currentTarget.validity.valid) updatePreferences({ scrobbleThresholdRatio: event.currentTarget.valueAsNumber }) }} /><span className="text-xs">%</span>
+        </Setting>
+        <Setting title="打卡阈值时长" id="scrobble-seconds">
+          <Input id="scrobble-seconds" type="number" min={10} max={1800} required className="w-22" value={preferences.scrobbleThresholdSeconds}
+            onChange={(event) => { if (event.currentTarget.validity.valid) updatePreferences({ scrobbleThresholdSeconds: event.currentTarget.valueAsNumber }) }} /><span className="text-xs">秒</span>
+        </Setting>
+      </>}
     </Section>
   </>
 }
@@ -205,8 +242,10 @@ function NetworkSettings() {
     <Section title="联网设置">
       <Toggle title="使用真实 IP 地址" preference="useRealIP" description="将设定的 IP 地址用于网易云接口的地区请求参数。" />
       {preferences.useRealIP && <form className="space-y-2 py-4" onSubmit={(event) => { event.preventDefault(); updatePreferences({ realIP: ip.trim() }); void queryClient.invalidateQueries() }}>
-        <Label htmlFor="real-ip">真实 IP 地址</Label>
-        <div className="flex gap-2"><Input id="real-ip" value={ip} onChange={(event) => setIP(event.currentTarget.value)} placeholder="留空使用随机地址" spellCheck={false} /><Button type="submit" variant="outline">保存</Button></div>
+        <Field>
+          <FieldLabel htmlFor="real-ip">真实 IP 地址</FieldLabel>
+          <div className="flex gap-2"><Input id="real-ip" value={ip} onChange={(event) => setIP(event.currentTarget.value)} placeholder="留空使用随机地址" spellCheck={false} /><Button type="submit" variant="outline">保存</Button></div>
+        </Field>
       </form>}
       {'mediaSession' in navigator && <Toggle title="开启浏览器媒体会话" preference="mediaSessionEnabled" description="在浏览器和系统媒体控件中显示正在播放的歌曲。" />}
     </Section>
@@ -231,9 +270,12 @@ export function SettingsPage() {
   const location = useLocation()
   const section = location.pathname.split('/')[2] || 'general'
   return <div className="mx-auto max-w-4xl px-4 py-7 sm:px-8 sm:py-10">
-    <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">设置</h1>
+    <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">设置</h1>
+      <SettingsSearch />
+    </header>
     <nav aria-label="设置分类" className="my-5 flex flex-wrap gap-2 border-b pb-4">
-      {tabs.map(([value, label]) => <Link key={value} to={`/settings/${value}`} aria-current={section === value ? 'page' : undefined} className={buttonVariants({ variant: section === value ? 'secondary' : 'ghost' })}>{label}</Link>)}
+      {settingTabs.map(([value, label]) => <Link key={value} to={`/settings/${value}`} aria-current={section === value ? 'page' : undefined} className={buttonVariants({ variant: section === value ? 'secondary' : 'ghost' })}>{label}</Link>)}
     </nav>
     <div className="space-y-6">
       {section === 'appearance' ? <AppearanceSettings /> : section === 'playback' ? <PlaybackSettings /> : section === 'lyrics' ? <div className="rounded-2xl border bg-card p-4 sm:p-5"><LyricSettings /></div> : section === 'network' ? <NetworkSettings /> : section === 'shortcuts' ? <ShortcutSettings /> : section === 'about' ? (

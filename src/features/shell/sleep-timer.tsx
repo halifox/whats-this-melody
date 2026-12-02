@@ -3,11 +3,25 @@ import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { usePlayer } from '@/features/player/player-context'
 
-const presets = [15, 30, 45, 60, 90]
+const presets = [10, 20, 30, 45, 60, 90, 120]
+const timerKey = 'music.sleep-timer'
+
+function savedTimer() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(timerKey) ?? '{}') as { minutes?: number; deadline?: number; finishTrack?: boolean }
+    return {
+      minutes: saved.minutes && saved.minutes > 0 && saved.minutes <= 120 ? saved.minutes : 30,
+      deadline: saved.deadline && saved.deadline > Date.now() ? saved.deadline : null,
+      finishTrack: saved.finishTrack ?? true,
+    }
+  } catch {
+    return { minutes: 30, deadline: null, finishTrack: true }
+  }
+}
 
 function remainingDisplay(seconds: number) {
   const minutes = Math.floor(seconds / 60)
@@ -16,11 +30,12 @@ function remainingDisplay(seconds: number) {
 
 export function SleepTimer() {
   const { current, status, pause, pauseAfterTrack, setPauseAfterTrack } = usePlayer()
+  const [initial] = useState(savedTimer)
   const [open, setOpen] = useState(false)
-  const [minutes, setMinutes] = useState(30)
-  const [finishTrack, setFinishTrack] = useState(true)
-  const [deadline, setDeadline] = useState<number | null>(null)
-  const [secondsRemaining, setSecondsRemaining] = useState(0)
+  const [minutes, setMinutes] = useState(initial.minutes)
+  const [finishTrack, setFinishTrack] = useState(initial.finishTrack)
+  const [deadline, setDeadline] = useState(initial.deadline)
+  const [secondsRemaining, setSecondsRemaining] = useState(() => Math.max(0, Math.ceil(((initial.deadline ?? 0) - Date.now()) / 1000)))
   const finishId = useId()
   const lengthId = useId()
 
@@ -32,13 +47,21 @@ export function SleepTimer() {
       setSecondsRemaining(remaining)
       if (remaining > 0) return
       setDeadline(null)
-      if (finishTrack && current && status === 'playing') setPauseAfterTrack(true)
+      if (finishTrack && current && status !== 'error') setPauseAfterTrack(true)
       else pause()
     }
     tick()
     const interval = window.setInterval(tick, 250)
     return () => window.clearInterval(interval)
   }, [current, deadline, finishTrack, pause, setPauseAfterTrack, status])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(timerKey, JSON.stringify({ minutes, finishTrack, deadline }))
+    } catch {
+      // The current page timer still runs without persistence.
+    }
+  }, [minutes, finishTrack, deadline])
 
   const active = deadline !== null || pauseAfterTrack
   const countdown = deadline !== null ? remainingDisplay(secondsRemaining) : pauseAfterTrack ? '曲终暂停' : ''
@@ -73,14 +96,16 @@ export function SleepTimer() {
             <div className="flex flex-wrap gap-2" aria-label="定时时长预设">
               {presets.map((preset) => <Button key={preset} type="button" size="sm" variant={minutes === preset ? 'default' : 'outline'} onClick={() => setMinutes(preset)}>{preset} 分钟</Button>)}
             </div>
-            <div className="flex items-center gap-3">
-              <Label htmlFor={lengthId}>时长（分钟）</Label>
-              <Input id={lengthId} type="number" min={1} max={1440} required value={minutes || ''} className="w-24" onChange={(event) => setMinutes(event.currentTarget.valueAsNumber)} />
-            </div>
-            <div className="flex items-center justify-between rounded-lg border p-3">
-              <Label htmlFor={finishId}>播放完当前歌曲再暂停</Label>
+            <FieldGroup className="gap-4">
+            <Field orientation="horizontal" className="justify-between gap-3">
+              <FieldLabel htmlFor={lengthId}>时长（分钟）</FieldLabel>
+              <Input id={lengthId} type="number" min={1} max={120} required value={minutes || ''} className="w-24" onChange={(event) => setMinutes(event.currentTarget.valueAsNumber)} />
+            </Field>
+            <Field orientation="horizontal" className="justify-between rounded-lg border p-3">
+              <FieldLabel htmlFor={finishId}>播放完当前歌曲再暂停</FieldLabel>
               <Switch id={finishId} checked={finishTrack} onCheckedChange={setFinishTrack} />
-            </div>
+            </Field>
+            </FieldGroup>
             <Button type="submit">开始定时</Button>
           </form>
         )}

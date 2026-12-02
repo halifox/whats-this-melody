@@ -87,3 +87,18 @@
   .music-toolbar { padding-block: 8px; }
   .music-main { scrollbar-gutter: auto; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .music-page[data-motion="zoom"] { animation: music-page-zoom 225ms ease-out both; }
+  .music-page[data-motion="up"] { animation: music-page-up 250ms ease-out both; }
+  .music-page[data-motion="flow"] { animation: music-page-flow 300ms cubic-bezier(.15,.7,.3,1) both; }
+  .music-page[data-motion="mask-left"] { animation: music-page-mask-left 250ms ease-out both; }
+  .music-page[data-motion="mask-top"] { animation: music-page-mask-top 250ms ease-out both; }
+  .music-setting-focus { animation: music-setting-focus 1100ms ease-out; }
+}
+@keyframes music-page-zoom { from { opacity: 0; scale: .985; } to { opacity: 1; scale: 1; } }
+@keyframes music-page-up { from { opacity: 0; translate: 0 18px; } to { opacity: 1; translate: 0 0; } }
+@keyframes music-page-flow { from { opacity: 0; filter: blur(3px); translate: 16px 6px; } to { opacity: 1; filter: blur(0); translate: 0 0; } }
+@keyframes music-page-mask-left { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes music-page-mask-top { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@keyframes music-setting-focus { from { background-color: var(--accent); } to { background-color: transparent; } }

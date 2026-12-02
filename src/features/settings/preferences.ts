@@ -19,7 +19,8 @@ export interface Preferences {
   sidebarCollapsed: boolean
   sidebarHidden: SidebarItem[]
   menuShowCover: boolean
-  routeAnimation: 'none' | 'fade' | 'slide'
+  playlistMode: 'online' | 'local'
+  routeAnimation: 'none' | 'fade' | 'zoom' | 'slide' | 'up' | 'flow' | 'mask-left' | 'mask-top'
   showHomeGreeting: boolean
   homePageSections: { key: HomeSection; visible: boolean }[]
   playlistPageElements: { tags: boolean; creator: boolean; time: boolean; description: boolean }
@@ -37,42 +38,52 @@ export interface Preferences {
   shareUrlFormat: 'web' | 'mobile'
   songLevel: SongLevel
   audioEngine: 'native' | 'ffmpeg'
+  audioLatencyHint: 'interactive' | 'playback'
+  audioDelayCompensation: number
+  scrobbleSong: boolean
+  scrobbleThresholdRatio: number
+  scrobbleThresholdSeconds: number
   allowTrial: boolean
   rememberPosition: boolean
   prefetchNext: boolean
   fadeSeconds: number
-  preventSleep: boolean
   replayGain: 'off' | 'track' | 'album'
   progressTooltipShow: boolean
   progressLyricShow: boolean
+  progressAdjustLyric: boolean
   barLyricShow: boolean
   showPlayerQuality: boolean
   showPlaylistCount: boolean
   countDownShow: boolean
   timeFormat: 'current-total' | 'remaining-total' | 'current-remaining'
   playerType: 'cover' | 'record' | 'fullscreen'
-  playerBackgroundType: 'animation' | 'blur' | 'color'
+  playerBackgroundType: 'animation' | 'blur' | 'color' | 'none'
   playerFollowCoverColor: boolean
+  dynamicCover: boolean
   useRealIP: boolean
   realIP: string
   mediaSessionEnabled: boolean
+  developerMode: boolean
+  customCss: string
+  customJs: string
   lastfm: { enabled: boolean; apiKey: string; apiSecret: string; sessionKey: string; username: string; scrobbleEnabled: boolean; nowPlayingEnabled: boolean }
 }
 
 const homeSections: HomeSection[] = ['playlist', 'radar', 'artist', 'video', 'radio', 'album']
 const defaults: Preferences = {
-  theme: 'system', accent: '', fontFamily: '', sidebarCollapsed: false, sidebarHidden: [], menuShowCover: true,
+  theme: 'system', accent: '', fontFamily: '', sidebarCollapsed: false, sidebarHidden: [], menuShowCover: true, playlistMode: 'online',
   routeAnimation: 'slide', showHomeGreeting: true,
   homePageSections: homeSections.map((key) => ({ key, visible: true })),
   playlistPageElements: { tags: true, creator: true, time: true, description: true },
   showSongAlbum: true, showSongArtist: true, showSongDuration: true, showSongOperations: true, showSongQuality: true,
   hideBracketedContent: false, showSearchHistory: true, showHotSearch: true, enableSearchKeyword: true,
   searchInputBehavior: 'normal', excludedCommentTerms: [], shareUrlFormat: 'web',
-  songLevel: 'exhigh', audioEngine: 'native', allowTrial: false, rememberPosition: true, prefetchNext: true, fadeSeconds: 0,
-  preventSleep: false, replayGain: 'off', progressTooltipShow: true, progressLyricShow: true,
+  songLevel: 'exhigh', audioEngine: 'native', audioLatencyHint: 'interactive', audioDelayCompensation: 0,
+  scrobbleSong: false, scrobbleThresholdRatio: 50, scrobbleThresholdSeconds: 240, allowTrial: false, rememberPosition: true, prefetchNext: true, fadeSeconds: 0,
+  replayGain: 'off', progressTooltipShow: true, progressLyricShow: true, progressAdjustLyric: false,
   barLyricShow: true, showPlayerQuality: true, showPlaylistCount: true, countDownShow: true,
-  timeFormat: 'current-total', playerType: 'cover', playerBackgroundType: 'animation', playerFollowCoverColor: true,
-  useRealIP: false, realIP: '', mediaSessionEnabled: true,
+  timeFormat: 'current-total', playerType: 'cover', playerBackgroundType: 'animation', playerFollowCoverColor: true, dynamicCover: false,
+  useRealIP: false, realIP: '', mediaSessionEnabled: true, developerMode: false, customCss: '', customJs: '',
   lastfm: { enabled: false, apiKey: '', apiSecret: '', sessionKey: '', username: '', scrobbleEnabled: true, nowPlayingEnabled: true },
 }
 

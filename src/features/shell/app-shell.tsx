@@ -1,18 +1,21 @@
-import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Cloud, Compass, Heart, History, House, ListMusic, Menu, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Star } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Cloud, Compass, Heart, History, House, ListMusic, Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Star } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { HeartbeatModeButton } from '@/features/library/heartbeat-mode-button'
+import { LocalPlaylistSidebar } from '@/features/library/local-playlist-controls'
 import { AccountControl, CreatePlaylistButton } from '@/features/library/library-controls'
 import { useLibrary } from '@/features/library/library-context'
 import { useLibraryCollection } from '@/features/library/library-queries'
-import { PlayerBar } from '@/features/now-playing'
+import { PlayerBar } from '@/features/now-playing/player-bar'
 import type { SidebarItem } from '@/features/settings/preferences'
 import { updatePreferences, usePreferences } from '@/features/settings/preferences'
-import { useStreamingEnabled } from '@/features/streaming'
+import { useStreamingEnabled } from '@/features/streaming/servers'
 import { SiteSearch } from './site-search'
 import './shell.css'
 
@@ -65,7 +68,12 @@ function Navigation({ collapsed = false, onNavigate }: { collapsed?: boolean; on
   ]
   function links(items: NavItem[]) {
     return items.filter(({ enabled, preference }) => enabled !== false && (!preference || !preferences.sidebarHidden.includes(preference)))
-      .map((item) => <NavigationLink key={item.path} item={item} collapsed={collapsed} onNavigate={onNavigate} />)
+      .map((item) => item.path === '/like-songs' && !preferences.sidebarHidden.includes('heartbeat')
+        ? <div key={item.path} className={`flex ${collapsed ? 'flex-col items-stretch' : 'items-center gap-1'}`}>
+          <div className="min-w-0 flex-1"><NavigationLink item={item} collapsed={collapsed} onNavigate={onNavigate} /></div>
+          <HeartbeatModeButton compact variant="ghost" />
+        </div>
+        : <NavigationLink key={item.path} item={item} collapsed={collapsed} onNavigate={onNavigate} />)
   }
 
   const profileId = library.profile?.id
@@ -73,15 +81,27 @@ function Navigation({ collapsed = false, onNavigate }: { collapsed?: boolean; on
   const likedPlaylists = playlists.data?.filter((item) => !item.ownerId || String(item.ownerId) !== String(profileId)) ?? []
 
   function playlistLinks(label: string, key: SidebarItem, items: typeof userPlaylists) {
-    const canCreate = key === 'user-playlists' && library.canManageLibrary
-    if (collapsed || (!items.length && !canCreate) || preferences.sidebarHidden.includes(key)) return null
+    const userGroup = key === 'user-playlists'
+    const localMode = userGroup && preferences.playlistMode === 'local'
+    if (collapsed || (!items.length && !userGroup) || preferences.sidebarHidden.includes(key)) return null
     return (
       <section className="music-nav-group">
         <div className="flex items-center justify-between pr-2">
-          <h2 className="music-nav-heading">{label}</h2>
-          {canCreate && <CreatePlaylistButton compact />}
+          <h2 className="music-nav-heading">{localMode ? '本地歌单' : label}</h2>
+          {userGroup && <div className="flex items-center gap-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button size="icon-xs" variant="ghost" aria-label="切换歌单来源" title="切换歌单来源" />}><MoreHorizontal /></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuRadioGroup value={preferences.playlistMode} onValueChange={(value) => updatePreferences({ playlistMode: value === 'local' ? 'local' : 'online' })}>
+                  <DropdownMenuRadioItem value="online">在线歌单</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="local">本地歌单</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {!localMode && library.canManageLibrary && <CreatePlaylistButton compact />}
+          </div>}
         </div>
-        {items.map((item) => (
+        {localMode ? <LocalPlaylistSidebar onNavigate={onNavigate} /> : items.map((item) => (
           <NavigationLink key={item.id} item={{ label: item.name, path: `/playlist?${new URLSearchParams({ id: item.id })}`, icon: ListMusic }} collapsed={false} onNavigate={onNavigate}>
             {preferences.menuShowCover && item.image ? <img src={item.image} alt="" loading="lazy" className="size-6 flex-none rounded object-cover" /> : <ListMusic className="size-[18px] flex-none" />}
           </NavigationLink>

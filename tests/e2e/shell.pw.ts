@@ -25,14 +25,15 @@ test('search, navigation, and theme preference survive normal application transi
   await expect(page).toHaveURL(/\/radio-hot$/)
 })
 
-test('sleep timer can be configured, remains visible on another page, and can be cancelled', async ({ page }) => {
+test('sleep timer survives navigation and reload and can be cancelled', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: '定时关闭', exact: true }).click()
-  await page.getByRole('button', { name: '15 分钟', exact: true }).click()
-  await expect(page.getByRole('spinbutton', { name: '时长（分钟）' })).toHaveValue('15')
+  await page.getByRole('button', { name: '20 分钟', exact: true }).click()
+  await expect(page.getByRole('spinbutton', { name: '时长（分钟）' })).toHaveValue('20')
   await page.getByRole('button', { name: '开始定时' }).click()
-  await expect(page.getByRole('button', { name: /定时关闭 (14:59|15:00)/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /定时关闭 (19:59|20:00)/ })).toBeVisible()
   await page.getByRole('link', { name: '最近播放' }).click()
+  await page.reload()
   await page.getByRole('button', { name: /定时关闭 \d+:\d+/ }).click()
   await page.getByRole('button', { name: '取消定时' }).click()
   await expect(page.getByRole('button', { name: '开始定时' })).toBeVisible()
@@ -63,3 +64,26 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('contentinfo', { name: '播放器' })).toBeInViewport()
   })
 }
+
+test('searches settings across categories and opens the matching option', async ({ page }) => {
+  await page.goto('/settings')
+  const search = page.getByRole('searchbox', { name: '搜索设置' })
+  await search.fill('Web Audio')
+  await page.getByRole('link', { name: /Web Audio 延迟策略/ }).click()
+  await expect(page).toHaveURL(/\/settings\/playback\?focus=/)
+  await expect(page.getByRole('combobox', { name: 'Web Audio 延迟策略' })).toBeInViewport()
+})
+
+test('developer code requires confirmation and is disabled after reloading', async ({ page }) => {
+  await page.goto('/settings/appearance')
+  await page.getByRole('button', { name: '启用开发者模式' }).click()
+  await page.getByRole('button', { name: '启用', exact: true }).click()
+  await page.getByLabel('自定义 JavaScript').fill('document.documentElement.dataset.localCustomScript = "active"')
+  await page.getByRole('button', { name: '应用自定义代码' }).click()
+  await expect(page.locator('html')).not.toHaveAttribute('data-local-custom-script', 'active')
+  await page.getByRole('button', { name: '应用并重新加载' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-local-custom-script', 'active')
+  await page.getByRole('button', { name: '关闭开发者模式' }).click()
+  await expect(page.getByRole('button', { name: '启用开发者模式' })).toBeVisible()
+  await expect(page.locator('html')).not.toHaveAttribute('data-local-custom-script', 'active')
+})

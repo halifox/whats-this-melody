@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { disconnectLastfm, LastfmError, lastfmRequest } from './lastfm'
 import { getPreferences, updatePreferences, usePreferences } from './preferences'
@@ -41,15 +41,15 @@ export function LastfmSettings() {
     }
   }
 
-  return <div className="space-y-4">
-    <div className="flex items-center justify-between gap-3">
-      <div><Label htmlFor="lastfm-enabled">启用 Last.fm</Label><p className="mt-1 text-xs text-muted-foreground">同步正在播放的歌曲和播放记录。</p></div>
+  return <FieldGroup className="gap-4">
+    <Field orientation="horizontal" className="items-center! justify-between gap-3">
+      <FieldContent><FieldLabel htmlFor="lastfm-enabled">启用 Last.fm</FieldLabel><FieldDescription className="text-xs">同步正在播放的歌曲和播放记录。</FieldDescription></FieldContent>
       <Switch id="lastfm-enabled" checked={lastfm.enabled} onCheckedChange={(enabled) => changeLastfm({ enabled })} />
-    </div>
+    </Field>
     {lastfm.enabled && <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2"><Label htmlFor="lastfm-api-key">API Key</Label><Input id="lastfm-api-key" value={lastfm.apiKey} disabled={pending || Boolean(lastfm.sessionKey)} spellCheck={false} onChange={(event) => { setToken(''); changeLastfm({ apiKey: event.currentTarget.value.trim() }) }} /></div>
-        <div className="space-y-2"><Label htmlFor="lastfm-api-secret">API Secret</Label><Input id="lastfm-api-secret" value={lastfm.apiSecret} disabled={pending || Boolean(lastfm.sessionKey)} type="password" autoComplete="off" spellCheck={false} onChange={(event) => { setToken(''); changeLastfm({ apiSecret: event.currentTarget.value.trim() }) }} /></div>
+        <Field><FieldLabel htmlFor="lastfm-api-key">API Key</FieldLabel><Input id="lastfm-api-key" value={lastfm.apiKey} disabled={pending || Boolean(lastfm.sessionKey)} spellCheck={false} onChange={(event) => { setToken(''); changeLastfm({ apiKey: event.currentTarget.value.trim() }) }} /></Field>
+        <Field><FieldLabel htmlFor="lastfm-api-secret">API Secret</FieldLabel><Input id="lastfm-api-secret" value={lastfm.apiSecret} disabled={pending || Boolean(lastfm.sessionKey)} type="password" autoComplete="off" spellCheck={false} onChange={(event) => { setToken(''); changeLastfm({ apiSecret: event.currentTarget.value.trim() }) }} /></Field>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {lastfm.sessionKey ? <><span className="text-sm">{lastfm.username}</span><Button type="button" variant="outline" onClick={() => { disconnectLastfm(); setMessage('已断开连接') }}>断开连接</Button></> : <>
@@ -59,8 +59,8 @@ export function LastfmSettings() {
         </>}
       </div>
       {message && <p className="text-sm text-muted-foreground" role="status">{message}</p>}
-      <div className="flex items-center justify-between gap-3 pt-2"><Label htmlFor="lastfm-now-playing">同步正在播放状态</Label><Switch id="lastfm-now-playing" checked={lastfm.nowPlayingEnabled} onCheckedChange={(nowPlayingEnabled) => changeLastfm({ nowPlayingEnabled })} /></div>
-      <div className="flex items-center justify-between gap-3"><Label htmlFor="lastfm-scrobble">记录播放历史（Scrobble）</Label><Switch id="lastfm-scrobble" checked={lastfm.scrobbleEnabled} onCheckedChange={(scrobbleEnabled) => changeLastfm({ scrobbleEnabled })} /></div>
+      <Field orientation="horizontal" className="justify-between gap-3 pt-2"><FieldLabel htmlFor="lastfm-now-playing">同步正在播放状态</FieldLabel><Switch id="lastfm-now-playing" checked={lastfm.nowPlayingEnabled} onCheckedChange={(nowPlayingEnabled) => changeLastfm({ nowPlayingEnabled })} /></Field>
+      <Field orientation="horizontal" className="justify-between gap-3"><FieldLabel htmlFor="lastfm-scrobble">记录播放历史（Scrobble）</FieldLabel><Switch id="lastfm-scrobble" checked={lastfm.scrobbleEnabled} onCheckedChange={(scrobbleEnabled) => changeLastfm({ scrobbleEnabled })} /></Field>
     </>}
-  </div>
+  </FieldGroup>
 }
