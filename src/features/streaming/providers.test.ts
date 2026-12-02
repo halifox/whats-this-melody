@@ -47,19 +47,76 @@ describe("connecting to a streaming library", () => {
       Items: [{ Id: "11", Name: "Second", Artists: ["Singer"], RunTimeTicks: 900000000, Type: "Audio" }],
     }))
     const config = { ...account, type }
+    const base = type === "emby" ? "/library/emby" : "/library"
     const session = await createStreamingProvider(config, fetcher).connect()
     expect(session).toEqual({ accessToken: "fixture-token", userId: "listener-id", version: "10.1.0" })
     const [authUrl, authRequest] = fetcher.mock.calls[0]
-    expect(new URL(String(authUrl)).pathname).toBe("/library/Users/AuthenticateByName")
+    expect(new URL(String(authUrl)).pathname).toBe(`${base}/Users/AuthenticateByName`)
     expect(JSON.parse(String(authRequest?.body))).toEqual({ Username: "listener", Pw: "test-password" })
     const tracks = await createStreamingProvider({ ...config, ...session }, fetcher).playlistTracks("list")
     const [listUrl, listRequest] = fetcher.mock.calls[2]
-    expect(new URL(String(listUrl)).pathname).toBe("/library/Playlists/list/Items")
+    expect(new URL(String(listUrl)).pathname).toBe(`${base}/Playlists/list/Items`)
     expect(new Headers(listRequest?.headers).get("X-Emby-Authorization")).toContain('Token="fixture-token"')
+    if (type === "emby") expect(new Headers(listRequest?.headers).get("X-Emby-Authorization")).toMatch(/^Emby /)
     expect(tracks[0]).toMatchObject({ title: "Second", artists: [{ name: "Singer" }], duration: 90 })
     const stream = new URL(tracks[0].url!)
-    expect(stream.pathname).toBe("/library/Audio/11/universal")
+    expect(stream.pathname).toBe(`${base}/Audio/11/universal`)
     expect(stream.searchParams.get("api_key")).toBe("fixture-token")
     expect(stream.searchParams.get("UserId")).toBe("listener-id")
+    expect(stream.searchParams.get("AudioBitRate")).toBe("320000")
+    if (type === "emby") {
+      expect(stream.searchParams.get("PlaySessionId")).toBeTruthy()
+      expect(stream.searchParams.get("TranscodingProtocol")).toBeNull()
+    } else {
+      expect(stream.searchParams.get("TranscodingProtocol")).toBe("http")
+    }
+  })
+})
+
+const lyricTrack = { id: "7", title: "First", artists: [{ name: "Band" }] }
+
+describe("reading provider lyrics", () => {
+  it("preserves OpenSubsonic timestamps", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+      "subsonic-response": {
+        status: "ok",
+        lyricsList: {
+          structuredLyrics: [
+            { synced: false, line: [{ value: "First line, plain" }] },
+            { synced: true, line: [{ start: 1_240, value: "First line" }, { start: 67_890, value: "Second line" }] },
+          ],
+        },
+      },
+    }))
+    const provider = createStreamingProvider({ ...account, type: "opensubsonic" }, fetcher)
+    await expect(provider.lyrics("id-7", lyricTrack)).resolves.toBe("[00:01.24]First line\n[01:07.89]Second line")
+    const request = new URL(String(fetcher.mock.calls[0][0]))
+    expect(request.searchParams.get("id")).toBe("id-7")
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it("falls back to the legacy Subsonic artist and title lookup", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+    fetcher.mockResolvedValueOnce(Response.json({
+      "subsonic-response": { status: "failed", error: { code: 70, message: "Unsupported method" } },
+    }))
+    fetcher.mockResolvedValueOnce(Response.json({
+      "subsonic-response": { status: "ok", lyrics: { content: "Legacy lyrics" } },
+    }))
+    const provider = createStreamingProvider({ ...account, type: "subsonic" }, fetcher)
+    await expect(provider.lyrics("id-7", lyricTrack)).resolves.toBe("Legacy lyrics")
+    const request = new URL(String(fetcher.mock.calls[1][0]))
+    expect(request.pathname).toBe("/library/rest/getLyrics")
+    expect(request.searchParams.get("artist")).toBe("Band")
+    expect(request.searchParams.get("title")).toBe("First")
+  })
+
+  it("converts Jellyfin tick offsets without changing untimed lines", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+      Lyrics: [{ Text: "Intro" }, { Text: "First line", Start: 12_400_000 }],
+    }))
+    const provider = createStreamingProvider({ ...account, type: "jellyfin", accessToken: "fixture-token" }, fetcher)
+    await expect(provider.lyrics("id-7", lyricTrack)).resolves.toBe("Intro\n[00:01.24]First line")
+    expect(new URL(String(fetcher.mock.calls[0][0])).pathname).toBe("/library/Audio/id-7/Lyrics")
   })
 })

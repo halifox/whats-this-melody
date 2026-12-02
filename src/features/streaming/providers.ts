@@ -204,7 +204,8 @@ function mediaServer(config: ServerConfig, base: string, fetcher: typeof fetch):
   }
 
   function request<T>(path: string, params?: Record<string, string>, options?: RequestInit) {
-    const auth = 'MediaBrowser Client="Music Web", Device="Browser", DeviceId="music-web", Version="1.0"'
+    const scheme = config.type === "emby" ? "Emby" : "MediaBrowser"
+    const auth = `${scheme} Client="Music Web", Device="Browser", DeviceId="music-web", Version="1.0"`
     const headers = new Headers({
       "X-Emby-Authorization": config.accessToken ? `${auth}, Token="${config.accessToken}"` : auth,
     })
@@ -227,10 +228,14 @@ function mediaServer(config: ServerConfig, base: string, fetcher: typeof fetch):
     const params: Record<string, string> = {
       UserId: config.userId ?? "", DeviceId: "music-web", api_key: config.accessToken ?? "",
       Container: "mp3,aac,m4a,flac,wav,ogg,webm", TranscodingContainer: "mp3",
-      TranscodingProtocol: "http", AudioCodec: "mp3", EnableRedirection: "true",
-      MaxStreamingBitrate: "140000000",
+      AudioCodec: "mp3", AudioBitRate: "320000", MaxStreamingBitrate: "140000000",
+      EnableRedirection: "true", EnableRemoteMedia: "true",
     }
-    if (config.type === "emby") params.Static = "true"
+    if (config.type === "emby") {
+      params.PlaySessionId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(16).padStart(8, "0")).join("")
+    } else {
+      params.TranscodingProtocol = "http"
+    }
     return address(`Audio/${encodeURIComponent(id)}/universal`, params).href
   }
 
@@ -295,7 +300,8 @@ function mediaServer(config: ServerConfig, base: string, fetcher: typeof fetch):
 }
 
 export function createStreamingProvider(config: ServerConfig, fetcher: typeof fetch = fetch): StreamingProvider {
-  const base = normalizeServerUrl(config.url)
+  let base = normalizeServerUrl(config.url)
+  if (config.type === "emby" && !/\/emby$/i.test(new URL(base).pathname)) base += "/emby"
   return config.type === "jellyfin" || config.type === "emby"
     ? mediaServer(config, base, fetcher)
     : subsonic(config, base, fetcher)
