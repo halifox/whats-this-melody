@@ -1,7 +1,7 @@
 // Request behavior adapted from NeteaseCloudMusicApiEnhanced 4.40.1 under the MIT license.
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { isIP } from 'node:net';
-import axios, { AxiosHeaders, type AxiosRequestConfig, type AxiosResponse } from 'axios';
+import axios, { type AxiosHeaders, type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import {
   decodeEncryptedBody,
   decodeXeapiPublicKey,
@@ -76,9 +76,18 @@ const contentType = 'application/x-www-form-urlencoded;charset=utf-8';
 const timeoutMs = 12_000;
 const identityTtlMs = 12 * 60 * 60 * 1000;
 
-type ProtocolConfig = AxiosRequestConfig & {
-  netease: { path: string; options: UpstreamRequestOptions; encrypted?: boolean };
+type ProtocolOptions = Omit<UpstreamRequestOptions, 'signal' | 'protocol' | 'encryptResponse'> & {
+  protocol: UpstreamProtocol;
+  encryptResponse: boolean;
 };
+type ProtocolContext = { path: string; options: ProtocolOptions };
+type ProtocolConfig = AxiosRequestConfig & { netease: ProtocolContext };
+
+function protocolContext(config: AxiosRequestConfig): ProtocolContext {
+  const context = (config as Partial<ProtocolConfig>).netease;
+  if (!context) throw new UpstreamTransportError(502);
+  return context;
+}
 
 const defaults: AxiosRequestConfig = {
   adapter: 'fetch',
@@ -216,9 +225,10 @@ async function registerGuest(signal: AbortSignal): Promise<string> {
   ).join('');
   const signature = createHash('md5').update(scrambledId).digest('base64');
   const username = Buffer.from(`${deviceId} ${signature}`).toString('base64');
-  const request = await prepareRequest('/api/register/anonimous', { username }, {}, { protocol: 'xeapi' }, signal);
+  const options: ProtocolOptions = { protocol: 'xeapi', encryptResponse: false };
+  const request = await prepareRequest('/api/register/anonimous', { username }, {}, options, signal);
   const response = await postBootstrap(request.url, request.headers, request.params, signal);
-  const result = decodeResponse(response, request.encrypted, 'xeapi');
+  const result = decodeResponse(response, options);
   const cookie = result.cookies.find((entry) => entry.startsWith('MUSIC_A='));
   const token = parseCookies(cookie).MUSIC_A;
   if (result.status !== 200 || !token) throw new UpstreamTransportError(502);
@@ -258,17 +268,16 @@ async function prepareRequest(
   path: string,
   input: Record<string, unknown>,
   cookie: Record<string, string>,
-  options: UpstreamRequestOptions,
+  options: ProtocolOptions,
   signal: AbortSignal,
 ) {
-  const protocol = options.protocol ?? 'eapi';
+  const { protocol, encryptResponse } = options;
   const origin = origins[options.host ?? defaultHosts[protocol]];
   if (typeof origin !== 'string') throw new UpstreamTransportError(502);
 
   const url = new URL(path, origin);
   const cookies = buildCookies(cookie, path);
-  const encrypted = options.encryptResponse ?? (input.e_r === true || input.e_r === 'true');
-  const data = { ...input, e_r: encrypted };
+  const data = { ...input, e_r: encryptResponse };
   const headers = new Headers({ 'Content-Type': contentType });
   const csrf = cookies.__csrf || '';
   const build = cookies.buildver || String(Math.floor(Date.now() / 1000));
@@ -327,13 +336,12 @@ async function prepareRequest(
     }
   }
 
-  return { url, headers, params, encrypted };
+  return { url, headers, params };
 }
 
 function decodeResponse(
   response: AxiosResponse<ArrayBuffer>,
-  encrypted: boolean,
-  protocol: UpstreamProtocol,
+  { encryptResponse, protocol }: ProtocolOptions,
 ): UpstreamResponse {
   const responseCookies = (response.headers as AxiosHeaders).getSetCookie();
   if (response.status >= 300 && response.status < 400) {
@@ -344,7 +352,7 @@ function decodeResponse(
   try {
     parsed = JSON.parse(bytes.toString('utf8'));
   } catch {
-    if (!encrypted && protocol !== 'xeapi') throw new UpstreamTransportError(502);
+    if (!encryptResponse && protocol !== 'xeapi') throw new UpstreamTransportError(502);
     parsed = decodeEncryptedBody(bytes);
   }
 
@@ -356,9 +364,9 @@ function decodeResponse(
 }
 
 upstream.interceptors.request.use(async (config) => {
-  const metadata = (config as typeof config & ProtocolConfig).netease;
-  const { path, options } = metadata;
-  const signal = config.signal as AbortSignal;
+  const { path, options } = protocolContext(config);
+  const { signal } = config;
+  if (!(signal instanceof AbortSignal)) throw new UpstreamTransportError(502);
   signal.throwIfAborted();
   const cookie = parseCookies(options.cookie);
   if (options.anonymous !== false && !cookie.MUSIC_U && !cookie.MUSIC_A && path !== '/api/register/anonimous') {
@@ -373,14 +381,12 @@ upstream.interceptors.request.use(async (config) => {
   config.url = request.url.href;
   config.headers.set(Object.fromEntries(request.headers));
   config.data = request.params;
-  metadata.encrypted = request.encrypted;
   return config;
 });
 
-upstream.interceptors.response.use((response: AxiosResponse<ArrayBuffer>) => {
-  const { options, encrypted } = (response.config as typeof response.config & ProtocolConfig).netease;
-  const data = decodeResponse(response, encrypted ?? false, options.protocol ?? 'eapi');
-  return { ...response, data };
+upstream.interceptors.response.use((response: AxiosResponse<ArrayBuffer>): AxiosResponse<UpstreamResponse> => {
+  const { options } = protocolContext(response.config);
+  return { ...response, data: decodeResponse(response, options) };
 });
 
 export async function requestUpstream(
@@ -392,20 +398,28 @@ export async function requestUpstream(
       /(?:^|\/)\.{1,2}(?:[/?]|$)/.test(path.split('?')[0])) {
     throw new UpstreamTransportError(502);
   }
+  const { signal: callerSignal, protocol = 'eapi', encryptResponse, ...requestOptions } = options;
   const timeout = AbortSignal.timeout(timeoutMs);
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
   try {
     signal.throwIfAborted();
     const config: ProtocolConfig = {
       method: 'post',
       data,
       signal,
-      netease: { path, options },
+      netease: {
+        path,
+        options: {
+          ...requestOptions,
+          protocol,
+          encryptResponse: encryptResponse ?? (data.e_r === true || data.e_r === 'true'),
+        },
+      },
     };
-    const response = await upstream.request<UpstreamResponse>(config);
+    const response = await upstream.request<ArrayBuffer, AxiosResponse<UpstreamResponse>>(config);
     return response.data;
   } catch (error) {
-    options.signal?.throwIfAborted();
+    callerSignal?.throwIfAborted();
     if (timeout.aborted || (error instanceof Error && error.name === 'TimeoutError')) throw new UpstreamTransportError(504);
     if (error instanceof UpstreamTransportError) throw error;
     throw new UpstreamTransportError(502);
