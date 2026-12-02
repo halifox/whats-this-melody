@@ -3,7 +3,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom"
 
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { netease, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { catalogRequest, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
 import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover, type CatalogEntry } from "./catalog-content"
 import { catalogCover, catalogHref } from "./catalog-model"
@@ -52,7 +52,7 @@ function DiscoverPlaylists() {
   const categories = useQuery({
     queryKey: ["netease", "playlist-categories", highQuality],
     queryFn: async ({ signal }) => {
-      const data = await netease<{ tags?: { name: string }[]; sub?: { name: string }[] }>(
+      const data = await catalogRequest<{ tags?: { name: string }[]; sub?: { name: string }[] }>(
         highQuality ? "/playlist/highquality/tags" : "/playlist/catlist", {}, { signal },
       )
       return (data.tags ?? data.sub ?? []).map((entry) => entry.name)
@@ -61,7 +61,7 @@ function DiscoverPlaylists() {
   const lists = useInfiniteQuery({
     queryKey: ["netease", "discover-playlists", cat, highQuality],
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => netease<{ playlists?: (CatalogEntry & { updateTime: number })[]; more?: boolean }>(
+    queryFn: ({ pageParam, signal }) => catalogRequest<{ playlists?: (CatalogEntry & { updateTime: number })[]; more?: boolean }>(
       highQuality ? "/top/playlist/highquality" : "/top/playlist",
       { cat, limit: perPage, ...(highQuality ? { before: pageParam || undefined } : { offset: pageParam }) },
       { signal },
@@ -91,7 +91,7 @@ function DiscoverPlaylists() {
 function DiscoverToplists() {
   const top = useQuery({
     queryKey: ["netease", "toplists"],
-    queryFn: ({ signal }) => netease<{ list?: (CatalogEntry & { ToplistType?: string; tracks?: { first: string; second: string }[] })[] }>("/toplist/detail", {}, { signal }),
+    queryFn: ({ signal }) => catalogRequest<{ list?: (CatalogEntry & { ToplistType?: string; tracks?: { first: string; second: string }[] })[] }>("/toplist/detail", {}, { signal }),
   })
   const entries = top.data?.list ?? []
   const official = entries.filter((entry) => entry.ToplistType !== undefined)
@@ -157,7 +157,7 @@ function DiscoverArtists() {
   const artists = useInfiniteQuery({
     queryKey: ["netease", "discover-artists", area, type, initial],
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => netease<{ artists?: CatalogEntry[]; more?: boolean }>(
+    queryFn: ({ pageParam, signal }) => catalogRequest<{ artists?: CatalogEntry[]; more?: boolean }>(
       "/artist/list", { area, type, initial, offset: pageParam, limit: perPage }, { signal },
     ),
     getNextPageParam: ({ artists, more }, _pages, offset) => more && artists?.length ? offset + perPage : undefined,
@@ -198,7 +198,7 @@ function DiscoverNewMusic() {
   const music = useInfiniteQuery({
     queryKey: ["netease", "discover-new", songs, area.album],
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => netease<{ albums?: CatalogEntry[]; data?: NeteaseSong[]; total?: number }>(
+    queryFn: ({ pageParam, signal }) => catalogRequest<{ albums?: CatalogEntry[]; data?: NeteaseSong[]; total?: number }>(
       songs ? "/top/song" : "/album/new", songs ? { type: area.song } : { cat: area.album, limit: perPage, offset: pageParam }, { signal },
     ),
     getNextPageParam: ({ total, albums }, _pages, offset) => !songs && albums?.length && (total ?? 0) > offset + perPage

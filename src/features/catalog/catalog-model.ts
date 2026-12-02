@@ -1,4 +1,4 @@
-import { netease, secureMediaUrl, type NeteaseSong } from "@/lib/netease"
+import { catalogRequest, secureMediaUrl, type NeteaseSong } from "@/lib/netease"
 
 export interface CatalogEntry {
   id: number | string
@@ -35,7 +35,7 @@ export function catalogHref(kind: CatalogKind, id: number | string) {
 
 export async function songDetails(ids: (number | string)[], signal?: AbortSignal) {
   if (!ids.length) return []
-  const response = await netease<{ songs?: NeteaseSong[] }>(
+  const response = await catalogRequest<{ songs?: NeteaseSong[] }>(
     "/song/detail", { timestamp: Date.now() }, { method: "POST", body: new URLSearchParams({ ids: ids.join(",") }), signal },
   )
   return response.songs ?? []

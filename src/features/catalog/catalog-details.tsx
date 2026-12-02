@@ -8,10 +8,12 @@ import { Button } from "@/components/ui/button"
 import { LibraryResourceAction, PlaylistLibraryActions } from "@/features/library/library-controls"
 import { useLibrary } from "@/features/library/library-context"
 import { changePlaylistTracks } from "@/features/library/library-mutations"
+import { LocalPlaylistPage } from "@/features/library/local-playlist-page"
+import { useLocalPlaylists } from "@/features/library/local-playlists"
 import { PlaylistSortButton } from "@/features/library/playlist-sort-button"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { usePreferences } from "@/features/settings/preferences"
-import { netease, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { catalogRequest, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
 import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover } from "./catalog-content"
 import { catalogCover, songDetails, type CatalogEntry } from "./catalog-model"
@@ -71,12 +73,12 @@ export function AlbumPage() {
   const album = useQuery({
     queryKey: ["netease", "album", id, profile?.id, mode],
     enabled: Boolean(id),
-    queryFn: ({ signal }) => netease<{ album?: Resource; songs?: NeteaseSong[] }>("/album", { id: id ?? "" }, { signal }),
+    queryFn: ({ signal }) => catalogRequest<{ album?: Resource; songs?: NeteaseSong[] }>("/album", { id: id ?? "" }, { signal }),
   })
   const dynamic = useQuery({
     queryKey: ["netease", "album-dynamic", id, profile?.id, mode],
     enabled: Boolean(id) && canManageLibrary,
-    queryFn: ({ signal }) => netease<{ isSub?: boolean }>("/album/detail/dynamic", { id: id ?? "" }, { signal }),
+    queryFn: ({ signal }) => catalogRequest<{ isSub?: boolean }>("/album/detail/dynamic", { id: id ?? "" }, { signal }),
   })
   const info = album.data?.album
   const tracks = (album.data?.songs ?? []).map(toNeteaseTrack)
@@ -106,7 +108,7 @@ async function playlistTracks(id: string, playlist: Resource, signal: AbortSigna
   const results: NeteaseSong[] = []
   const limit = 500
   for (let offset = 0; declaredTotal === undefined || offset < declaredTotal; ) {
-    const { songs = [] } = await netease<{ songs?: NeteaseSong[] }>(
+    const { songs = [] } = await catalogRequest<{ songs?: NeteaseSong[] }>(
       "/playlist/track/all", { id, limit, offset, timestamp: Date.now() }, { signal },
     )
     if (!songs.length) break
@@ -134,29 +136,34 @@ async function playlistTracks(id: string, playlist: Resource, signal: AbortSigna
 export function PlaylistPage() {
   const [params] = useSearchParams()
   const id = params.get("id")
+  const local = useLocalPlaylists()
+
+  if (!id) return <CatalogState empty>{null}</CatalogState>
+  if (local.some((playlist) => playlist.id === id)) return <LocalPlaylistPage key={id} id={id} />
+  return <OnlinePlaylistPage key={id} id={id} />
+}
+
+function OnlinePlaylistPage({ id }: { id: string }) {
   const { profile, mode, canManageLibrary } = useLibrary()
   const { playlistPageElements } = usePreferences()
   const queryClient = useQueryClient()
   const playlist = useQuery({
     queryKey: ["playlist", id, "details", profile?.id, mode],
-    enabled: Boolean(id),
-    queryFn: ({ signal }) => netease<{ playlist?: Resource }>("/playlist/detail", { id: id ?? "", s: 0, timestamp: Date.now() }, { signal }),
+    queryFn: ({ signal }) => catalogRequest<{ playlist?: Resource }>("/playlist/detail", { id, s: 0, timestamp: Date.now() }, { signal }),
   })
   const info = playlist.data?.playlist
   const songs = useQuery({
     queryKey: ["playlist", id, "tracks", profile?.id, mode, info?.trackCount, info?.trackIds?.at(-1)?.id],
-    enabled: Boolean(info && id),
-    queryFn: ({ signal }) => playlistTracks(id!, info!, signal),
+    enabled: Boolean(info),
+    queryFn: ({ signal }) => info ? playlistTracks(id, info, signal) : [],
   })
-  const tracks = (songs.data ?? []).map(toNeteaseTrack)
+  const tracks = (songs.data ?? []).map((song) => ({ ...toNeteaseTrack(song), playlistId: id }))
   const owner = info?.creator?.userId ?? info?.userId
   const date = formattedDate(info?.createTime)
   const canEdit = canManageLibrary && owner != null && String(owner) === profile?.id
 
-  if (!id) return <CatalogState empty>{null}</CatalogState>
-
   async function removeTracks(selection: readonly PlayerTrack[]) {
-    if (!id || !canEdit) return
+    if (!canEdit) return
     await changePlaylistTracks(id, selection, "del")
     await queryClient.invalidateQueries({ queryKey: ["playlist", id] })
     await queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
@@ -210,7 +217,7 @@ export function ArtistPage() {
     queryKey: ["netease", "artist", id, profile?.id, mode],
     enabled: Boolean(id),
     queryFn: async ({ signal }) => {
-      const data = await netease<{ data?: { artist?: Resource; followed?: boolean } }>("/artist/detail", { id: id ?? "" }, { signal })
+      const data = await catalogRequest<{ data?: { artist?: Resource; followed?: boolean } }>("/artist/detail", { id: id ?? "" }, { signal })
       return data.data
     },
   })
@@ -218,7 +225,7 @@ export function ArtistPage() {
     queryKey: ["netease", "artist", id, tab, profile?.id, mode],
     enabled: Boolean(id),
     initialPageParam: 0,
-    queryFn: ({ signal, pageParam }) => netease<{
+    queryFn: ({ signal, pageParam }) => catalogRequest<{
       songs?: NeteaseSong[]
       hotAlbums?: CatalogEntry[]
       mvs?: CatalogEntry[]

@@ -4,7 +4,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom"
 
 import { Button } from "@/components/ui/button"
 import { LibraryContext } from "@/features/library/library-context"
-import { netease, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { catalogRequest, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
 import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover } from "./catalog-content"
 import { catalogCover, catalogHref, type CatalogEntry } from "./catalog-model"
@@ -44,7 +44,7 @@ export function SearchPage() {
     queryKey: ["netease", "search", category, keyword, account, mode],
     enabled: Boolean(keyword),
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => netease<SearchResponse>(
+    queryFn: ({ pageParam, signal }) => catalogRequest<SearchResponse>(
       "/cloudsearch", { keywords: keyword, type: selected.type, limit, offset: pageParam }, { signal },
     ),
     getNextPageParam: ({ result }, _pages, offset) => {
@@ -58,7 +58,7 @@ export function SearchPage() {
     queryKey: ["netease", "search-multimatch", keyword, account, mode],
     enabled: Boolean(keyword) && category === "songs",
     queryFn: async ({ signal }) => {
-      const response = await netease<{ result?: { artist?: CatalogEntry[]; album?: CatalogEntry[] } }>("/search/multimatch", { keywords: keyword }, { signal })
+      const response = await catalogRequest<{ result?: { artist?: CatalogEntry[]; album?: CatalogEntry[] } }>("/search/multimatch", { keywords: keyword }, { signal })
       return [
         ...(response.result?.artist ?? []).slice(0, 2).map((entry) => ({ entry, kind: "artist" as const, description: "歌手" })),
         ...(response.result?.album ?? []).slice(0, 2).map((entry) => ({ entry, kind: "album" as const, description: "专辑" })),

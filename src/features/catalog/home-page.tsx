@@ -4,7 +4,7 @@ import { Link } from "react-router-dom"
 
 import { useLibrary } from "@/features/library/library-context"
 import { usePreferences } from "@/features/settings/preferences"
-import { netease } from "@/lib/netease"
+import { catalogRequest } from "@/lib/netease"
 
 import { CatalogGrid, CatalogState, type CatalogEntry, type CatalogKind } from "./catalog-content"
 
@@ -23,27 +23,32 @@ type HomeSection = keyof typeof home
 async function recommendations(section: HomeSection, signal: AbortSignal): Promise<CatalogEntry[]> {
   switch (section) {
     case "playlist": {
-      const { result } = await netease<{ result?: CatalogEntry[] }>("/personalized", { limit: 21 }, { signal })
+      const { result } = await catalogRequest<{ result?: CatalogEntry[] }>("/personalized", { limit: 21 }, { signal })
       return result?.filter((entry) => !entry.name.includes("私人雷达")).slice(0, 20) ?? []
     }
     case "radar": {
-      const lists = await Promise.allSettled(radarIds.map((id) => netease<{ playlist?: CatalogEntry }>("/playlist/detail", { id, s: 0 }, { signal })))
-      return lists.flatMap((entry) => entry.status === "fulfilled" && entry.value.playlist ? [entry.value.playlist] : [])
+      const lists = await Promise.allSettled(radarIds.map((id) => catalogRequest<{ playlist?: CatalogEntry }>("/playlist/detail", { id, s: 0 }, { signal })))
+      const available = lists.flatMap((entry) => entry.status === "fulfilled" && entry.value.playlist ? [entry.value.playlist] : [])
+      if (!available.length) {
+        const failure = lists.find((entry) => entry.status === "rejected")
+        if (failure) throw failure.reason
+      }
+      return available
     }
     case "artist": {
-      const { artists } = await netease<{ artists?: CatalogEntry[] }>("/top/artists", { limit: 6 }, { signal })
+      const { artists } = await catalogRequest<{ artists?: CatalogEntry[] }>("/top/artists", { limit: 6 }, { signal })
       return artists ?? []
     }
     case "video": {
-      const { data } = await netease<{ data?: CatalogEntry[] }>("/mv/all", { limit: 12 }, { signal })
+      const { data } = await catalogRequest<{ data?: CatalogEntry[] }>("/mv/all", { limit: 12 }, { signal })
       return data ?? []
     }
     case "radio": {
-      const { djRadios } = await netease<{ djRadios?: CatalogEntry[] }>("/dj/recommend", {}, { signal })
+      const { djRadios } = await catalogRequest<{ djRadios?: CatalogEntry[] }>("/dj/recommend", {}, { signal })
       return djRadios ?? []
     }
     case "album": {
-      const { albums } = await netease<{ albums?: CatalogEntry[] }>("/album/new", { cat: "ALL", limit: 12 }, { signal })
+      const { albums } = await catalogRequest<{ albums?: CatalogEntry[] }>("/album/new", { cat: "ALL", limit: 12 }, { signal })
       return albums ?? []
     }
   }

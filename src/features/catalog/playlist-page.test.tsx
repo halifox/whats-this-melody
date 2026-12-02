@@ -6,10 +6,14 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, expect, test, vi } from "vitest"
 
+import { saveLocalPlaylist } from "@/features/library/local-playlists"
+
 import { PlaylistPage } from "./catalog-details"
 
+const player = vi.hoisted(() => ({ play: vi.fn(), enqueue: vi.fn() }))
+
 vi.mock("@/features/player/player-context", () => ({
-  usePlayer: () => ({ play: vi.fn(), enqueue: vi.fn() }),
+  usePlayer: () => player,
 }))
 vi.mock("@/features/library/library-context", () => ({
   useLibrary: () => ({ profile: null, mode: null, canManageLibrary: false }),
@@ -25,6 +29,8 @@ vi.mock("@/features/song-actions", () => ({
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
+  player.play.mockClear()
   vi.unstubAllGlobals()
 })
 
@@ -75,4 +81,25 @@ test("restores missing public playlist tracks in playlist order and filters the 
   await userEvent.type(screen.getByRole("searchbox", { name: "筛选当前列表" }), "合奏")
   expect(within(list).getAllByRole("button", { name: /^播放 / }).map((button) => button.getAttribute("aria-label")))
     .toEqual(["播放 日落"])
+  await userEvent.click(within(list).getByRole("button", { name: "播放 日落" }))
+  const selected = expect.objectContaining({ id: "13", playlistId: "501" })
+  expect(player.play).toHaveBeenCalledWith(selected, [selected])
+})
+
+test("resolves a locally stored playlist on the same detail route without a NetEase request", async () => {
+  const playlist = saveLocalPlaylist({ name: "浏览器歌单", description: "这份歌单保存在本机" })
+  const fetch = vi.fn()
+  vi.stubGlobal("fetch", fetch)
+
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/playlist?id=${playlist.id}`]}>
+        <PlaylistPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  expect(await screen.findByRole("heading", { name: "浏览器歌单" })).toBeTruthy()
+  expect(screen.getByText("这份歌单保存在本机")).toBeTruthy()
+  expect(fetch).not.toHaveBeenCalled()
 })

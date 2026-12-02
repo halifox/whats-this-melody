@@ -9,18 +9,18 @@ interface RequestOptions {
   noCookie?: boolean
   method?: "GET" | "POST"
   body?: BodyInit
+  checkCode?: boolean
 }
 
-const cookieKey = "cookie-MUSIC_U"
+let activeCookie = ""
 
 export function getNeteaseCookie() {
-  const token = globalThis.localStorage?.getItem(cookieKey)
-  return token ? `MUSIC_U=${token};os=pc;` : ""
+  return activeCookie
 }
 
 export function setNeteaseCookie(cookie?: string | null) {
   if (!cookie?.trim()) {
-    globalThis.localStorage?.removeItem(cookieKey)
+    activeCookie = ""
     return
   }
 
@@ -34,7 +34,7 @@ export function setNeteaseCookie(cookie?: string | null) {
   const token = /(?:^|;\s*)MUSIC_U=([^;]+)(?:;|$)/.exec(decoded)?.[1]
     ?? (/^[^;=]+$/.test(raw) ? raw : undefined)
   if (!token) throw new Error("网易云音乐会话缺少 MUSIC_U")
-  globalThis.localStorage?.setItem(cookieKey, token)
+  activeCookie = `MUSIC_U=${token};os=pc;`
 }
 
 export class NeteaseHttpError extends Error {
@@ -52,35 +52,74 @@ export class NeteaseHttpError extends Error {
   }
 }
 
+function authenticatedBody(body: BodyInit | undefined, cookie: string) {
+  if (body instanceof FormData) {
+    const form = new FormData()
+    body.forEach((value, key) => form.append(key, value))
+    form.set("cookie", cookie)
+    return form
+  }
+
+  if (body === undefined || body instanceof URLSearchParams) {
+    const form = new URLSearchParams(body)
+    form.set("cookie", cookie)
+    return form
+  }
+
+  throw new Error("网易云音乐账号请求需要表单数据")
+}
+
 export async function netease<T>(path: string, params: NeteaseParams = {}, options: RequestOptions = {}) {
   const { useRealIP, realIP } = getPreferences()
   const base = (import.meta.env.VITE_API_URL?.trim() || "/api/netease").replace(/\/$/, "")
   const query = new URLSearchParams()
+  const { cookie: explicitCookie, ...requestParams } = params
 
-  for (const [name, value] of Object.entries(params)) {
+  for (const [name, value] of Object.entries(requestParams)) {
     if (value !== undefined) query.set(name, String(value))
   }
   if (useRealIP) {
     if (realIP.trim()) query.set("realIP", realIP.trim())
     else query.set("randomCNIP", "true")
   }
-  const noCookie = options.noCookie || params.noCookie === true
-  const cookie = !noCookie && !query.has("cookie") && getNeteaseCookie()
-  if (cookie) query.set("cookie", cookie)
+
+  const noCookie = options.noCookie || requestParams.noCookie === true
+  const cookie = typeof explicitCookie === "string" ? explicitCookie : noCookie ? "" : getNeteaseCookie()
+  const body = cookie ? authenticatedBody(options.body, cookie) : options.body
+  let headers: HeadersInit | undefined
+  if (cookie) {
+    const origin = globalThis.location?.origin ?? "http://localhost"
+    const crossOrigin = new URL(base, origin).origin !== origin
+
+    // The API cache keys on the URL and browser cookie header, with a bypass header for same-origin requests.
+    if (crossOrigin) {
+      query.set("_request", Array.from(crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(16).padStart(8, "0")).join(""))
+    } else {
+      headers = { "x-apicache-bypass": "true" }
+    }
+  }
   const search = query.size ? `?${query}` : ""
+  const deadline = AbortSignal.timeout(15000)
+  const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
   const response = await fetch(`${base}/${path.replace(/^\//, "")}${search}`, {
-    method: options.method ?? "GET",
-    body: options.body,
-    signal: options.signal,
-    credentials: noCookie || params.cookie === "" ? "omit" : "include",
+    method: cookie ? "POST" : options.method ?? "GET",
+    body,
+    signal,
+    credentials: "omit",
+    headers,
   })
   const data: unknown = await response.json().catch((error: unknown) => {
     if (response.ok) throw error
     return null
   })
   if (!response.ok) throw new NeteaseHttpError(response.status, data)
+  if (options.checkCode && typeof data === "object" && data !== null && "code" in data && typeof data.code === "number" && data.code !== 0 && data.code !== 200) {
+    throw new NeteaseHttpError(data.code, data)
+  }
   return data as T
 }
+
+export const catalogRequest: typeof netease = (path, params, options) => netease(path, params, { ...options, checkCode: true })
 
 type EntityId = number | string
 type Artist = string | { id?: EntityId; name?: string }
