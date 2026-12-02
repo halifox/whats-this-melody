@@ -4,6 +4,7 @@ export interface PlayerTrack {
   id: string;
   title: string;
   artists: { id?: string; name: string }[];
+  aliases?: string[];
   album?: { id?: string; name: string };
   cover?: string;
   duration?: number;
@@ -119,6 +120,7 @@ function sameTrack(left: PlayerTrack | undefined, right: PlayerTrack) {
 export interface PlayerPreferences {
   rememberPosition?: boolean;
   prefetchNext?: boolean;
+  skipDjTracks?: boolean;
   fadeSeconds?: number;
   replayGain?: "off" | "track" | "album";
   audioLatencyHint?: "interactive" | "playback";
@@ -126,6 +128,8 @@ export interface PlayerPreferences {
 
 export type PrepareAudioURL = (source: string, options: { signal: AbortSignal }) =>
   Promise<{ url: string; release?: () => void }>;
+
+const djTerms = ["DJ", "抖音", "0.9", "0.8", "网红", "车载", "热歌", "慢摇"];
 
 const storageKey = "music.playback.v1";
 
@@ -274,12 +278,47 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
     prefetched = undefined;
   }
 
+  function shouldSkip(track: PlayerTrack) {
+    if (!preferences().skipDjTracks) return false;
+    const titles = (track.title + (track.aliases?.join("") ?? "")).toUpperCase();
+    return djTerms.some((keyword) => titles.includes(keyword));
+  }
+
+  function eligibleIndex(
+    queue: readonly PlayerTrack[], start: number, direction: 1 | -1, wrap: boolean,
+    excluded?: ReadonlySet<PlayerTrack>,
+  ) {
+    const length = queue.length;
+    for (let offset = 0; offset < length; offset += 1) {
+      const next = start + offset * direction;
+      if (!wrap && (next < 0 || next >= length)) break;
+      const index = (next + length) % length;
+      const track = queue[index];
+      if (!excluded?.has(track) && !shouldSkip(track)) return index;
+    }
+    return -1;
+  }
+
+  function stopAfterFilter(queue: readonly PlayerTrack[]) {
+    request += 1;
+    abort?.abort();
+    discardPrefetch();
+    shouldPlay = false;
+    detachSource();
+    const current = state.current;
+    const index = current ? queue.indexOf(current) : -1;
+    update({
+      queue, index, current: queue[index], status: "error", error: "播放队列没有符合筛选条件的歌曲",
+      duration: index < 0 ? 0 : state.duration, position: index < 0 ? 0 : state.position,
+      equalizerActive: false, outputLatency: 0,
+    });
+  }
+
   function upcomingTrack() {
     if (!state.current || state.status !== "playing" || state.pauseAfterTrack) return undefined;
-    if (state.mode !== "fm" && state.repeat === "one") return undefined;
-    return state.queue[state.index + 1] ?? (state.repeat === "all" && state.mode !== "fm"
-      ? state.queue[0]
-      : undefined);
+    const { current, queue, index, mode, repeat } = state;
+    if (mode !== "fm" && repeat === "one" && !shouldSkip(current)) return undefined;
+    return queue[eligibleIndex(queue, index + 1, 1, repeat === "all" && mode !== "fm")];
   }
 
   function prefetch() {
@@ -324,8 +363,12 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
     recovery?: boolean;
     retainSession?: boolean;
   } = {}): Promise<void> {
+    if (!queue[index]) return;
+    if (!retainSession && !recovery && shouldSkip(queue[index])) {
+      index = eligibleIndex(queue, index, 1, true);
+      if (index < 0) return stopAfterFilter(queue);
+    }
     const current = queue[index];
-    if (!current) return;
     if (!recovery) {
       failedTracks = new Set();
       retriedMedia = false;
@@ -408,7 +451,7 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
       queue = current.queue;
       index = current.index;
     }
-    if (sameTrack(state.current, track)) {
+    if (sameTrack(state.current, track) && !shouldSkip(track)) {
       update({ queue, index, current: queue[index] });
       prefetch();
       return resume();
@@ -470,10 +513,7 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
 
     failedTracks.add(current);
     if (shouldPlay && failedTracks.size < 3) {
-      const later = queue.findIndex((track, offset) => offset > index && !failedTracks.has(track));
-      const next = later < 0 && state.repeat === "all"
-        ? queue.findIndex((track) => !failedTracks.has(track))
-        : later;
+      const next = eligibleIndex(queue, index + 1, 1, state.repeat === "all" && state.mode !== "fm", failedTracks);
       if (next >= 0) {
         retriedMedia = false;
         return select(next, { queue, recovery: true });
@@ -720,19 +760,14 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
       pause();
       return;
     }
-    if (state.mode === "fm") {
-      if (direction === 1 && index + 1 >= queue.length) return continueFm();
-      const adjacent = index + direction;
-      if (adjacent >= 0) return select(adjacent);
-      return;
-    }
-    if (ended && repeat === "one") return select(index);
+    const fm = state.mode === "fm";
+    if (!fm && ended && repeat === "one" && state.current && !shouldSkip(state.current)) return select(index);
     const adjacent = index === -1 ? (direction === 1 ? 0 : queue.length - 1) : index + direction;
-    if (ended && repeat === "off" && adjacent >= queue.length) {
-      pause();
-      return;
-    }
-    return select((Math.max(adjacent, -1) + queue.length) % queue.length);
+    const next = eligibleIndex(queue, adjacent, direction, !fm && (!ended || repeat !== "off"));
+    if (next >= 0) return select(next);
+    if (eligibleIndex(queue, 0, 1, false) < 0) return stopAfterFilter(queue);
+    if (fm && direction === 1) return continueFm();
+    if (ended) pause();
   }
 
   audio.addEventListener("ended", () => {
@@ -828,7 +863,10 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
       return () => { listeners.delete(listener); };
     },
     play,
-    playAt: (index: number) => index === state.index ? resume() : select(index),
+    playAt(index: number) {
+      const track = state.queue[index];
+      if (track) return index === state.index && !shouldSkip(track) ? resume() : select(index);
+    },
     playFm,
     exitFm,
     playHeartbeat,

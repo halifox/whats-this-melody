@@ -408,3 +408,37 @@ test("listening sessions survive reloads, while seeking and advancing are distin
   await player.next();
   expect(player.getSnapshot().playbackId).toBeGreaterThan(started.playbackId);
 });
+
+test("the optional DJ filter skips titles and aliases on selection and navigation", async () => {
+  const { player, audio } = setup();
+  const flaggedTitle = { ...first, id: "dj", title: "Slow dJ mix" };
+  const flaggedAlias = { ...first, id: "alias", aliases: ["抖音版"] };
+  player.configure(async (track) => `https://example.test/${track.id}.mp3`,
+    () => ({ skipDjTracks: true }));
+  await player.play(flaggedTitle, [flaggedTitle, first, flaggedAlias, second]);
+  expect(player.getSnapshot().current).toBe(first);
+  await player.next();
+  expect(player.getSnapshot().current).toBe(second);
+  await player.previous();
+  expect(player.getSnapshot().current).toBe(first);
+  expect(audio.src).toBe("https://example.test/1.mp3");
+});
+
+test("turning on DJ filtering leaves the current song alone until navigation and stops on an excluded queue", async () => {
+  const audio = new BrowserAudio();
+  const resolveURL = vi.fn(async (track: PlayerTrack) => `https://example.test/${track.id}.mp3`);
+  let skipDjTracks = false;
+  const player = createPlayer({ audio, resolveURL, preferences: () => ({ skipDjTracks }) });
+  const flagged = { ...first, title: "车载版" };
+  const flaggedNext = { ...second, aliases: ["慢摇"] };
+  await player.play(flagged, [flagged, flaggedNext]);
+  skipDjTracks = true;
+  player.configure(resolveURL, () => ({ skipDjTracks }));
+  expect(player.getSnapshot().status).toBe("playing");
+  expect(audio.src).toBe("https://example.test/1.mp3");
+  await player.next();
+  expect(player.getSnapshot().status).toBe("error");
+  expect(player.getSnapshot().queue).toEqual([flagged, flaggedNext]);
+  expect(audio.src).toBe("");
+  expect(resolveURL).toHaveBeenCalledTimes(1);
+});
