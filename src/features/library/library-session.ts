@@ -65,7 +65,7 @@ function normalizeCookie(input: string) {
   }
   const token = /(?:^|;\s*)MUSIC_U=([^;\s]+)/.exec(cookie)?.[1]
   if (!token) throw new Error("Cookie 必须包含有效的 MUSIC_U")
-  return `MUSIC_U=${token};os=pc;`
+  return `MUSIC_U=${token};`
 }
 
 export async function verifyCookieLogin(input: string, signal?: AbortSignal) {

@@ -30,10 +30,10 @@ describe("playlist mutations", () => {
       "/api/playlist/desc/update": `{"id":9007199254740993,"desc":${JSON.stringify(desc)}}`,
       "/api/playlist/tags/update": '{"id":9007199254740993,"tags":""}',
       "/api/playlist/update/name": `{"id":9007199254740993,"name":${JSON.stringify(name)}}`,
-    }, expect.objectContaining({ neteaseProtocol: { protocol: "eapi", cookie: "MUSIC_U=fixture; os=pc", clientIp: undefined }, signal: expect.any(AbortSignal) }))
+    }, expect.objectContaining({ neteaseProtocol: { cookie: "MUSIC_U=fixture; os=pc", clientIp: undefined }, signal: expect.any(AbortSignal) }))
   })
 
-  it("prepares repeated playlist track IDs once and preserves the request protocol", () => {
+  it("prepares repeated playlist track IDs once and retains the request options", () => {
     const prepared = prepareEndpoint("/playlist/tracks", { pid: "1", op: "add", tracks: "3,4" }, "MUSIC_U=fixture")
     expect(prepared).toMatchObject({
       url: "/api/playlist/manipulate/tracks",
@@ -115,12 +115,12 @@ describe("scrobble", () => {
   const startplay = { action: "startplay", json: log }
   const play = { action: "play", json: { ...log, download: 0, end: "playend", sourceId: "4", time: "60", wifi: 0, source: "list" } }
 
-  it.each([startplay, play])("reports only $action using the desktop profile", async (entry) => {
+  it.each([startplay, play])("reports only $action with the supplied session", async (entry) => {
     await expect(run("/scrobble", { action: entry.action, id: "3", sourceid: "4", time: "60" })).resolves.toEqual(success)
     expect(upstream).toHaveBeenCalledExactlyOnceWith("/api/feedback/weblog", {
       logs: JSON.stringify([entry]),
     }, expect.objectContaining({
-      neteaseProtocol: { protocol: "eapi", cookie: "MUSIC_U=fixture; os=osx", clientIp: undefined },
+      neteaseProtocol: { cookie: "MUSIC_U=fixture; os=pc", clientIp: undefined },
     }))
   })
 

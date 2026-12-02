@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { stubNeteaseFetch } from "../../../tests/support/netease-fetch"
-import { decodeEapiRequest } from "../../../tests/support/netease-wire"
+import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
 
 import { LibraryContext, type LibraryContextValue } from "@/features/library/library-context"
 import type { PlayerTrack } from "@/features/player/player-context"
@@ -139,7 +139,7 @@ test("returns to static art at the end and replays only while the cover is activ
 
 async function expectCoverRequest(request: Request, songId: string) {
   const url = new URL(request.url)
-  expect(url.href).toBe(location.origin + "/api/netease-proxy/eapi/songplay/dynamic-cover")
-  const fields = decodeEapiRequest(url.pathname.slice("/api/netease-proxy".length), new URLSearchParams(await request.clone().text()))
-  expect(fields.songId).toBe(songId)
+  expect(url.href).toBe(location.origin + "/api/netease-proxy/xeapi/songplay/dynamic-cover")
+  const fields = decodeXeapiRequest(new URLSearchParams(await request.clone().text()))
+  expect(fields.get("songId")).toBe(songId)
 }

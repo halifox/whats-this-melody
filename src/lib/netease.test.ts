@@ -1,11 +1,13 @@
+import { createCipheriv } from "node:crypto"
+import { gzipSync } from "node:zlib"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
-import { fixtureWeapiKey, readNeteaseCookie, stubNeteaseFetch } from "../../tests/support/netease-fetch"
-import { decodeEapiRequest, decodeWeapiRequest } from "../../tests/support/netease-wire"
+import { readNeteaseCookie, stubNeteaseFetch } from "../../tests/support/netease-fetch"
 import { decodeXeapiRequest } from "../../tests/support/netease-xeapi"
 
 import { neteaseAxios as axios } from "./browser-http"
 import { NeteaseHttpError, resolveNeteaseUrl, setNeteaseCookie, toNeteaseTrack } from "./netease"
+import { getNeteaseCookie } from "./netease-session"
 
 beforeEach(() => vi.stubGlobal("location", new URL("https://music.test")))
 
@@ -21,26 +23,31 @@ test("uses only the active tab's session and encrypts the request body", async (
   const storage = { getItem: vi.fn(() => "different-tab-session") }
   vi.stubGlobal("localStorage", storage)
   setNeteaseCookie("MUSIC_U=active-tab-session")
+  expect(getNeteaseCookie()).toBe("MUSIC_U=active-tab-session;")
   const data = new URLSearchParams({ ids: "15,17" })
 
   await axios.post("/song/detail", data, { params: { timestamp: 1 } })
   const [request] = fetch.mock.calls[0]
-  expect(request.url).toBe("https://music.test/api/netease-proxy/weapi/v3/song/detail")
+  expect(request.url).toBe("https://music.test/api/netease-proxy/xeapi/v3/song/detail")
   expect(request.method).toBe("POST")
   expect(request.credentials).toBe("omit")
-  expect(request.headers.get("x-netease-referer")).toBe("https://interface3.music.163.com")
+  expect(request.headers.get("x-os")).toBe("android")
+  const deviceId = request.headers.get("x-deviceid")
+  expect(deviceId).toMatch(/^[0-9a-f]{52}$/i)
   expect(request.headers.has("cookie")).toBe(false)
   expect(readNeteaseCookie(request)).toContain("MUSIC_U=active-tab-session")
   expect(readNeteaseCookie(request)).not.toContain("different-tab-session")
   const form = new URLSearchParams(await request.text())
-  expect([...form.keys()].sort()).toEqual(["encSecKey", "params"])
-  expect(decodeWeapiRequest(form, fixtureWeapiKey).c).toBe('[{"id":15},{"id":17}]')
+  expect([...form.keys()].sort()).toEqual(["B", "R", "S"])
+  expect(decodeXeapiRequest(form).get("c")).toBe('[{"id":15},{"id":17}]')
   expect(data.has("cookie")).toBe(false)
   expect(storage.getItem).not.toHaveBeenCalled()
 
   await axios.get("/search/hot/detail", { params: { cookie: "" } })
   const [publicRequest] = fetch.mock.calls[1]
   expect(publicRequest).toMatchObject({ method: "POST", credentials: "omit" })
+  expect(publicRequest.headers.get("x-deviceid")).toBe(deviceId)
+  expect(readNeteaseCookie(publicRequest)).toContain("MUSIC_A=guest-fixture")
   expect(readNeteaseCookie(publicRequest)).not.toContain("MUSIC_U=")
 })
 
@@ -49,13 +56,13 @@ test("keeps array parameters comma-separated before encryption", async () => {
   stubNeteaseFetch(fetch)
   setNeteaseCookie("MUSIC_U=active-tab-session")
 
-  await axios.get("/song/detail/eapi", { params: { ids: [15, 17] } })
+  await axios.get("/song/detail", { params: { ids: [15, 17] } })
 
   const [request] = fetch.mock.calls[0]
-  expect(request.url).toBe("https://music.test/api/netease-proxy/eapi/v3/song/detail")
+  expect(request.url).toBe("https://music.test/api/netease-proxy/xeapi/v3/song/detail")
   expect(request.method).toBe("POST")
   expect(readNeteaseCookie(request)).toContain("MUSIC_U=active-tab-session")
-  expect(decodeEapiRequest("/eapi/v3/song/detail", new URLSearchParams(await request.text())).c)
+  expect(decodeXeapiRequest(new URLSearchParams(await request.text())).get("c"))
     .toBe('[{"id":15},{"id":17}]')
 })
 
@@ -69,7 +76,7 @@ test("reads URLSearchParams without mutating the caller's fields", async () => {
   const [request] = fetch.mock.calls[0]
   expect(new URL(request.url).search).toBe("")
   expect(readNeteaseCookie(request)).toContain("MUSIC_U=explicit")
-  expect(decodeEapiRequest("/eapi/v6/playlist/detail", new URLSearchParams(await request.text())).id).toBe("2")
+  expect(decodeXeapiRequest(new URLSearchParams(await request.text())).get("id")).toBe("2")
   expect(params.getAll("id")).toEqual(["1", "2"])
   expect(params.get("cookie")).toBe("MUSIC_U=explicit;")
 })
@@ -81,18 +88,18 @@ test("reads logical form fields and isolates concurrent account credentials", as
   const body = new FormData()
   body.set("ids", "15,17")
 
-  const first = axios.post("/song/detail/eapi", body, { params: { cookie: "MUSIC_U=explicit-token;" }, netease: { noCookie: true } })
-  const second = axios.post("/song/detail/eapi", body)
+  const first = axios.post("/song/detail", body, { params: { cookie: "MUSIC_U=explicit-token;" }, netease: { noCookie: true } })
+  const second = axios.post("/song/detail", body)
   await Promise.all([first, second])
 
   const requests = fetch.mock.calls.map(([request]) => request)
-  expect(requests.map(({ url }) => url)).toEqual(Array(2).fill("https://music.test/api/netease-proxy/eapi/v3/song/detail"))
+  expect(requests.map(({ url }) => url)).toEqual(Array(2).fill("https://music.test/api/netease-proxy/xeapi/v3/song/detail"))
   expect(requests.map(readNeteaseCookie)).toEqual(expect.arrayContaining([
     expect.stringContaining("MUSIC_U=explicit-token"), expect.stringContaining("MUSIC_U=default-token"),
   ]))
   for (const request of requests) {
-    const fields = decodeEapiRequest("/eapi/v3/song/detail", new URLSearchParams(await request.text()))
-    expect(fields.c).toBe('[{"id":15},{"id":17}]')
+    const fields = decodeXeapiRequest(new URLSearchParams(await request.text()))
+    expect(fields.get("c")).toBe('[{"id":15},{"id":17}]')
   }
   expect(body.has("cookie")).toBe(false)
 })
@@ -106,6 +113,9 @@ test("honors timeout and caller cancellation and preserves special service codes
 
   await expect(axios.get("/login/qr/check", { signal: caller.signal })).resolves.toMatchObject({ data: { code: 801 } })
   expect(makeTimeout).toHaveBeenCalledWith(15000)
+  const [initial] = fetch.mock.calls[0]
+  const fields = decodeXeapiRequest(new URLSearchParams(await initial.text()))
+  expect(Object.fromEntries(fields)).toEqual({ type: "3" })
   fetch.mockImplementationOnce((request) => new Promise((_resolve, reject) => {
     expect(request.signal.aborted).toBe(false)
     request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true })
@@ -146,6 +156,20 @@ test("preserves marked relay status when the error response body cannot be read"
   })
 })
 
+test("decodes a gzip-compressed XEAPI response while retaining oversized resource IDs", async () => {
+  const contents = gzipSync('{"code":"200","songs":[{"id":9007199254740993,"name":"原版录音"}]}')
+  const cipher = createCipheriv("aes-128-ecb", "e82ckenh8dichen8", null)
+  const encrypted = Buffer.concat([cipher.update(contents), cipher.final()])
+  stubNeteaseFetch(() => new Response(encrypted, {
+    headers: { "Content-Type": "application/octet-stream" },
+  }))
+
+  await expect(axios.get("/song/detail", { params: { ids: "9007199254740993" } })).resolves.toMatchObject({
+    status: 200,
+    data: { code: 200, songs: [{ id: "9007199254740993", name: "原版录音" }] },
+  })
+})
+
 test.each(["jymaster", "sky", "jyeffect", "vivid", "jysurround"] as const)(
   "requests Hi-Res when AI-enhanced %s is disabled",
   async (level) => {
@@ -177,9 +201,9 @@ test("keeps supported Dolby available and converts the old spatial preference to
     .resolves.toBe("https://audio.example.test/song.flac")
 
   const [check, dolby, vivid] = fetch.mock.calls.map(([request]) => request)
-  expect(new URL(check.url).pathname).toBe("/api/netease-proxy/eapi/song/music/detail/get")
-  expect(new URL(dolby.url).pathname).toBe("/api/netease-proxy/eapi/song/enhance/player/url")
-  expect(decodeEapiRequest("/eapi/song/enhance/player/url", new URLSearchParams(await dolby.text()))).toMatchObject({ br: 999000 })
+  expect(new URL(check.url).pathname).toBe("/api/netease-proxy/xeapi/song/music/detail/get")
+  expect(new URL(dolby.url).pathname).toBe("/api/netease-proxy/xeapi/song/enhance/player/url")
+  expect(Object.fromEntries(decodeXeapiRequest(new URLSearchParams(await dolby.text())))).toMatchObject({ br: "999000" })
   expect(decodeXeapiRequest(new URLSearchParams(await vivid.text())).get("level")).toBe("vivid")
 })
 
@@ -267,6 +291,6 @@ test("returns other playlist write rejections without retrying", async () => {
 })
 
 async function readPlaylistWrite(request: Request) {
-  expect(new URL(request.url).pathname).toBe("/api/netease-proxy/eapi/playlist/manipulate/tracks")
-  return decodeEapiRequest("/eapi/playlist/manipulate/tracks", new URLSearchParams(await request.text()))
+  expect(new URL(request.url).pathname).toBe("/api/netease-proxy/xeapi/playlist/manipulate/tracks")
+  return Object.fromEntries(decodeXeapiRequest(new URLSearchParams(await request.text())))
 }

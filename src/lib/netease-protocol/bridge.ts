@@ -7,5 +7,4 @@ export const proxyHeaders = {
   setCookie: "x-netease-set-cookie",
   userAgent: "x-netease-user-agent",
   clientIp: "x-netease-client-ip",
-  referer: "x-netease-referer",
 } as const

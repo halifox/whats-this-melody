@@ -13,51 +13,51 @@ async function mountMediaFixtures(page: Page, requests: NeteaseFixtureRequest[])
     const comment = { commentId: 301, content: "第一条评论", likedCount: 3, time: 925, user: { nickname: "听众" } }
     let result: object = { code: 200 }
     switch (path) {
-      case "/weapi/w/nuser/account/get":
+      case "/xeapi/w/nuser/account/get":
         result = { code: 200, profile: { userId: 1, nickname: "验收账号" } }
         break
-      case "/weapi/djradio/category/get":
+      case "/xeapi/djradio/category/get":
         result = { categories: [{ id: 201, name: "验收分类" }] }
         break
-      case "/weapi/djradio/toplist":
+      case "/xeapi/djradio/toplist":
         result = { toplist: [station] }
         break
-      case "/weapi/djradio/hot":
+      case "/xeapi/djradio/hot":
         result = { djRadios: [station] }
         break
-      case "/weapi/djradio/v2/get":
+      case "/xeapi/djradio/v2/get":
         result = { data: station }
         break
-      case "/weapi/djradio/sub":
-      case "/weapi/djradio/unsub":
-        subscribed = path === "/weapi/djradio/sub"
+      case "/xeapi/djradio/sub":
+      case "/xeapi/djradio/unsub":
+        subscribed = path === "/xeapi/djradio/sub"
         break
-      case "/weapi/djradio/get/subed":
+      case "/xeapi/djradio/get/subed":
         result = { code: 200, djRadios: subscribed ? [station] : [] }
         break
-      case "/weapi/dj/program/byradio":
+      case "/xeapi/dj/program/byradio":
         result = Number(data.offset) === 0
           ? { programs: [{ id: 401, name: "验收节目一", mainTrackId: 501 }], count: 2, more: true }
           : { programs: [{ id: 402, name: "验收节目二", mainTrackId: 502 }], count: 2, more: false }
         break
-      case "/weapi/dj/program/detail":
+      case "/xeapi/dj/program/detail":
         result = { program: { id: 401, name: "验收节目一", mainTrackId: 501 } }
         break
-      case "/eapi/v2/resource/comments":
+      case "/xeapi/v2/resource/comments":
         result = Number(data.pageNo) === 2
           ? { data: { comments: [{ ...comment, commentId: 302, content: "第二条评论" }], hasMore: false, totalCount: 2 } }
           : { data: { comments: [comment], hasMore: true, totalCount: 2 } }
         break
-      case "/weapi/cloudvideo/v1/video/detail":
+      case "/xeapi/cloudvideo/v1/video/detail":
         result = { data: { title: "验收普通视频", resolutions: [{ resolution: 720 }], playCount: 12 } }
         break
-      case "/weapi/comment/commentthread/info":
+      case "/xeapi/comment/commentthread/info":
         result = { likedCount: 6 }
         break
-      case "/weapi/cloudvideo/playurl":
+      case "/xeapi/cloudvideo/playurl":
         result = { urls: [{ url: "/fixtures/test-video.mp4" }] }
         break
-      case "/eapi/v6/playlist/detail":
+      case "/xeapi/v6/playlist/detail":
         result = { code: 200, playlist: {
           id: 256, name: "验收听歌歌单", trackCount: 1,
           tracks: [{ id: 42, name: "验收打卡曲目", dt: 9000 }],
@@ -66,10 +66,10 @@ async function mountMediaFixtures(page: Page, requests: NeteaseFixtureRequest[])
       case "/xeapi/song/enhance/player/url/v1":
         result = { code: 200, data: [{ url: fmAudio }] }
         break
-      case "/weapi/v1/radio/get":
+      case "/xeapi/v1/radio/get":
         result = { code: 200, data: [{ id: 604, name: "FM 第一首" }, { id: 605, name: "FM 第二首" }] }
         break
-      case "/eapi/v2/resource/comments/hug/list":
+      case "/xeapi/v2/resource/comments/hug/list":
         result = { code: 200, data: { total: 7 } }
         break
     }
@@ -99,13 +99,13 @@ test("navigates podcast categories, pages through episodes, and opens program co
   await expect(page.getByRole("heading", { name: "验收播客" })).toBeVisible()
   await page.getByRole("button", { name: "加载更多节目" }).click()
   await expect(page.getByText("验收节目二")).toBeVisible()
-  expect(requests.findLast((request) => request.path === "/weapi/dj/program/byradio")?.data.offset).toBe("1")
+  expect(requests.findLast((request) => request.path === "/xeapi/dj/program/byradio")?.data.offset).toBe("1")
   await page.getByRole("listitem").filter({ hasText: "验收节目一" }).getByRole("link", { name: "评论" }).click()
   await expect(page).toHaveURL(/\/comment\?id=401&type=4/)
   await expect(page.getByText("第一条评论")).toBeVisible()
   await page.getByRole("button", { name: "加载更多" }).click()
   await expect(page.getByText("第二条评论")).toBeVisible()
-  expect(requests.findLast((request) => request.path === "/eapi/v2/resource/comments")?.data.cursor).toBe("925")
+  expect(requests.findLast((request) => request.path === "/xeapi/v2/resource/comments")?.data.cursor).toBe("925")
 })
 
 test("keeps regular video IDs intact and uses hot comments by default", async ({ page }) => {
@@ -117,17 +117,17 @@ test("keeps regular video IDs intact and uses hot comments by default", async ({
   await expect(page.getByText("6 赞")).toBeVisible()
   await expect(page.getByRole("button", { name: "重新加载" })).toBeVisible()
   await expect(page.getByRole("tab", { name: "最热" })).toHaveAttribute("aria-selected", "true")
-  expect(requests.find((request) => request.path === "/weapi/cloudvideo/playurl")?.data.ids).toBe('["ALPHANUM123"]')
-  const comment = requests.find((request) => request.path === "/eapi/v2/resource/comments")?.data
+  expect(requests.find((request) => request.path === "/xeapi/cloudvideo/playurl")?.data.ids).toBe('["ALPHANUM123"]')
+  const comment = requests.find((request) => request.path === "/xeapi/v2/resource/comments")?.data
   expect(comment?.threadId).toBe("R_VI_62_ALPHANUM123")
-  expect(comment?.sortType).toBe(2)
+  expect(comment?.sortType).toBe("2")
 })
 
 test("toggles comment likes and displays hug counts against the signed-in fixture", async ({ page }) => {
   const requests: NeteaseFixtureRequest[] = []
   await mockSignedInAccount(page)
   await mountMediaFixtures(page, requests)
-  const restored = page.waitForResponse((response) => new URL(response.url()).pathname === neteaseRelayPath("/eapi/song/like/get"))
+  const restored = page.waitForResponse((response) => new URL(response.url()).pathname === neteaseRelayPath("/xeapi/song/like/get"))
   await page.goto("/comment?id=401&type=4")
   await restored
   await expect(page.getByRole("heading", { name: "验收节目一" })).toBeVisible()
@@ -137,9 +137,9 @@ test("toggles comment likes and displays hug counts against the signed-in fixtur
   await expect(page.getByRole("button", { name: "点赞", exact: true })).toHaveText("3")
   await page.getByRole("button", { name: "抱一抱" }).click()
   await expect(page.getByText("抱一抱成功，已有 7 人送出拥抱")).toBeVisible()
-  expect(requests.filter(({ path }) => path.startsWith("/weapi/resource/")).map(({ path, data }) => [path, data.threadId])).toEqual([
-    ["/weapi/resource/like", "A_DJ_1_301"],
-    ["/weapi/resource/unlike", "A_DJ_1_301"],
+  expect(requests.filter(({ path }) => path.startsWith("/xeapi/resource/")).map(({ path, data }) => [path, data.threadId])).toEqual([
+    ["/xeapi/resource/like", "A_DJ_1_301"],
+    ["/xeapi/resource/unlike", "A_DJ_1_301"],
   ])
 })
 
@@ -152,7 +152,7 @@ test("starts FM and skips a track moved to the trash", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "FM 第一首" })).toBeVisible()
   await page.getByRole("button", { name: "不喜欢" }).click()
   await expect(page.getByRole("heading", { name: "FM 第二首" })).toBeVisible()
-  expect(requests.find((request) => request.path === "/weapi/radio/trash/add")?.data.songId).toBe("604")
+  expect(requests.find((request) => request.path === "/xeapi/radio/trash/add")?.data.songId).toBe("604")
   await page.getByRole("button", { name: "返回普通播放" }).click()
   await expect(page.getByRole("button", { name: "开始收听" })).toBeVisible()
 })
@@ -162,15 +162,15 @@ test("uses podcast subscription controls and queues every episode for play all",
   const requests: NeteaseFixtureRequest[] = []
   await mockSignedInAccount(page)
   await mountMediaFixtures(page, requests)
-  const restored = page.waitForResponse((response) => new URL(response.url()).pathname === neteaseRelayPath("/eapi/song/like/get"))
+  const restored = page.waitForResponse((response) => new URL(response.url()).pathname === neteaseRelayPath("/xeapi/song/like/get"))
   await page.goto("/radio?id=202")
   await restored
   await page.getByRole("button", { name: "订阅播客", exact: true }).click()
   await page.getByRole("button", { name: "取消订阅播客", exact: true }).click()
   await expect(page.getByRole("button", { name: "订阅播客", exact: true })).toBeVisible()
-  expect(requests.filter(({ path }) => /^\/weapi\/djradio\/(?:sub|unsub)$/.test(path)).map(({ path, data }) => [path, data.id])).toEqual([
-    ["/weapi/djradio/sub", "202"],
-    ["/weapi/djradio/unsub", "202"],
+  expect(requests.filter(({ path }) => /^\/xeapi\/djradio\/(?:sub|unsub)$/.test(path)).map(({ path, data }) => [path, data.id])).toEqual([
+    ["/xeapi/djradio/sub", "202"],
+    ["/xeapi/djradio/unsub", "202"],
   ])
 
   await page.getByRole("button", { name: "播放全部" }).click()
@@ -194,25 +194,31 @@ test("checks in actual playback time for a signed-in playlist track", async ({ p
   })
   const requests: NeteaseFixtureRequest[] = []
   await mountMediaFixtures(page, requests)
-  const restored = page.waitForResponse((response) => new URL(response.url()).pathname === neteaseRelayPath("/eapi/song/like/get"))
+  const restored = page.waitForResponse((response) => new URL(response.url()).pathname === neteaseRelayPath("/xeapi/song/like/get"))
   await page.goto("/playlist?id=256")
   await restored
   await page.getByRole("button", { name: "播放 验收打卡曲目", exact: true }).click()
   await expect.poll(() => requests
-    .filter(({ path }) => path === "/eapi/feedback/weblog")
+    .filter(({ path }) => path === "/xeapi/feedback/weblog")
     .map(({ request, data }) => ({
       method: request.method(),
-      auth: data.header,
+      cookie: Buffer.from(request.headers()["x-netease-cookie"] ?? "", "base64url").toString(),
+      os: request.headers()["x-os"],
+      auth: request.headers()["x-music-u"],
       logs: JSON.parse(String(data.logs)),
     }))).toEqual([
     {
       method: "POST",
-      auth: expect.objectContaining({ MUSIC_U: "browser-test-only", os: "osx" }),
+      cookie: expect.stringMatching(/(?:^|; )MUSIC_U=browser-test-only(?:;|$)/),
+      os: "android",
+      auth: "browser-test-only",
       logs: [{ action: "startplay", json: expect.objectContaining({ id: "42", content: "id=256" }) }],
     },
     {
       method: "POST",
-      auth: expect.objectContaining({ MUSIC_U: "browser-test-only", os: "osx" }),
+      cookie: expect.stringMatching(/(?:^|; )MUSIC_U=browser-test-only(?:;|$)/),
+      os: "android",
+      auth: "browser-test-only",
       logs: [{ action: "play", json: expect.objectContaining({ id: "42", sourceId: "256", time: "1" }) }],
     },
   ])

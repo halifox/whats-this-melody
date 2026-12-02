@@ -25,25 +25,31 @@ describe("playback", () => {
     const answer = await call("/song/url", { id: "7,5" })
     expect(request).toHaveBeenCalledWith("/api/song/enhance/player/url", {
       ids: '["7","5"]', br: 999000,
-    }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "eapi" }), signal }))
+    }, { neteaseProtocol: { clientIp: undefined, cookie: undefined }, signal })
     expect(answer.body).toMatchObject({ data: [{ id: 5 }, { id: 7 }] })
   })
 
-  it("requests the Android playback protocol and the selected surround profile", async () => {
+  it("maps the selected surround profile and uses the vivid Android app version for playback and downloads", async () => {
     await call("/song/url/v1", { id: "9007199254740993", level: "sky", immerseType: "ste" }, undefined, "203.0.113.10")
     expect(request).toHaveBeenLastCalledWith("/api/song/enhance/player/url/v1", {
       ids: "[9007199254740993]", level: "sky", encodeType: "flac", immerseType: "ste",
-    }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "xeapi", clientIp: "203.0.113.10" }), signal }))
+    }, { neteaseProtocol: { clientIp: "203.0.113.10", cookie: undefined }, signal })
 
     await call("/song/url/v1", { id: "5", level: "vivid" }, "MUSIC_U=fixture; os=pc; appver=1")
     expect(request).toHaveBeenLastCalledWith("/api/song/enhance/player/url/v1", {
       ids: "[5]", level: "vivid", encodeType: "mp3",
-    }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "xeapi", cookie: "MUSIC_U=fixture; os=android; appver=9.5.61" }), signal }))
+    }, {
+      neteaseProtocol: { android: { appVersion: "9.5.61" }, clientIp: undefined, cookie: "MUSIC_U=fixture; os=pc; appver=1" },
+      signal,
+    })
 
     await call("/song/download/url/v1", { id: "5", level: "vivid" }, "MUSIC_U=fixture")
     expect(request).toHaveBeenLastCalledWith("/api/song/enhance/download/url/v1", {
       id: "5", level: "vivid", immerseType: "c51",
-    }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "eapi", cookie: "MUSIC_U=fixture; os=android; appver=9.5.61" }), signal }))
+    }, {
+      neteaseProtocol: { android: { appVersion: "9.5.61" }, clientIp: undefined, cookie: "MUSIC_U=fixture" },
+      signal,
+    })
   })
 })
 
@@ -59,7 +65,7 @@ describe("media discovery", () => {
     ["/dj/program/detail", { id: "13" }, "/api/dj/program/detail", { id: "13" }],
   ] as const)("maps frontend arguments for %s", async (path, params, target, payload) => {
     await expect(call(path, params)).resolves.toEqual(result)
-    expect(request).toHaveBeenCalledWith(target, payload, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "weapi" }), signal }))
+    expect(request).toHaveBeenCalledWith(target, payload, { neteaseProtocol: { clientIp: undefined, cookie: undefined }, signal })
   })
 })
 
@@ -72,7 +78,7 @@ describe("comments and personal FM", () => {
     await call("/comment/new", { id: "12", type: "4", pageNo: "2", sortType, cursor })
     expect(request).toHaveBeenCalledWith("/api/v2/resource/comments", {
       threadId: "A_DJ_1_12", pageNo: "2", pageSize: 20, showInner: true, cursor: upstreamCursor, sortType: upstreamSort,
-    }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "eapi" }), signal }))
+    }, { neteaseProtocol: { clientIp: undefined, cookie: undefined }, signal })
   })
 
   it("rejects a resource ID that could alter the upstream URL", async () => {

@@ -20,7 +20,7 @@ export function setNeteaseCookie(cookie?: string | null) {
   const token = /(?:^|;\s*)MUSIC_U=([^;]+)(?:;|$)/.exec(decoded)?.[1]
     ?? (/^[^;=]+$/.test(raw) ? raw : undefined)
   if (!token) throw new Error("网易云音乐会话缺少 MUSIC_U")
-  activeCookie = `MUSIC_U=${token};os=pc;`
+  activeCookie = `MUSIC_U=${token};`
 }
 
 export class NeteaseHttpError extends Error {

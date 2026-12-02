@@ -33,7 +33,7 @@ export async function fetchPlaylistTracks(
 
   for (let offset = 0; offset < missing.length; offset += limit) {
     const { data } = await axios.post<{ songs?: NeteaseSong[] } | null>(
-      "/song/detail/eapi",
+      "/song/detail",
       new URLSearchParams({ ids: missing.slice(offset, offset + limit).join(",") }),
       { params: { cookie, timestamp: Date.now() }, signal, netease: { checkCode } },
     )

@@ -3,8 +3,6 @@ import { vi } from "vitest"
 
 import { neteaseBootstrapFixture } from "./netease-xeapi"
 
-export const fixtureWeapiKey = "aaaaaaaaaaaaaaaa"
-
 export function stubNeteaseFetch(handle: (request: Request) => Response | Promise<Response>) {
   vi.stubGlobal("crypto", {
     subtle: webcrypto.subtle,

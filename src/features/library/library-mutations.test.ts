@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { readNeteaseCookie, stubNeteaseFetch } from "../../../tests/support/netease-fetch"
 
-import { decodeEapiRequest } from "../../../tests/support/netease-wire"
 import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
 
 import { importTrackToCloud } from "./library-mutations"
@@ -30,16 +29,16 @@ test("checks the selected file and imports the returned ID with the same account
   const [lookup, check, write] = fetch.mock.calls.map(([request]) => request)
   expect(new URL(lookup.url).pathname).toBe("/api/netease-proxy/xeapi/song/enhance/player/url/v1")
   expect(decodeXeapiRequest(new URLSearchParams(await lookup.text())).get("level")).toBe("exhigh")
-  expect(new URL(check.url).pathname).toBe("/api/netease-proxy/eapi/cloud/upload/check/v2")
+  expect(new URL(check.url).pathname).toBe("/api/netease-proxy/xeapi/cloud/upload/check/v2")
   expect(check.method).toBe("POST")
   expect(readNeteaseCookie(check)).toContain("MUSIC_U=fixture")
-  const checkFields = decodeEapiRequest("/eapi/cloud/upload/check/v2", new URLSearchParams(await check.text()))
-  expect(JSON.parse(String(checkFields.songs))).toEqual([{ songId: "3", md5, bitrate: "320", fileSize: "1000" }])
-  expect(new URL(write.url).pathname).toBe("/api/netease-proxy/eapi/cloud/user/song/import")
+  const checkFields = decodeXeapiRequest(new URLSearchParams(await check.text()))
+  expect(JSON.parse(checkFields.get("songs")!)).toEqual([{ songId: "3", md5, bitrate: "320", fileSize: "1000" }])
+  expect(new URL(write.url).pathname).toBe("/api/netease-proxy/xeapi/cloud/user/song/import")
   expect(write.method).toBe("POST")
   expect(readNeteaseCookie(write)).toContain("MUSIC_U=fixture")
-  const writeFields = decodeEapiRequest("/eapi/cloud/user/song/import", new URLSearchParams(await write.text()))
-  expect(JSON.parse(String(writeFields.songs))).toMatchObject([
+  const writeFields = decodeXeapiRequest(new URLSearchParams(await write.text()))
+  expect(JSON.parse(writeFields.get("songs")!)).toMatchObject([
     { songId: "9007199254740993", bitrate: "320", song: "Track", fileName: "Track.mp3" },
   ])
 })

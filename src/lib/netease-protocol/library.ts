@@ -52,7 +52,6 @@ const checkCloudSong: NeteaseRequestInterceptor = (config, { id, md5, bitrate, f
     throw invalidInput("无效的歌曲文件信息")
   }
   config.url = "/api/cloud/upload/check/v2"
-  config.neteaseProtocol.protocol = "eapi"
   config.neteaseProtocol.preserveResourceIds = true
   config.data = {
     uploadType: 0,
@@ -79,7 +78,6 @@ const importCloudSong: NeteaseRequestInterceptor = (config, { songId, bitrate, s
   }
   const numericId = Number(songId)
   config.url = "/api/cloud/user/song/import"
-  config.neteaseProtocol.protocol = "eapi"
   config.data = {
     uploadType: 0,
     songs: JSON.stringify([{
@@ -91,19 +89,14 @@ const importCloudSong: NeteaseRequestInterceptor = (config, { songId, bitrate, s
 }
 
 const scrobble: NeteaseRequestInterceptor = (config, { action, id, sourceid, time }) => {
-  const { cookie } = config.neteaseProtocol
   if ((action !== "startplay" && action !== "play") || !id || !positiveInteger.test(id)
     || !sourceid || !nonnegativeInteger.test(sourceid)
     || (action === "play" && (!time || !nonnegativeInteger.test(time)))) {
     throw invalidInput("无效的播放记录")
   }
 
-  const desktopCookie = (cookie ?? "").split(";").filter((entry) => entry.trim() && !/^os=/.test(entry.trim()))
-  desktopCookie.push("os=osx")
   const log = { id, type: "song", mainsite: "1", mainsiteWeb: "1", content: `id=${sourceid}` }
   config.url = "/api/feedback/weblog"
-  config.neteaseProtocol.protocol = "eapi"
-  config.neteaseProtocol.cookie = desktopCookie.join("; ")
   config.data = {
     logs: JSON.stringify([{
       action,
@@ -117,37 +110,30 @@ const scrobble: NeteaseRequestInterceptor = (config, { action, id, sourceid, tim
 export const libraryInterceptors: Readonly<Record<string, NeteaseRequestInterceptor>> = {
   "/user/playlist": (config, params) => {
     config.url = "/api/user/playlist"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { uid: params.uid, ...pagination(params, 30), includeVideo: true }
   },
   "/likelist": (config, { uid }) => {
     config.url = "/api/song/like/get"
-    config.neteaseProtocol.protocol = "eapi"
     config.data = { uid }
   },
   "/like": (config, { id, like }) => {
     config.url = "/api/radio/like"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { alg: "itembased", trackId: id, like: like !== "false", time: "3" }
   },
   "/playlist/create": (config, { name, privacy, type }) => {
     config.url = "/api/playlist/create"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { name, privacy: privacy || "0", type: type || "NORMAL" }
   },
   "/playlist/update": (config, params) => {
     config.url = "/api/batch"
-    config.neteaseProtocol.protocol = "eapi"
     config.data = updatePlaylist(params)
   },
   "/playlist/delete": (config, { id }) => {
     config.url = "/api/playlist/remove"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { ids: `[${id}]` }
   },
   "/playlist/privacy": (config, { id }) => {
     config.url = "/api/playlist/update/privacy"
-    config.neteaseProtocol.protocol = "eapi"
     config.data = { id, privacy: 0 }
   },
   "/playlist/subscribe": (config, { id, t }) => {
@@ -157,80 +143,65 @@ export const libraryInterceptors: Readonly<Record<string, NeteaseRequestIntercep
   "/playlist/tracks": changeTracks,
   "/song/order/update": (config, { pid, ids }) => {
     config.url = playlistTracksPath
-    config.neteaseProtocol.protocol = "eapi"
     config.data = { pid, trackIds: ids, op: "update" }
   },
   "/album/sub": (config, { id, t }) => {
     config.url = `/api/album/${t === "1" ? "sub" : "unsub"}`
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { id }
   },
   "/album/sublist": (config, params) => {
     config.url = "/api/album/sublist"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { ...pagination(params, 25), total: true }
   },
   "/artist/sub": (config, { id, t }) => {
     config.url = `/api/artist/${t === "1" ? "sub" : "unsub"}`
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { artistId: id, artistIds: `[${id}]` }
   },
   "/artist/sublist": (config, params) => {
     config.url = "/api/artist/sublist"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { ...pagination(params, 25), total: true }
   },
   "/mv/sub": (config, { mvid, t }) => {
     config.url = `/api/mv/${t === "1" ? "sub" : "unsub"}`
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { mvId: mvid, mvIds: JSON.stringify([mvid]) }
   },
   "/mv/sublist": (config, params) => {
     config.url = "/api/cloudvideo/allvideo/sublist"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { ...pagination(params, 25), total: true }
   },
   "/dj/sub": (config, { rid, t }) => {
     config.url = `/api/djradio/${t === "1" ? "sub" : "unsub"}`
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { id: rid }
   },
   "/dj/sublist": (config, params) => {
     config.url = "/api/djradio/get/subed"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { ...pagination(params, 30), total: true }
   },
   "/recommend/songs": (config, { afresh }) => {
     config.url = "/api/v3/discovery/recommend/songs"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { afresh }
   },
   "/recommend/songs/dislike": (config, { id }) => {
     config.url = "/api/v2/discovery/recommend/dislike"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { resId: id, resType: 4, sceneType: 1 }
   },
   "/playmode/intelligence/list": (config, { id, pid, sid, count }) => {
     config.url = "/api/playmode/intelligence/list"
-    config.neteaseProtocol.protocol = "eapi"
     config.data = { songId: id, type: "fromPlayOne", playlistId: pid, startMusicId: sid || id, count: count || 1 }
   },
   "/user/cloud": (config, params) => {
     config.url = "/api/v1/cloud/get"
-    config.neteaseProtocol.protocol = "weapi"
     config.neteaseProtocol.preserveResourceIds = true
     config.data = pagination(params, 30)
   },
   "/user/cloud/del": (config, { id }) => {
     config.url = "/api/cloud/del"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { songIds: [id] }
   },
   "/cloud/import/check": checkCloudSong,
   "/cloud/import": importCloudSong,
   "/cloud/match": (config, { uid, sid, asid }) => {
     config.url = "/api/cloud/user/song/match"
-    config.neteaseProtocol.protocol = "weapi"
     config.data = { userId: uid, songId: sid, adjustSongId: asid }
   },
   "/scrobble": scrobble,

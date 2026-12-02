@@ -5,14 +5,10 @@ import { catalogInterceptors } from "./catalog"
 import { libraryInterceptors, libraryResponseInterceptors } from "./library"
 import { mediaInterceptors } from "./media"
 
-export type UpstreamProtocol = "api" | "weapi" | "eapi" | "linuxapi" | "xeapi"
-
 export interface UpstreamProtocolOptions {
-  protocol?: UpstreamProtocol
   cookie?: string
   anonymous?: boolean
-  ua?: string
-  encryptResponse?: boolean
+  android?: { appVersion?: string }
   preserveResourceIds?: boolean
   clientIp?: string
 }

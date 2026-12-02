@@ -8,13 +8,10 @@ import {
   hkdfSync,
 } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { afterEach, expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import {
-  decodeEncryptedBody,
+  decodeXeapiBody,
   decodeXeapiPublicKey,
-  encodeEapi,
-  encodeLinuxapi,
-  encodeWeapi,
   encodeXeapi,
   signKeyExchange,
 } from './crypto';
@@ -30,29 +27,6 @@ function decryptEcb(key: Buffer, encrypted: Buffer): Buffer {
   const cipher = createDecipheriv(`aes-${key.length * 8}-ecb`, key, null);
   return Buffer.concat([cipher.update(encrypted), cipher.final()]);
 }
-
-afterEach(() => vi.restoreAllMocks());
-
-test('preserves EAPI and LinuxAPI ciphertext from the Node transport', () => {
-  expect(encodeEapi('/api/search/get', { text: '陈奕迅 🎵', limit: 10 })).toEqual({
-    params: '1AF0E93B0E3EA03CE4E7F1B6AD7BD32B88BA387BF5B96F793F3D4921A930735522A3F059F8A1EF5724F33F436E17579A101D3F9E5DE714271EC51AF0A759B115D01D294A202E7A65C264DF9A91A48571A3D5D1647B6583A49E738E96C20BF1D8DFCB285FBD78DA376518A3D07A82DC4C',
-  });
-  expect(encodeLinuxapi('https://music.163.com/api/song/detail', { ids: '[42]' })).toEqual({
-    eparams: 'A0D9583F4C5FF68DE851D2893A49DE98FAFB24399F27B4F7E74C64B6FC49A965CFA972FA5EA3D6247CD6247C8198CB8724902E133AF06ABB1602F129E968462DFB0362040EC3189DE4690C55FA6E206D17276A01ED7608052BC9D48E252A3C32',
-  });
-});
-
-test('produces WEAPI double CBC and fixed-width raw RSA for a known session key', async () => {
-  // First sample yields seven letters. The second exercises rejection of biased values.
-  const entropy = vi.spyOn(crypto, 'getRandomValues')
-    .mockImplementationOnce(bytes => Object.assign(bytes!, [0, 1, 2, 3, 4, 5, 6, ...Array(9).fill(248)]))
-    .mockImplementationOnce(bytes => Object.assign(bytes!, [7, 8, 9, 10, 11, 12, 13, 14, 15]));
-  expect(await encodeWeapi({ id: '中文' })).toEqual({
-    params: "ra++55fsRKPqoT/Wld52q6gLf/F9d0I84RS63z38IhQ=",
-    encSecKey: "d15a1683c992095d0c234c19966605c5c5964911268bbeda8cb8d08d834913e59d53b32358903a121b5fca784c1f5ae44951fd02524df58ecc98e52cc7cf8689b42c2e93ddf05b0592512d87f5960467e2f086c018849d76014d323500e30f13ef4cafbb0cf5a66731a3f1776c75ca35d0062dac70a3e33245afabcf47938487",
-  });
-  expect(entropy.mock.calls.map(([bytes]) => bytes?.byteLength)).toEqual([16, 9]);
-});
 
 test('decodes the key exchange fixture and signs timestamps with the original HMAC key', async () => {
   const fixture = 'vKGSnHRup6Hcwsza1TvkK2dewdqOICZSWI7D/mpV6UpnXsHajiAmUliOw/5qVelKJ1X9qxYPFvqwGgMsiolIA3hhXN5KpHsK9pSNHjcsSHg0DRCp0TbGYVX3O0IxH5Vs';
@@ -72,7 +46,7 @@ test('preserves reviver access to exact numbers in plain and gzipped encrypted J
   const reviver = (key: string, value: unknown, context?: { source?: string }) =>
     key === 'id' ? context?.source : value;
   for (const payload of [plain, gzipSync(plain)]) {
-    await expect(decodeEncryptedBody(encryptResponse(payload), reviver)).resolves.toEqual({
+    await expect(decodeXeapiBody(encryptResponse(payload), reviver)).resolves.toEqual({
       id: '9007199254740997',
       name: '中文',
     });
@@ -81,7 +55,7 @@ test('preserves reviver access to exact numbers in plain and gzipped encrypted J
 
 test('rejects gzipped responses exceeding the decompression limit', async () => {
   const oversized = gzipSync(Buffer.alloc(32 * 1024 * 1024 + 1, 0x20));
-  await expect(decodeEncryptedBody(encryptResponse(oversized))).rejects.toThrow('exceeds 32 MiB');
+  await expect(decodeXeapiBody(encryptResponse(oversized))).rejects.toThrow('exceeds 32 MiB');
 });
 
 test('opens the XEAPI session and all three form fields with independent Node crypto', async () => {

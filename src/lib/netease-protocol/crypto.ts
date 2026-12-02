@@ -1,17 +1,12 @@
 // Wire formats adapted from NeteaseCloudMusicApiEnhanced 4.40.1 util/crypto.js.
 import { ecb } from '@noble/ciphers/aes.js';
-import { bytesToHex, concatBytes, hexToBytes } from '@noble/ciphers/utils.js';
-import { md5 } from 'js-md5';
+import { concatBytes, hexToBytes } from '@noble/ciphers/utils.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
-const eapiKey = encoder.encode('e82ckenh8dichen8');
-const linuxapiKey = encoder.encode('rFgB&h#%2?^eDg:Q');
+const xeapiResponseKey = encoder.encode('e82ckenh8dichen8');
 const xeapiKey = hexToBytes('ab1d5a430f6bb04a3f01e81ddd72bd916d5ce591248ac128714806d7f8fb1b84');
 const signingKey = 'mUHCwVNWJbunMqAHf5MImuirT6plvs6VSFW62MGHstFQxhBGdEoIhLItH3djc4+FB/OKty3+lL2rGeoFBpVe5g==';
-const weapiAlphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-const weapiRsaModulus = BigInt('0xe0b509f6259df8642dbc35662901477df22677ec152b5ff68ace615bb7b725152b3ab17a876aea8a5aa76d2e417629ec4ee341f56135fccf695280104e0312ecbda92557c93870114af6c9d05c4f7f0c3685b7a46bee255932575cce10b424d813cfe4875d3e82047b97ddef52741d546b8e289dc6935b3ece0462db0a22b8e7');
-const weapiRsaBytes = 128;
 const maxGunzipBytes = 32 * 1024 * 1024;
 
 export interface XeapiPublicKey {
@@ -34,51 +29,6 @@ function decodeBase64(value: string): Uint8Array<ArrayBuffer> {
 
 function randomBytes(length: number): Uint8Array<ArrayBuffer> {
   return crypto.getRandomValues(new Uint8Array(length));
-}
-
-function createWeapiKey(): string {
-  let key = '';
-  const range = 256 - 256 % weapiAlphabet.length;
-  while (key.length < 16) {
-    for (const byte of randomBytes(16 - key.length)) {
-      if (byte < range) key += weapiAlphabet[byte % weapiAlphabet.length];
-    }
-  }
-  return key;
-}
-
-function encryptWeapiKey(key: string): string {
-  // WEAPI requires raw RSA with public exponent 65537 and a reversed session key.
-  const message = BigInt(`0x${bytesToHex(encoder.encode([...key].reverse().join('')))}`);
-  let result = message;
-  for (let i = 0; i < 16; i++) result = (result * result) % weapiRsaModulus;
-  return ((result * message) % weapiRsaModulus).toString(16).padStart(weapiRsaBytes * 2, '0');
-}
-
-async function encryptCbc(key: string, text: string): Promise<string> {
-  const iv = encoder.encode('0102030405060708');
-  const aesKey = await crypto.subtle.importKey('raw', encoder.encode(key), 'AES-CBC', false, ['encrypt']);
-  return encodeBase64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, aesKey, encoder.encode(text))));
-}
-
-export async function encodeWeapi(data: Record<string, unknown>): Promise<Record<string, string>> {
-  const key = createWeapiKey();
-  return {
-    params: await encryptCbc(key, await encryptCbc('0CoJUm6Qyw8W8jud', JSON.stringify(data))),
-    encSecKey: encryptWeapiKey(key),
-  };
-}
-
-export function encodeEapi(path: string, data: Record<string, unknown>): Record<string, string> {
-  const json = JSON.stringify(data);
-  const digest = md5(encoder.encode(`nobody${path}use${json}md5forencrypt`));
-  const raw = [path, json, digest].join('-36cd479b6b5-');
-  return { params: bytesToHex(ecb(eapiKey).encrypt(encoder.encode(raw))).toUpperCase() };
-}
-
-export function encodeLinuxapi(url: string, data: Record<string, unknown>): Record<string, string> {
-  const raw = JSON.stringify({ method: 'POST', url, params: data });
-  return { eparams: bytesToHex(ecb(linuxapiKey).encrypt(encoder.encode(raw))).toUpperCase() };
 }
 
 export async function signKeyExchange(timestamp: string | number, nonce: string): Promise<string> {
@@ -129,8 +79,8 @@ async function gunzip(bytes: Uint8Array): Promise<string> {
   }
 }
 
-export async function decodeEncryptedBody(ciphertext: Uint8Array, reviver?: Parameters<typeof JSON.parse>[1]): Promise<unknown> {
-  const decoded = ecb(eapiKey).decrypt(ciphertext);
+export async function decodeXeapiBody(ciphertext: Uint8Array, reviver?: Parameters<typeof JSON.parse>[1]): Promise<unknown> {
+  const decoded = ecb(xeapiResponseKey).decrypt(ciphertext);
   const plain = decoded[0] === 0x1f && decoded[1] === 0x8b ? await gunzip(decoded) : decoder.decode(decoded);
   return JSON.parse(plain, reviver);
 }

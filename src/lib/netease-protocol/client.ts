@@ -37,7 +37,7 @@ type NeteaseEnvelope = {
 type RequestContext = {
   path: string
   signal: AbortSignal
-  options: Awaited<ReturnType<typeof encodeRequest>>["options"]
+  preserveResourceIds: boolean | undefined
   requestedType: AxiosRequestConfig["responseType"]
   validateStatus: AxiosRequestConfig["validateStatus"]
 }
@@ -175,7 +175,7 @@ neteaseAxios.interceptors.request.use(async (config) => {
     configure(mapped, params)
     const request = await encodeRequest(mapped.url ?? "", mapped.data, mapped.neteaseProtocol, signal)
     signal.throwIfAborted()
-    contexts.set(config, { path: url.pathname, signal, options: request.options, requestedType, validateStatus })
+    contexts.set(config, { path: url.pathname, signal, preserveResourceIds: mapped.neteaseProtocol.preserveResourceIds, requestedType, validateStatus })
     delete upstream.neteaseProtocol
     config.url = request.url
     config.baseURL = undefined
@@ -197,12 +197,12 @@ neteaseAxios.interceptors.request.use(async (config) => {
 neteaseAxios.interceptors.response.use(async (raw: AxiosResponse<WireBody>) => {
   const context = contexts.get(raw.config)
   if (!context) throw failure(502, "网易云音乐服务暂不可用")
-  const { options, path, requestedType, signal, validateStatus } = context
+  const { path, preserveResourceIds, requestedType, signal, validateStatus } = context
   let response: AxiosResponse<unknown>
   const retry = isRelayError(raw) ? undefined : playlistRetries.get(raw.config)
   let didRetry = false
   try {
-    response = await decodeResponse(raw, options, requestedType)
+    response = await decodeResponse(raw, { preserveResourceIds }, requestedType)
     const data = response.data as NeteaseEnvelope | null
     if (retry && data?.code === 512) {
       didRetry = true
@@ -211,7 +211,7 @@ neteaseAxios.interceptors.response.use(async (raw: AxiosResponse<WireBody>) => {
       const result = await bootstrap.post<WireBody>(request.url, request.params, {
         headers: Object.fromEntries(request.headers), signal,
       })
-      response = await decodeResponse(result, request.options, requestedType)
+      response = await decodeResponse(result, retry.neteaseProtocol, requestedType)
       response.config = raw.config
     }
     signal.throwIfAborted()

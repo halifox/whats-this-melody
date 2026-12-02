@@ -42,7 +42,7 @@ async function serveAudio(route: Route) {
 async function prepare(page: Page) {
   await page.route(`**${audioPath}`, serveAudio)
   await mountNeteaseFixture(page, ({ path, data }) => {
-    if (path === '/eapi/cloudsearch/pc' && data.s === keyword) {
+    if (path === '/xeapi/cloudsearch/pc' && data.s === keyword) {
       const result = Number(data.type) === 1
         ? { songs: [track], songCount: 1 }
         : { playlists: [], playlistCount: 0 }

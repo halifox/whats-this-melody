@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { fixtureWeapiKey, readNeteaseCookie, stubNeteaseFetch } from "../../../tests/support/netease-fetch"
-import { decodeEapiRequest, decodeWeapiRequest } from "../../../tests/support/netease-wire"
+import { readNeteaseCookie, stubNeteaseFetch } from "../../../tests/support/netease-fetch"
+import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
 import { setNeteaseCookie } from "@/lib/netease-session"
 import { fetchCloudSongs, fetchHeartbeatTracks, fetchLibraryCollection, fetchLikedSongs } from "./library-queries"
 
@@ -13,7 +13,7 @@ afterEach(() => {
 test("cloud inventory follows the count through multiple pages and keeps catalog song metadata", async () => {
   const offsets: string[] = []
   stubNeteaseFetch(vi.fn(async (input: Request) => {
-    const { offset: value } = decodeWeapiRequest(new URLSearchParams(await input.text()), fixtureWeapiKey)
+    const value = decodeXeapiRequest(new URLSearchParams(await input.text())).get("offset")
     const offset = String(value)
     offsets.push(offset)
     const cloudSong = (id: number, name: string) => ({
@@ -46,8 +46,8 @@ test("UID collection requests use the public playlist limit and omit authenticat
 
   const collection = await fetchLibraryCollection("playlists", "8", true)
   expect(collection).toMatchObject([{ id: "501", name: "公开歌单", ownerId: "8" }])
-  expect(request?.url).toBe("https://music.test/api/netease-proxy/weapi/user/playlist")
-  expect(decodeWeapiRequest(new URLSearchParams(await request?.text()), fixtureWeapiKey)).toMatchObject({ limit: "30", uid: "8" })
+  expect(request?.url).toBe("https://music.test/api/netease-proxy/xeapi/user/playlist")
+  expect(Object.fromEntries(decodeXeapiRequest(new URLSearchParams(await request?.text())))).toMatchObject({ limit: "30", uid: "8" })
   expect(readNeteaseCookie(request)).not.toContain("MUSIC_U=")
   expect(request?.credentials).toBe("omit")
 })
@@ -65,9 +65,9 @@ test("heartbeat recommendations decode the wrapped songs for the requested seed 
   }))
 
   const result = await fetchHeartbeatTracks("81", "801")
-  expect(requests[0]?.url).toBe("https://music.test/api/netease-proxy/eapi/playmode/intelligence/list")
-  const fields = decodeEapiRequest("/eapi/playmode/intelligence/list", new URLSearchParams(await requests[0].text()))
-  expect(fields).toMatchObject({ songId: "81", playlistId: "801" })
+  expect(requests[0]?.url).toBe("https://music.test/api/netease-proxy/xeapi/playmode/intelligence/list")
+  const fields = decodeXeapiRequest(new URLSearchParams(await requests[0].text()))
+  expect(Object.fromEntries(fields)).toMatchObject({ songId: "81", playlistId: "801" })
   expect(result).toMatchObject([{ id: "95", title: "心动推荐", artists: [{ name: "新乐队" }] }])
 })
 
@@ -92,7 +92,7 @@ test("liked songs fetch playlist detail once and continue through short public s
       } })
     }
 
-    expect(url.pathname).toBe("/api/netease-proxy/eapi/v3/song/detail")
+    expect(url.pathname).toBe("/api/netease-proxy/xeapi/v3/song/detail")
     const params = new URLSearchParams(await input.text())
     expect(params.has("cookie")).toBe(false)
     const ids = readSongIds(params)
@@ -102,9 +102,9 @@ test("liked songs fetch playlist detail once and continue through short public s
 
   const tracks = await fetchLikedSongs("501", undefined, true)
   expect(requests).toEqual([
-    "/api/netease-proxy/eapi/v6/playlist/detail",
-    "/api/netease-proxy/eapi/v3/song/detail",
-    "/api/netease-proxy/eapi/v3/song/detail",
+    "/api/netease-proxy/xeapi/v6/playlist/detail",
+    "/api/netease-proxy/xeapi/v3/song/detail",
+    "/api/netease-proxy/xeapi/v3/song/detail",
   ])
   expect(batches.map((ids) => ids.length)).toEqual([500, 2])
   expect(batches[1]).toEqual(["502", "9007199254740993"])
@@ -186,6 +186,6 @@ test("liked songs cancel hydration without starting another batch", async () => 
 })
 
 function readSongIds(form: URLSearchParams) {
-  const { c } = decodeEapiRequest("/eapi/v3/song/detail", form)
+  const c = decodeXeapiRequest(form).get("c")
   return Array.from(String(c).matchAll(/"id":(\d+)/g), (match) => match[1])
 }

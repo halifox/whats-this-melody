@@ -7,7 +7,6 @@ import { MemoryNavigation } from '../../../tests/support/next-navigation'
 import { afterEach, expect, test, vi } from "vitest"
 import { stubNeteaseFetch } from "../../../tests/support/netease-fetch"
 
-import { decodeEapiRequest } from "../../../tests/support/netease-wire"
 import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
 
 import { createPlayer } from "@/features/player/engine/player"
@@ -71,7 +70,7 @@ test("search results play through the player using the selected result queue", a
   expect(playback.player.getSnapshot().queue.map((track) => track.id)).toEqual(["21", "22"])
   const search = requests.find((request) => new URL(request.url).pathname.endsWith("/cloudsearch/pc"))
   const playbackRequest = requests.find((request) => new URL(request.url).pathname.endsWith("/song/enhance/player/url/v1"))
-  expect(decodeEapiRequest("/eapi/cloudsearch/pc", new URLSearchParams(await search?.text())))
+  expect(Object.fromEntries(decodeXeapiRequest(new URLSearchParams(await search?.text()))))
     .toMatchObject({ s: "周杰伦", type: "1" })
   expect(decodeXeapiRequest(new URLSearchParams(await playbackRequest?.text())).get("ids")).toBe("[22]")
   expect(screen.getByRole("heading", { name: "相关歌手与专辑" })).toBeTruthy()

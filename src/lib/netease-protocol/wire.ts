@@ -3,31 +3,14 @@ import axios, { AxiosHeaders, type AxiosRequestConfig, type AxiosResponse } from
 import { md5 } from "js-md5"
 
 import { proxyHeaders, routePrefix, upstreamOrigin } from "./bridge"
-import { decodeEncryptedBody, decodeXeapiPublicKey, encodeEapi, encodeLinuxapi, encodeWeapi, encodeXeapi, signKeyExchange, type XeapiPublicKey } from "./crypto"
+import { decodeXeapiBody, decodeXeapiPublicKey, encodeXeapi, signKeyExchange, type XeapiPublicKey } from "./crypto"
 import type { UpstreamProtocolOptions } from "./routes"
 import { parseCookies, serializeCookies } from "./session"
 
-const userAgents = {
-  browser: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0",
-  linux: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36",
-  android: "NeteaseMusic/9.5.61.260802021928(9005061);Dalvik/2.1.0 (Linux; U; Android 12; HBN-AL00 Build/cd737a2.0)",
-  iphone: "NeteaseMusic 9.0.90/5038 (iPhone; iOS 16.2; zh_CN)",
-}
-const profiles = {
-  pc: { os: "pc", osver: "Microsoft-Windows-10-Professional-build-19045-64bit", appver: "3.1.17.204416", channel: "netease" },
-  osx: { os: "osx", osver: "15.5", appver: "3.1.10.5100", channel: "netease" },
-  linux: { os: "linux", osver: "Deepin 20.9", appver: "1.2.1.0428", channel: "netease" },
-  android: { os: "android", osver: "14", appver: "8.20.20.231215173437", channel: "xiaomi" },
-  iphone: { os: "iPhone OS", osver: "16.2", appver: "9.0.90", channel: "distribution" },
-}
+const androidUserAgent = "NeteaseMusic/9.5.61.260802021928(9005061);Dalvik/2.1.0 (Linux; U; Android 12; HBN-AL00 Build/cd737a2.0)"
 const statusAsSuccess = new Set([201, 302, 400, 502, 800, 801, 802, 803])
 const contentType = "application/x-www-form-urlencoded;charset=utf-8"
 const identityTtlMs = 12 * 60 * 60 * 1000
-
-type ProtocolOptions = Omit<UpstreamProtocolOptions, "protocol" | "encryptResponse"> & {
-  protocol: NonNullable<UpstreamProtocolOptions["protocol"]>
-  encryptResponse: boolean
-}
 
 export type WireBody = ReadableStream<Uint8Array> | null
 
@@ -113,17 +96,26 @@ function decodeCookies(response: AxiosResponse) {
 }
 
 function form(data: Record<string, unknown>): URLSearchParams {
-  return new URLSearchParams(Object.entries(data).map(([key, value]) => [key, String(value)]))
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(data)) {
+    if (value !== undefined) {
+      params.set(key, value !== null && typeof value === "object" ? JSON.stringify(value) : String(value))
+    }
+  }
+  return params
 }
 
-function buildCookies(cookie: Record<string, string>, path: string): Record<string, string> {
+function buildCookies(cookie: Record<string, string>, path: string, android: UpstreamProtocolOptions["android"]) {
   const { clientId, deviceId } = getIdentity()
-  const profilesByName: Record<string, typeof profiles.pc> = profiles
-  const profile = Object.hasOwn(profiles, cookie.os) ? profilesByName[cookie.os] : profiles.pc
   const nuid = cookie._ntes_nuid || randomHex(32)
   const cookies = {
-    ...profile,
     ...cookie,
+    os: "android",
+    osver: "16",
+    appver: android?.appVersion ?? "9.1.65",
+    channel: "xiaomi",
+    buildver: cookie.buildver || String(Math.floor(Date.now() / 1000)),
+    sDeviceId: cookie.sDeviceId || cookie.deviceId || deviceId,
     __remember_me: "true",
     ntes_kaola_ad: "1",
     _ntes_nuid: nuid,
@@ -154,7 +146,7 @@ async function retrievePublicKey(id: string, signal: AbortSignal): Promise<Xeapi
       uid: "",
     }),
     {
-      headers: { "Content-Type": contentType, [proxyHeaders.userAgent]: userAgents.android, [proxyHeaders.cookie]: encodeHeader(serializeCookies({ deviceId: id })) },
+      headers: { "Content-Type": contentType, [proxyHeaders.userAgent]: androidUserAgent, [proxyHeaders.cookie]: encodeHeader(serializeCookies({ deviceId: id })) },
       signal,
     },
   )
@@ -185,17 +177,15 @@ async function registerGuest(deviceId: string, signal: AbortSignal): Promise<str
   ).join("")
   const signature = btoa(String.fromCharCode(...new Uint8Array(md5.arrayBuffer(scrambledId))))
   const username = btoa(`${deviceId} ${signature}`)
-  const options: ProtocolOptions = { protocol: "xeapi", encryptResponse: false }
-  const request = await prepareRequest("/api/register/anonimous", { username }, { deviceId }, options, signal)
+  const request = await prepareRequest("/api/register/anonimous", { username }, { deviceId }, {}, signal)
   const response = await bootstrap.post<WireBody>(request.url, request.params, {
     headers: Object.fromEntries(request.headers),
     signal,
   })
-  const result = await decodeResponse(response, options)
-  if (result.status !== 200) throw new Error("网易云音乐访客注册失败")
+  const result = await decodeResponse(response)
   const cookie = (result.headers as AxiosHeaders).getSetCookie().find((entry) => entry.startsWith("MUSIC_A="))
   const token = parseCookies(cookie).MUSIC_A
-  if (!token) throw new Error("无效的网易云音乐协议响应")
+  if (result.status !== 200 || !token) throw new Error("网易云音乐访客注册失败")
   return token
 }
 
@@ -208,94 +198,33 @@ async function getGuestToken(id: string, signal: AbortSignal): Promise<string> {
   return token
 }
 
-function setXeapiHeaders(headers: Headers, cookies: Record<string, string>, build: string) {
-  const android = cookies.os === "android"
-  const profile = {
-    ...cookies,
-    os: "android",
-    osver: (android && cookies.osver) || "16",
-    appver: (android && cookies.appver) || "9.1.65",
-    buildver: build,
-    sDeviceId: cookies.sDeviceId || cookies.deviceId,
-  }
-  headers.set(proxyHeaders.cookie, encodeHeader(serializeCookies(profile)))
-  headers.set("X-Client-Enc-State", "ENCRYPTED")
-  headers.set("x-aeapi", "true")
-  headers.set("x-deviceid", cookies.deviceId)
-  headers.set("x-sdeviceid", profile.sDeviceId)
-  headers.set("x-os", profile.os)
-  headers.set("x-osver", profile.osver)
-  headers.set("x-appver", profile.appver)
-  headers.set("x-buildver", build)
-  if (cookies.MUSIC_U) headers.set("x-music-u", cookies.MUSIC_U)
-}
-
 async function prepareRequest(
   path: string,
   input: Record<string, unknown>,
   cookie: Record<string, string>,
-  options: ProtocolOptions,
+  options: UpstreamProtocolOptions,
   signal: AbortSignal,
 ) {
-  const { protocol, encryptResponse } = options
-  const url = new URL(path, upstreamOrigin)
-  const cookies = buildCookies(cookie, path)
-  const data = { ...input, e_r: encryptResponse }
-  const headers = new Headers({ "Content-Type": contentType })
-  const csrf = cookies.__csrf || ""
-  const build = cookies.buildver || String(Math.floor(Date.now() / 1000))
-  let params: URLSearchParams
+  const url = new URL("/xeapi/" + path.slice(5), upstreamOrigin)
+  const cookies = buildCookies(cookie, path, options.android)
+  const headers = new Headers({
+    "Content-Type": contentType,
+    [proxyHeaders.cookie]: encodeHeader(serializeCookies(cookies)),
+    [proxyHeaders.userAgent]: androidUserAgent,
+    "X-Client-Enc-State": "ENCRYPTED",
+    "x-aeapi": "true",
+    "x-deviceid": cookies.deviceId,
+    "x-sdeviceid": cookies.sDeviceId,
+    "x-os": cookies.os,
+    "x-osver": cookies.osver,
+    "x-appver": cookies.appver,
+    "x-buildver": cookies.buildver,
+  })
+  if (cookie.MUSIC_U) headers.set("x-music-u", cookie.MUSIC_U)
   if (options.clientIp) headers.set(proxyHeaders.clientIp, options.clientIp)
 
-  switch (protocol) {
-    case "weapi":
-      url.pathname = "/weapi/" + url.pathname.slice(5)
-      headers.set(proxyHeaders.referer, upstreamOrigin)
-      headers.set(proxyHeaders.cookie, encodeHeader(serializeCookies(cookies)))
-      headers.set(proxyHeaders.userAgent, options.ua || userAgents.browser)
-      params = form(await encodeWeapi({ ...data, csrf_token: csrf }))
-      break
-    case "linuxapi":
-      params = form(encodeLinuxapi(url.href, data))
-      url.pathname = "/api/linux/forward"
-      url.search = ""
-      headers.set(proxyHeaders.cookie, encodeHeader(serializeCookies(cookies)))
-      headers.set(proxyHeaders.userAgent, options.ua || userAgents.linux)
-      break
-    case "xeapi": {
-      const body = form(data)
-      body.delete("e_r")
-      url.pathname = "/xeapi/" + url.pathname.slice(5)
-      setXeapiHeaders(headers, cookies, build)
-      headers.set(proxyHeaders.userAgent, options.ua || userAgents.android)
-      params = form(await encodeXeapi(url, body, await loadPublicKey(cookies.deviceId, signal)))
-      break
-    }
-    case "eapi":
-    case "api": {
-      const profile = {
-        osver: cookies.osver,
-        deviceId: cookies.deviceId,
-        os: cookies.os,
-        appver: cookies.appver,
-        versioncode: cookies.versioncode || "140",
-        mobilename: cookies.mobilename || "",
-        buildver: build,
-        resolution: cookies.resolution || "1920x1080",
-        __csrf: csrf,
-        channel: cookies.channel,
-        requestId: `${Date.now()}_${String(randomInt(1000)).padStart(4, "0")}`,
-        ...(cookies.MUSIC_U ? { MUSIC_U: cookies.MUSIC_U } : {}),
-        ...(cookies.MUSIC_A ? { MUSIC_A: cookies.MUSIC_A } : {}),
-      }
-      headers.set(proxyHeaders.cookie, encodeHeader(serializeCookies(profile)))
-      headers.set(proxyHeaders.userAgent, options.ua || (cookies.os === "osx" ? userAgents.browser : userAgents.iphone))
-      if (protocol === "eapi") url.pathname = "/eapi/" + url.pathname.slice(5)
-      params = form(protocol === "eapi" ? encodeEapi(path, { ...data, header: profile }) : data)
-      break
-    }
-  }
-
+  const key = await loadPublicKey(cookies.deviceId, signal)
+  const params = form(await encodeXeapi(url, form(input), key))
   return { url: proxyUrl(url), headers, params }
 }
 
@@ -318,12 +247,7 @@ export async function encodeRequest(
       signal.throwIfAborted()
     }
   }
-  const protocol = options.protocol ?? "eapi"
-  const encryptResponse = options.encryptResponse ?? (input.e_r === true || input.e_r === "true")
-  return {
-    ...await prepareRequest(path, input, cookie, { ...options, protocol, encryptResponse }, signal),
-    options: { ...options, protocol, encryptResponse },
-  }
+  return prepareRequest(path, input, cookie, options, signal)
 }
 
 function preserveResourceId(key: string, value: unknown, context?: { source?: string }) {
@@ -336,7 +260,7 @@ function preserveResourceId(key: string, value: unknown, context?: { source?: st
 
 export async function decodeResponse(
   response: AxiosResponse<WireBody>,
-  { encryptResponse, protocol, preserveResourceIds }: ProtocolOptions,
+  { preserveResourceIds }: Pick<UpstreamProtocolOptions, "preserveResourceIds"> = {},
   requestedType?: AxiosRequestConfig["responseType"],
 ): Promise<AxiosResponse<unknown>> {
   decodeCookies(response)
@@ -363,10 +287,9 @@ export async function decodeResponse(
   let parsed: unknown
   try {
     parsed = JSON.parse(content, reviver)
-  } catch (error) {
+  } catch {
     if (relayError) return { ...response, data: null }
-    if (!encryptResponse && protocol !== "xeapi") throw error
-    parsed = await decodeEncryptedBody(bytes, reviver)
+    parsed = await decodeXeapiBody(bytes, reviver)
   }
   if (relayError) return { ...response, data: parsed }
   const record = object(parsed)

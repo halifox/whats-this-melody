@@ -19,7 +19,7 @@ test("wraps the anonymous QR key in the data shape consumed by the login dialog"
   upstream.mockResolvedValue(axiosReply(body))
 
   await expect(call("/login/qr/key")).resolves.toEqual({ status: 200, body: { data: body, code: 200 } })
-  expect(upstream).toHaveBeenCalledWith("/api/login/qrcode/unikey", { type: 3 }, { signal, neteaseProtocol: { protocol: "eapi", clientIp: undefined, cookie: undefined } })
+  expect(upstream).toHaveBeenCalledWith("/api/login/qrcode/unikey", { type: 3 }, { signal, neteaseProtocol: { clientIp: undefined, cookie: undefined } })
 })
 
 test.each([800, 801, 802, 803])("keeps QR state %s available to the dialog", async (code) => {
@@ -31,7 +31,7 @@ test.each([800, 801, 802, 803])("keeps QR state %s available to the dialog", asy
     status: 200, body: { ...body, cookie: cookies.join(";") },
   })
   expect(upstream).toHaveBeenCalledWith("/api/login/qrcode/client/login", { key: "fixture-key", type: 3 }, {
-    signal, neteaseProtocol: { protocol: "eapi", clientIp: undefined, cookie: undefined },
+    signal, neteaseProtocol: { clientIp: undefined, cookie: undefined },
   })
 })
 
@@ -47,7 +47,7 @@ test("uses the country selected by the dialog for both SMS operations and phone 
     status: 200,
     body: { code: 200, profile: { avatarImgId_str: "123" }, cookie: returnedCookies.join(";") },
   })
-  const options = { signal, neteaseProtocol: { protocol: "weapi", clientIp: undefined, cookie: undefined } }
+  const options = { signal, neteaseProtocol: { clientIp: undefined, cookie: undefined } }
   expect(upstream).toHaveBeenNthCalledWith(1, "/api/sms/captcha/sent", {
     ctcode: "65", cellphone: params.phone, secrete: "music_middleuser_pclogin",
   }, options)
@@ -70,7 +70,7 @@ test("preserves phone password and country code compatibility", async () => {
   expect(upstream).toHaveBeenCalledWith("/api/w/login/cellphone", {
     type: "1", https: "true", phone: "12345678", countrycode: "86",
     password: "5f4dcc3b5aa765d61d8327deb882cf99", remember: "true", secureCaptcha: "",
-  }, { signal, neteaseProtocol: { protocol: "weapi", clientIp: undefined, cookie: undefined } })
+  }, { signal, neteaseProtocol: { clientIp: undefined, cookie: undefined } })
 })
 
 test("verifies manual cookies, restores status, refreshes credentials and logs out with the supplied session", async () => {
@@ -86,11 +86,11 @@ test("verifies manual cookies, restores status, refreshes credentials and logs o
   await expect(call("/user/subcount", {}, sessionCookie)).resolves.toMatchObject({ status: 200 })
 
   expect(upstream.mock.calls).toEqual([
-    ["/api/nuser/account/get", {}, { signal, neteaseProtocol: { protocol: "weapi", clientIp: undefined, cookie: sessionCookie } }],
-    ["/api/w/nuser/account/get", {}, { signal, neteaseProtocol: { protocol: "weapi", clientIp: undefined, cookie: sessionCookie } }],
-    ["/api/login/token/refresh", {}, { signal, neteaseProtocol: { protocol: "eapi", clientIp: undefined, cookie: sessionCookie } }],
-    ["/api/logout", {}, { signal, neteaseProtocol: { protocol: "eapi", clientIp: undefined, cookie: sessionCookie } }],
-    ["/api/subcount", {}, { signal, neteaseProtocol: { protocol: "weapi", clientIp: undefined, cookie: sessionCookie } }],
+    ["/api/nuser/account/get", {}, { signal, neteaseProtocol: { clientIp: undefined, cookie: sessionCookie } }],
+    ["/api/w/nuser/account/get", {}, { signal, neteaseProtocol: { clientIp: undefined, cookie: sessionCookie } }],
+    ["/api/login/token/refresh", {}, { signal, neteaseProtocol: { clientIp: undefined, cookie: sessionCookie } }],
+    ["/api/logout", {}, { signal, neteaseProtocol: { clientIp: undefined, cookie: sessionCookie } }],
+    ["/api/subcount", {}, { signal, neteaseProtocol: { clientIp: undefined, cookie: sessionCookie } }],
   ])
 })
 
@@ -105,7 +105,7 @@ test("looks up public UID and country codes without session cookies", async () =
   await expect(call("/countries/code/list", {}, undefined, "203.0.113.17")).resolves.toMatchObject({ body: countries })
   await expect(call("/user/detail", { uid: "../account" })).resolves.toMatchObject({ status: 400 })
   expect(upstream.mock.calls).toEqual([
-    ["/api/v1/user/detail/42", {}, { signal, neteaseProtocol: { protocol: "weapi", clientIp: undefined, cookie: undefined } }],
-    ["/api/lbs/countries/v1", {}, { signal, neteaseProtocol: { protocol: "eapi", clientIp: "203.0.113.17", cookie: undefined } }],
+    ["/api/v1/user/detail/42", {}, { signal, neteaseProtocol: { clientIp: undefined, cookie: undefined } }],
+    ["/api/lbs/countries/v1", {}, { signal, neteaseProtocol: { clientIp: "203.0.113.17", cookie: undefined } }],
   ])
 })

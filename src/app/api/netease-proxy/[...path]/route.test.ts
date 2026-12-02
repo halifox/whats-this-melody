@@ -6,7 +6,7 @@ import { POST } from "./route"
 
 const origin = "https://player.example"
 const routeBase = `${origin}/api/netease-proxy`
-const searchPath = "/eapi/cloudsearch/pc"
+const searchPath = "/xeapi/cloudsearch/pc"
 const playerPath = "/xeapi/song/enhance/player/url/v1"
 const upstream = "https://interface3.music.163.com"
 const upstreamFetch = vi.fn<typeof fetch>()
@@ -50,7 +50,7 @@ describe("NetEase wire relay", () => {
       headers: { "Content-Type": "application/octet-stream", Origin: origin, "Sec-Fetch-Site": "same-origin" },
     })
 
-    const response = await POST(request, { params: Promise.resolve({ path: ["eapi", "cloudsearch", "pc"] }) })
+    const response = await POST(request, { params: Promise.resolve({ path: ["xeapi", "cloudsearch", "pc"] }) })
 
     expect(upstreamFetch).toHaveBeenCalledExactlyOnceWith(upstream + searchPath, expect.objectContaining({
       method: "POST",
@@ -127,22 +127,22 @@ describe("NetEase wire relay", () => {
     expect(JSON.parse(Buffer.from(response.headers.get("x-netease-set-cookie")!, "base64url").toString())).toEqual(setCookies)
   })
 
-  it("relays the supplied provider Referer and strips redirects and executable media types", async () => {
+  it("ignores Referer headers and strips redirects and executable media types", async () => {
     upstreamFetch.mockResolvedValueOnce(new Response("<html>Redirect</html>", {
       status: 302,
       headers: { Location: "https://outside.example", "Content-Type": "text/html" },
     }))
-    const response = await relay("/weapi/w/login/cellphone", {
+    const response = await relay("/xeapi/w/login/cellphone", {
       headers: {
         Referer: "https://outside.example",
-        "X-Netease-Referer": upstream,
+        "X-Netease-Referer": "https://legacy.example",
         "X-Netease-Client-Ip": "a hostname",
         "X-Os": "android",
       },
     })
 
     const [, { headers } = {}] = upstreamFetch.mock.calls[0]
-    expect(Object.fromEntries(new Headers(headers))).toEqual({ referer: upstream, "x-os": "android" })
+    expect(Object.fromEntries(new Headers(headers))).toEqual({ "x-os": "android" })
     expect(response.status).toBe(302)
     expect(response.headers.get("location")).toBeNull()
     expect(response.headers.get("content-type")).toBe("application/octet-stream")
@@ -151,12 +151,12 @@ describe("NetEase wire relay", () => {
   })
 
   it.each([
-    "/weapi/v1/user/detail/123",
-    "/weapi/v1/album/123",
-    "/weapi/artist/albums/123",
-    "/weapi/v1/resource/hotcomments/R_VI_62_abcdef-123",
-    "/eapi/playlist/subscribe",
-    "/eapi/playlist/unsubscribe",
+    "/xeapi/v1/user/detail/123",
+    "/xeapi/v1/album/123",
+    "/xeapi/artist/albums/123",
+    "/xeapi/v1/resource/hotcomments/R_VI_62_abcdef-123",
+    "/xeapi/playlist/subscribe",
+    "/xeapi/playlist/unsubscribe",
     "/api/gorilla/anti/crawler/security/key/get",
     "/xeapi/register/anonimous",
   ])("relays the supported path %s", async (path) => {
@@ -168,25 +168,23 @@ describe("NetEase wire relay", () => {
   })
 
   it.each([
-    "//outside.example/eapi/cloudsearch/pc",
-    "/eapi/cloudsearch/pc?host=outside.example",
-    "/eapi/cloudsearch/%70c",
-    "/weapi/v1/user/detail/me",
-    "/weapi/v1/resource/hotcomments/unknown_123",
-    "/weapi/v1/resource/hotcomments/undefined123",
-    "/weapi/v1/resource/hotcomments/R_SO_4_%2fexample",
+    "//outside.example/xeapi/cloudsearch/pc",
+    "/xeapi/cloudsearch/pc?host=outside.example",
+    "/xeapi/cloudsearch/%70c",
+    "/xeapi/v1/user/detail/me",
+    "/xeapi/v1/resource/hotcomments/unknown_123",
+    "/xeapi/v1/resource/hotcomments/undefined123",
+    "/xeapi/v1/resource/hotcomments/R_SO_4_%2fexample",
     "/api/linux/forward",
-    "/weapi/cloudsearch/pc",
+    "/eapi/cloudsearch/pc",
+    "/weapi/w/login/cellphone",
+    "/weapi/v1/user/detail/123",
+    "/weapi/v1/resource/hotcomments/R_SO_4_123",
+    "/api/cloudsearch/pc",
+    "/xeapi/unlisted",
   ])("rejects the unlisted path %s without calling the provider", async (path) => {
     expect((await relay(path)).status).toBe(404)
     expect(upstreamFetch).not.toHaveBeenCalled()
-  })
-
-  it("does not add a Referer when the caller omits the bridge header", async () => {
-    upstreamFetch.mockResolvedValueOnce(new Response("{}"))
-    await relay("/weapi/w/login/cellphone", { headers: { Referer: origin } })
-    const [, { headers } = {}] = upstreamFetch.mock.calls[0]
-    expect(new Headers(headers).get("referer")).toBeNull()
   })
 
   it("rejects foreign browser requests and malformed bridge headers", async () => {
@@ -194,7 +192,6 @@ describe("NetEase wire relay", () => {
     expect((await relay(searchPath, { headers: { Origin: origin, "Sec-Fetch-Site": "same-site" } })).status).toBe(403)
     const invalidCookie = Buffer.from("MUSIC_U=test\r\nX-Header: value").toString("base64url")
     expect((await relay(searchPath, { headers: { "X-Netease-Cookie": invalidCookie } })).status).toBe(400)
-    expect((await relay(searchPath, { headers: { "X-Netease-Referer": "https://outside.example" } })).status).toBe(400)
     expect(upstreamFetch).not.toHaveBeenCalled()
   })
 

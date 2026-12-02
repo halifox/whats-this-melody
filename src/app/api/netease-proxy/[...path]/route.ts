@@ -52,12 +52,6 @@ function upstreamHeaders(request: Request) {
     headers.set("Cookie", cookie)
   }
 
-  const referer = incomingHeaders.get(proxyHeaders.referer)
-  if (referer !== null) {
-    if (referer !== upstreamOrigin) throw new TypeError("Invalid upstream Referer")
-    headers.set("Referer", referer)
-  }
-
   const ip = incomingHeaders.get(proxyHeaders.clientIp)
   if (ip && isIP(ip)) {
     headers.set("X-Real-IP", ip)

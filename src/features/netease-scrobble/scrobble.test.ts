@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { readNeteaseCookie, stubNeteaseFetch } from "../../../tests/support/netease-fetch"
 import { createScrobbleTracker, scrobbleThreshold, submitScrobble, type ScrobblePlayback } from "./scrobble"
-import { decodeEapiRequest } from "../../../tests/support/netease-wire"
+import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
 
 const first: ScrobblePlayback = {
   playbackId: 1, seekRevision: 0, status: "playing", position: 0, duration: 20, rate: 1,
@@ -91,7 +91,7 @@ describe("listening check-in", () => {
     const codes = [403, 200, 429, 200]
     stubNeteaseFetch(async (request: Request) => {
       const form = new URLSearchParams(await request.text())
-      const { logs } = decodeEapiRequest("/eapi/feedback/weblog", form)
+      const logs = decodeXeapiRequest(form).get("logs")
       actions.push(JSON.parse(String(logs))[0].action)
       return Response.json({ code: codes.shift() })
     })
@@ -152,11 +152,12 @@ describe("check-in API", () => {
       await expect(submitScrobble(action, data, "MUSIC_U=fixture", signal)).resolves.toBeUndefined()
       const [request] = fetch.mock.calls[index]
       const url = new URL(request.url)
-      expect(url.pathname).toBe("/api/netease-proxy/eapi/feedback/weblog")
+      expect(url.pathname).toBe("/api/netease-proxy/xeapi/feedback/weblog")
       expect(url.searchParams.has("cookie")).toBe(false)
       expect(request.method).toBe("POST")
       expect(readNeteaseCookie(request)).toContain("MUSIC_U=fixture")
-      const { logs } = decodeEapiRequest("/eapi/feedback/weblog", new URLSearchParams(await request.text()))
+      expect(readNeteaseCookie(request)).toContain("os=android")
+      const logs = decodeXeapiRequest(new URLSearchParams(await request.text())).get("logs")
       expect(JSON.parse(String(logs))).toMatchObject([{
         action, json: { id: "42", content: "id=256", ...(action === "play" && { time: "50" }) },
       }])

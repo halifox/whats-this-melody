@@ -1,6 +1,6 @@
 # SPlayer Web
 
-SPlayer Web 是基于 Next.js App Router、TypeScript、TanStack Query 和 shadcn/ui Base UI 的浏览器音乐播放器。浏览器通过 Axios 拦截器处理网易云音乐接口映射和协议编解码。同源 `/api/netease-proxy/*` 通过 Next.js 原生 `fetch` 将请求中转到 `https://interface3.music.163.com`。接口行为和页面范围分别见 [网易云 API 对照](docs/netease-api-parity.md) 和 [网页功能规格](docs/web-parity.md)。
+SPlayer Web 是基于 Next.js App Router、TypeScript、TanStack Query 和 shadcn/ui Base UI 的浏览器音乐播放器。浏览器通过 Axios 拦截器映射网易云音乐接口，并以 XEAPI 编解码业务请求与响应。同源 `/api/netease-proxy` 通过 Next.js 原生 `fetch` 将白名单内的 `/xeapi/*` 请求和固定密钥交换请求中转到 `https://interface3.music.163.com`。接口行为和页面范围分别见 [网易云 API 对照](docs/netease-api-parity.md) 和 [网页功能规格](docs/web-parity.md)。
 
 ## 本地启动
 
@@ -51,7 +51,7 @@ pnpm build
 PLAYWRIGHT_CHANNEL=chrome pnpm exec playwright test
 ```
 
-也可执行 `pnpm exec playwright install chromium` 后运行 `pnpm exec playwright test`。浏览器测试会在 4179 端口启动独立的 Next.js 开发实例，在 HTTP 请求层提供固定的搜索结果、音源地址和测试音频，并由浏览器实际解码和播放。首次启动测试从空白浏览器状态开始，其他场景预先确认首次使用说明。可以用 `PLAYWRIGHT_BASE_URL` 指向已启动的开发或生产实例。验证真实服务时，打开播放器，搜索有权限的曲目并确认可播放。
+也可执行 `pnpm exec playwright install chromium` 后运行 `pnpm exec playwright test`。浏览器测试会在 4179 端口启动独立的 Next.js 开发实例，在 HTTP 请求层验证 XEAPI 加密请求，并提供固定的搜索结果、音源地址和测试音频。浏览器会实际解码和播放测试音频。首次启动测试从空白浏览器状态开始，其他场景预先确认首次使用说明。可以用 `PLAYWRIGHT_BASE_URL` 指向已启动的开发或生产实例。验证真实服务时，打开播放器，搜索有权限的曲目并确认可播放。
 
 ## 对照上游
 
