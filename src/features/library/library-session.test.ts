@@ -4,7 +4,7 @@ import { verifyCookieLogin, verifyUidLogin } from "./library-session"
 afterEach(() => vi.unstubAllGlobals())
 
 test("validates an encoded manual cookie through the profile endpoint before accepting it", async () => {
-  const fetchFixture = vi.fn<(input: string) => Promise<Response>>(async () => Response.json({
+  const fetchFixture = vi.fn<(input: string, init: RequestInit) => Promise<Response>>(async () => Response.json({
     code: 200, profile: { userId: 19, nickname: "小林" },
   }))
   vi.stubGlobal("fetch", fetchFixture)
@@ -13,7 +13,8 @@ test("validates an encoded manual cookie through the profile endpoint before acc
   })
   const request = new URL(String(fetchFixture.mock.calls[0]?.[0]), "https://test.invalid")
   expect(request.pathname).toBe("/api/netease/user/account")
-  expect(request.searchParams.get("cookie")).toContain("MUSIC_U=fixture;")
+  expect(request.searchParams.has("cookie")).toBe(false)
+  expect(new URLSearchParams(String(fetchFixture.mock.calls[0]?.[1].body)).get("cookie")).toBe("MUSIC_U=fixture;os=pc;")
 })
 
 test("rejects a cookie without an active NetEase profile", async () => {
@@ -23,7 +24,7 @@ test("rejects a cookie without an active NetEase profile", async () => {
 
 test("UID opens the public profile without sending a session cookie", async () => {
   vi.stubGlobal("localStorage", { getItem: () => "existing-session" })
-  const fetchFixture = vi.fn<(input: string) => Promise<Response>>(async () => Response.json({
+  const fetchFixture = vi.fn<(input: string, init: RequestInit) => Promise<Response>>(async () => Response.json({
     code: 200, profile: { userId: 9, nickname: "小郑" },
   }))
   vi.stubGlobal("fetch", fetchFixture)

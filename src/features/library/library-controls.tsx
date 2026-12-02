@@ -1,36 +1,69 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown, CloudUpload, Ellipsis, Heart, ListPlus, Pencil, Plus, Trash2, UserRound } from "lucide-react"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { libraryLabels, libraryRequest, useLibraryCollection, type LibraryKind } from "./library-queries"
 import { changePlaylistTracks, importTrackToCloud } from "./library-mutations"
 import { useLibrary } from "./library-context"
 import { PlaylistForm } from "./playlist-dialogs"
 
+function SavedAccountMenu({ currentId }: { currentId?: string }) {
+  const { accounts, switchAccount, removeAccount } = useLibrary()
+  const choices = accounts.filter(({ profile }) => profile.id !== currentId)
+  return choices.length > 0 && <DropdownMenuGroup>
+    {choices.map((account) => <DropdownMenuSub key={account.profile.id}>
+      <DropdownMenuSubTrigger>
+        {account.profile.avatar && <img src={account.profile.avatar} alt="" className="size-5 rounded-full" />}
+        <span className="truncate">{account.profile.name}</span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => void switchAccount(account)}>切换到此账号</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => removeAccount(account.profile.id)}><Trash2 />移除此账号</DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>)}
+  </DropdownMenuGroup>
+}
+
 export function AccountControl() {
-  const { profile, mode, accounts, isRestoring, openLogin, logout, switchAccount, removeAccount, showNotice } = useLibrary()
+  const { profile, mode, accounts, isRestoring, openLogin, logout, showNotice } = useLibrary()
   const [confirm, setConfirm] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const profileQuery = useQuery({
+    queryKey: ["library", profile?.id, mode, "profile-detail"],
+    queryFn: ({ signal }) => libraryRequest<{ code: number; level?: number }>("/user/detail", { uid: profile?.id }, { signal, noCookie: mode === "uid" }),
+    enabled: menuOpen && Boolean(profile) && !isRestoring, staleTime: 300_000,
+  })
+  const subscriptions = useQuery({
+    queryKey: ["library", profile?.id, mode, "profile-counts"],
+    queryFn: ({ signal }) => libraryRequest<{
+      code: number; createdPlaylistCount?: number; subPlaylistCount?: number; albumCount?: number; artistCount?: number
+    }>("/user/subcount", {}, { signal }),
+    enabled: menuOpen && Boolean(profile) && mode !== "uid" && !isRestoring, staleTime: 60_000,
+  })
+  const count = subscriptions.data
+  const level = profileQuery.data?.level ?? profile?.level
+  const playlistCount = count?.createdPlaylistCount === undefined && count?.subPlaylistCount === undefined
+    ? undefined : (count.createdPlaylistCount ?? 0) + (count.subPlaylistCount ?? 0)
   if (!profile && !accounts.length) return <Button variant="ghost" onClick={() => openLogin()} disabled={isRestoring}><UserRound />{isRestoring ? "正在恢复账号…" : "登录"}</Button>
   if (!profile) return <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="ghost" disabled={isRestoring} />}><UserRound />登录<ChevronDown /></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-56">
       <DropdownMenuItem onClick={() => openLogin()}>使用新账号登录</DropdownMenuItem>
       <DropdownMenuSeparator />
-      {accounts.map((account) => <div key={account.profile.id} className="flex items-center">
-        <DropdownMenuItem className="min-w-0 flex-1" onClick={() => void switchAccount(account)}><span className="truncate">{account.profile.name}</span></DropdownMenuItem>
-        <Button size="icon-xs" variant="ghost" type="button" aria-label={`移除账号 ${account.profile.name}`} onClick={(event) => { event.stopPropagation(); removeAccount(account.profile.id) }}><Trash2 /></Button>
-      </div>)}
+      <SavedAccountMenu />
     </DropdownMenuContent>
   </DropdownMenu>
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger render={<Button variant="ghost" className="max-w-48" aria-label="账号菜单" />}>
           {profile.avatar
             ? <img src={profile.avatar} alt="" className="size-6 rounded-full object-cover" />
@@ -41,23 +74,18 @@ export function AccountControl() {
           <div className="p-2">
             <p className="break-words font-medium">{profile.name}</p>
             <p className="text-xs text-muted-foreground">UID {profile.id}</p>
-            {profile.level != null && <Badge variant="secondary">Lv. {profile.level}</Badge>}
+            {level != null && <Badge variant="secondary">Lv. {level}</Badge>}
+            {!!profile.vipType && <Badge variant="outline" className="ml-1">VIP</Badge>}
             {mode === "uid" && <p className="mt-2 text-xs text-muted-foreground">UID 登录，可浏览公开歌单</p>}
           </div>
           <DropdownMenuSeparator />
-          <DropdownMenuItem render={<Link to="/like/playlists" />}>我的歌单</DropdownMenuItem>
+          <DropdownMenuItem render={<Link to="/like/playlists" />}>我的歌单{playlistCount != null && <span className="ml-auto text-muted-foreground">{playlistCount}</span>}</DropdownMenuItem>
           {mode !== "uid" && <>
             <DropdownMenuItem render={<Link to="/like-songs" />}>我喜欢的音乐</DropdownMenuItem>
-            <DropdownMenuItem render={<Link to="/like/albums" />}>收藏的专辑</DropdownMenuItem>
-            <DropdownMenuItem render={<Link to="/like/artists" />}>收藏的歌手</DropdownMenuItem>
+            <DropdownMenuItem render={<Link to="/like/albums" />}>收藏的专辑{count?.albumCount != null && <span className="ml-auto text-muted-foreground">{count.albumCount}</span>}</DropdownMenuItem>
+            <DropdownMenuItem render={<Link to="/like/artists" />}>收藏的歌手{count?.artistCount != null && <span className="ml-auto text-muted-foreground">{count.artistCount}</span>}</DropdownMenuItem>
             <DropdownMenuSeparator />
-            {accounts.filter((account) => account.profile.id !== profile.id).map((account) => <div key={account.profile.id} className="flex items-center">
-              <DropdownMenuItem className="min-w-0 flex-1" onClick={() => void switchAccount(account)}>
-                {account.profile.avatar && <img src={account.profile.avatar} alt="" className="size-5 rounded-full" />}
-                <span className="truncate">{account.profile.name}</span>
-              </DropdownMenuItem>
-              <Button size="icon-xs" variant="ghost" type="button" aria-label={`移除账号 ${account.profile.name}`} onClick={(event) => { event.stopPropagation(); removeAccount(account.profile.id) }}><Trash2 /></Button>
-            </div>)}
+            <SavedAccountMenu currentId={profile.id} />
             <DropdownMenuItem onClick={() => { if (accounts.length < 3) openLogin(true); else showNotice("最多只能保留 3 个账号") }}><Plus />添加账号</DropdownMenuItem>
             <DropdownMenuSeparator />
           </>}
@@ -93,7 +121,7 @@ const subscriptionPaths: Record<LibraryKind, string> = {
 export function LibraryResourceAction({ kind, id, subscribed, compact }: {
   kind: LibraryKind; id: string | number; subscribed?: boolean; compact?: boolean
 }) {
-  const { profile, requireAccount, showNotice } = useLibrary()
+  const { profile, requireAccount, getActiveAccount, showNotice } = useLibrary()
   const collection = useLibraryCollection(kind)
   const queryClient = useQueryClient()
   const [pending, setPending] = useState(false)
@@ -103,10 +131,12 @@ export function LibraryResourceAction({ kind, id, subscribed, compact }: {
 
   async function toggle() {
     if (!requireAccount() || pending) return
+    const account = getActiveAccount()
+    if (!account) return
     setPending(true)
     try {
       await libraryRequest(subscriptionPaths[kind], {
-        t: marked ? (kind === "radios" ? 0 : 2) : 1, ...kind === "radios" ? { rid: id } : kind === "videos" ? { mvid: id } : { id },
+        cookie: account.cookie, t: marked ? (kind === "radios" ? 0 : 2) : 1, ...kind === "radios" ? { rid: id } : kind === "videos" ? { mvid: id } : { id },
       })
       await queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
       showNotice(marked ? "已取消" + verb : "已" + verb)
@@ -126,7 +156,7 @@ export function PlaylistLibraryActions({ playlistId, ownerId, subscribed, name, 
   playlistId: string | number; ownerId?: string | number; subscribed?: boolean; name?: string; description?: string; tags?: string[]; privacy?: number
 }) {
   const id = String(playlistId)
-  const { canManageLibrary, profile, showNotice } = useLibrary()
+  const { canManageLibrary, profile, getActiveAccount, showNotice } = useLibrary()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null)
@@ -138,9 +168,11 @@ export function PlaylistLibraryActions({ playlistId, ownerId, subscribed, name, 
   if (!own) return <LibraryResourceAction kind="playlists" id={id} subscribed={subscribed} />
 
   async function remove() {
+    const account = getActiveAccount()
+    if (!account || pending) return
     setPending(true)
     try {
-      await libraryRequest("/playlist/delete", { id })
+      await libraryRequest("/playlist/delete", { id, cookie: account.cookie })
       await queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
       setDialog(null)
       showNotice("已删除歌单")
@@ -171,7 +203,7 @@ export function PlaylistLibraryActions({ playlistId, ownerId, subscribed, name, 
 export function SongLibraryActions({ track, playlistId, removable }: {
   track: PlayerTrack; playlistId?: string | number; removable?: boolean
 }) {
-  const { likedSongIds, toggleSongLike, openAddToPlaylist, requireAccount, profile, showNotice } = useLibrary()
+  const { likedSongIds, toggleSongLike, openAddToPlaylist, requireAccount, getActiveAccount, profile, showNotice } = useLibrary()
   const queryClient = useQueryClient()
   const [confirm, setConfirm] = useState(false)
   const [pending, setPending] = useState(false)
@@ -180,13 +212,15 @@ export function SongLibraryActions({ track, playlistId, removable }: {
 
   async function mutate(action: "cloud" | "delete") {
     if (pending || !requireAccount()) return
+    const account = getActiveAccount()
+    if (!account) return
     setPending(true)
     try {
       if (action === "cloud") {
-        await importTrackToCloud(track)
+        await importTrackToCloud(track, account.cookie)
         showNotice("已导入云盘")
       } else if (playlistId) {
-        await changePlaylistTracks(String(playlistId), [track], "del")
+        await changePlaylistTracks(String(playlistId), [track], "del", account.cookie)
         await queryClient.invalidateQueries({ queryKey: ["playlist", String(playlistId)] })
         setConfirm(false)
         showNotice("已从歌单移除")

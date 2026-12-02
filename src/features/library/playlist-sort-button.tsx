@@ -7,17 +7,24 @@ import type { PlayerTrack } from "@/features/player/engine/player"
 import { useLibrary } from "./library-context"
 import { libraryRequest } from "./library-queries"
 
-export function PlaylistSortButton({ tracks, playlistId }: { tracks: PlayerTrack[]; playlistId: string }) {
-  const { profile, mode, showNotice } = useLibrary()
+export function PlaylistSortButton({ tracks, playlistId, onSave }: {
+  tracks: PlayerTrack[]; playlistId: string; onSave?: (tracks: PlayerTrack[]) => void | Promise<void>
+}) {
+  const { profile, mode, showNotice, getActiveAccount } = useLibrary()
   const queryClient = useQueryClient()
   const [ordered, setOrdered] = useState<PlayerTrack[] | null>(null)
   const mutation = useMutation({
     mutationFn: async (sequence: PlayerTrack[]) => {
-      await libraryRequest("/song/order/update", {}, { method: "POST", body: new URLSearchParams({
-        pid: playlistId, ids: JSON.stringify(sequence.map(({ id }) => Number(id))),
-      }) })
-      queryClient.setQueryData(["library", profile?.id, mode, "likedTracks", playlistId], sequence)
-      await queryClient.invalidateQueries({ queryKey: ["playlist", playlistId] })
+      if (onSave) await onSave(sequence)
+      else {
+        const account = getActiveAccount()
+        if (!account) throw new Error("请重新登录后再修改歌单")
+        await libraryRequest("/song/order/update", { cookie: account.cookie }, { method: "POST", body: new URLSearchParams({
+          pid: playlistId, ids: JSON.stringify(sequence.map(({ id }) => Number(id))),
+        }) })
+        queryClient.setQueryData(["library", profile?.id, mode, "likedTracks", playlistId], sequence)
+        await queryClient.invalidateQueries({ queryKey: ["playlist", playlistId] })
+      }
       setOrdered(null)
       showNotice("已保存排序")
     },

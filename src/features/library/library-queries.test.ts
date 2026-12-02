@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest"
-import { fetchCloudSongs, fetchLibraryCollection } from "./library-queries"
+import { fetchCloudSongs, fetchHeartbeatTracks, fetchLibraryCollection } from "./library-queries"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -46,4 +46,23 @@ test("UID collection requests use the public playlist limit and omit authenticat
   expect(request?.searchParams.get("uid")).toBe("8")
   expect(request?.searchParams.get("cookie")).toBeNull()
   expect(credentials).toBe("omit")
+})
+
+test("heartbeat recommendations decode the wrapped songs for the requested seed and playlist", async () => {
+  const requests: URL[] = []
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+    requests.push(new URL(input, "https://music.test"))
+    return Response.json({
+      code: 200,
+      data: [
+        { id: 95, songInfo: { id: 95, name: "心动推荐", ar: [{ name: "新乐队" }] } },
+      ],
+    })
+  }))
+
+  const result = await fetchHeartbeatTracks("81", "801")
+  expect(requests[0]?.pathname).toBe("/api/netease/playmode/intelligence/list")
+  expect(requests[0]?.searchParams.get("id")).toBe("81")
+  expect(requests[0]?.searchParams.get("pid")).toBe("801")
+  expect(result).toMatchObject([{ id: "95", title: "心动推荐", artists: [{ name: "新乐队" }] }])
 })

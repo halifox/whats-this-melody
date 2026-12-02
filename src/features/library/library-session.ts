@@ -1,5 +1,11 @@
 import { netease, secureMediaUrl } from "@/lib/netease"
 
+export class LibrarySessionExpiredError extends Error {
+  constructor() {
+    super("登录已过期，请重新登录")
+  }
+}
+
 export type LoginMode = "qr" | "phone" | "cookie" | "uid"
 
 interface RemoteProfile {
@@ -65,7 +71,7 @@ export async function verifyCookieLogin(input: string, signal?: AbortSignal) {
   const cookie = normalizeCookie(input)
   const response = await netease<ProfileResponse>("/user/account", { cookie, timestamp: Date.now() }, { signal, noCookie: true })
   const profile = profileFromResponse(response)
-  if (!profile) throw new Error("登录已过期，请重新登录")
+  if (!profile) throw new LibrarySessionExpiredError()
   return { cookie, profile }
 }
 
@@ -77,8 +83,8 @@ export async function verifyUidLogin(id: string, signal?: AbortSignal) {
   return profile
 }
 
-const sessionKey = "music.library.active"
-const accountsKey = "music.library.accounts"
+export const librarySessionKey = "music.library.active"
+export const libraryAccountsKey = "music.library.accounts"
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -88,21 +94,36 @@ function readStorage<T>(key: string, fallback: T): T {
   }
 }
 
+function isLibrarySession(value: unknown): value is LibrarySession {
+  if (!value || typeof value !== "object" || !("mode" in value) || !("profile" in value)) return false
+  const profile = value.profile
+  if (!profile || typeof profile !== "object" || !("id" in profile) || !("name" in profile)
+    || typeof profile.id !== "string" || typeof profile.name !== "string") return false
+  if (value.mode === "uid") return true
+  return ["cookie", "qr", "phone"].includes(String(value.mode)) && "cookie" in value
+    && typeof value.cookie === "string" && /^MUSIC_U=[^;\s]+;/.test(value.cookie)
+    && "refreshedAt" in value && typeof value.refreshedAt === "number"
+}
+
 export function readStoredSession() {
-  return readStorage<LibrarySession | null>(sessionKey, null)
+  const session = readStorage<unknown>(librarySessionKey, null)
+  return isLibrarySession(session) ? session : null
 }
 
 export function readSavedAccounts() {
-  return readStorage<AccountSession[]>(accountsKey, [])
+  const accounts = readStorage<unknown>(libraryAccountsKey, [])
+  return Array.isArray(accounts)
+    ? accounts.filter((account): account is AccountSession => isLibrarySession(account) && account.mode !== "uid")
+    : []
 }
 
 export function storeSession(session: LibrarySession | null) {
-  if (session) globalThis.localStorage?.setItem(sessionKey, JSON.stringify(session))
-  else globalThis.localStorage?.removeItem(sessionKey)
+  if (session) globalThis.localStorage?.setItem(librarySessionKey, JSON.stringify(session))
+  else globalThis.localStorage?.removeItem(librarySessionKey)
 }
 
 export function storeAccounts(accounts: AccountSession[]) {
-  globalThis.localStorage?.setItem(accountsKey, JSON.stringify(accounts))
+  globalThis.localStorage?.setItem(libraryAccountsKey, JSON.stringify(accounts))
 }
 
 export async function restoreSession(session: LibrarySession, signal?: AbortSignal): Promise<LibrarySession> {
@@ -111,7 +132,7 @@ export async function restoreSession(session: LibrarySession, signal?: AbortSign
     cookie: session.cookie, timestamp: Date.now(),
   }, { signal, noCookie: true })
   const profile = data && profileFromResponse({ ...data, code: data.code ?? 200 })
-  if (!profile) throw new Error("登录已过期，请重新登录")
+  if (!profile) throw new LibrarySessionExpiredError()
   let { cookie, refreshedAt } = session
   if (Date.now() - refreshedAt > 3 * 24 * 60 * 60 * 1000) {
     const result = await netease<{ code: number; cookie?: string }>("/login/refresh", {

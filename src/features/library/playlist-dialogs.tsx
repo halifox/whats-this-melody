@@ -4,7 +4,7 @@ import type { PlayerTrack } from "@/features/player/engine/player"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
@@ -26,9 +26,9 @@ function asError(error: unknown, fallback: string) {
 }
 
 export function PlaylistForm({ playlist, close, afterCreate }: {
-  playlist?: PlaylistValues; close: () => void; afterCreate?: (id: string) => Promise<void>
+  playlist?: PlaylistValues; close: () => void; afterCreate?: (id: string, cookie: string) => Promise<void>
 }) {
-  const { profile, showNotice } = useLibrary()
+  const { profile, showNotice, getActiveAccount } = useLibrary()
   const queryClient = useQueryClient()
   const [name, setName] = useState(playlist?.name ?? "")
   const [description, setDescription] = useState(playlist?.description ?? "")
@@ -48,27 +48,28 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!name.trim() || pending) return
+    const account = getActiveAccount()
+    if (!account || !name.trim() || pending) return
     setPending(true)
     setError("")
     try {
       if (playlist) {
         await libraryRequest("/playlist/update", {
-          id: playlist.id, name: name.trim(), desc: description,
+          id: playlist.id, cookie: account.cookie, name: name.trim(), desc: description,
           tags: tags.join(";"),
         })
-        if (playlist.privacy === 10 && !isPrivate) await libraryRequest("/playlist/privacy", { id: playlist.id })
+        if (playlist.privacy === 10 && !isPrivate) await libraryRequest("/playlist/privacy", { id: playlist.id, cookie: account.cookie })
       } else {
         let id = createdId
         if (!id) {
           const result = await libraryRequest<{ code: number; id?: number; playlist?: { id: number } }>(
-            "/playlist/create", { name: name.trim(), privacy: isPrivate ? 10 : undefined, type: "NORMAL" },
+            "/playlist/create", { name: name.trim(), cookie: account.cookie, privacy: isPrivate ? 10 : undefined, type: "NORMAL" },
           )
           id = String(result.playlist?.id ?? result.id ?? "")
           if (!id) throw new Error("服务未返回新歌单 ID")
           setCreatedId(id)
         }
-        await afterCreate?.(id)
+        await afterCreate?.(id, account.cookie)
       }
       close()
       showNotice(playlist ? "已更新歌单" : "已创建歌单")
@@ -84,12 +85,18 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
   return (
     <form className="grid gap-3" onSubmit={(event) => void submit(event)}>
       <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
-      <Label htmlFor="library-playlist-name">歌单名称</Label>
-      <Input id="library-playlist-name" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} required disabled={!!createdId || playlist?.nameLocked} />
-      {playlist && <>
-        <Label htmlFor="library-playlist-desc">歌单简介</Label>
-        <Textarea id="library-playlist-desc" maxLength={800} value={description} onChange={(event) => setDescription(event.target.value)} />
-        <Label htmlFor="library-playlist-tags">标签</Label>
+      <FieldGroup className="gap-3">
+        <Field>
+          <FieldLabel htmlFor="library-playlist-name">歌单名称</FieldLabel>
+          <Input id="library-playlist-name" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} required disabled={!!createdId || playlist?.nameLocked} />
+        </Field>
+        {playlist && <>
+          <Field>
+            <FieldLabel htmlFor="library-playlist-desc">歌单简介</FieldLabel>
+            <Textarea id="library-playlist-desc" maxLength={800} value={description} onChange={(event) => setDescription(event.target.value)} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="library-playlist-tags">标签</FieldLabel>
         <Select multiple value={tags} onValueChange={(value) => {
           if (value.length <= 3) setTags(value)
           else showNotice("最多只能选择 3 个标签")
@@ -110,13 +117,15 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
             ))}
           </SelectContent>
         </Select>
-        {categories.error && <p className="text-xs text-muted-foreground">标签加载失败，现有标签将保留。</p>}
-      </>}
-      {(!playlist || playlist.privacy === 10) && <div className="flex items-center gap-3">
-        <Switch id="library-playlist-private" checked={isPrivate} onCheckedChange={setPrivate} disabled={!!createdId} />
-        <Label htmlFor="library-playlist-private">设为隐私歌单</Label>
-      </div>}
-      {error && <p role="alert" className="text-destructive">{error}</p>}
+            {categories.error && <FieldDescription>标签加载失败，现有标签将保留。</FieldDescription>}
+          </Field>
+        </>}
+        {(!playlist || playlist.privacy === 10) && <Field orientation="horizontal">
+          <FieldLabel htmlFor="library-playlist-private">设为隐私歌单</FieldLabel>
+          <Switch id="library-playlist-private" checked={isPrivate} onCheckedChange={setPrivate} disabled={!!createdId} />
+        </Field>}
+        {error && <FieldError>{error}</FieldError>}
+      </FieldGroup>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={close}>取消</Button>
         <Button type="submit" disabled={pending || !name.trim()}>{createdId ? "重试添加歌曲" : "保存"}</Button>
@@ -126,7 +135,7 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
 }
 
 export function AddToPlaylistDialog({ tracks, close }: { tracks: readonly PlayerTrack[]; close: () => void }) {
-  const { profile, showNotice } = useLibrary()
+  const { profile, showNotice, getActiveAccount } = useLibrary()
   const queryClient = useQueryClient()
   const collection = useLibraryCollection("playlists")
   const [creating, setCreating] = useState(false)
@@ -134,18 +143,19 @@ export function AddToPlaylistDialog({ tracks, close }: { tracks: readonly Player
   const [error, setError] = useState("")
   const own = collection.data?.filter((item) => item.ownerId === profile?.id) ?? []
 
-  async function add(playlistId: string) {
-    await changePlaylistTracks(playlistId, tracks, "add")
+  async function add(playlistId: string, cookie: string) {
+    await changePlaylistTracks(playlistId, tracks, "add", cookie)
     void queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
     void queryClient.invalidateQueries({ queryKey: ["playlist", playlistId] })
   }
 
   async function choose(playlistId: string) {
-    if (pending) return
+    const account = getActiveAccount()
+    if (!account || pending) return
     setPending(true)
     setError("")
     try {
-      await add(playlistId)
+      await add(playlistId, account.cookie)
       close()
       showNotice("已添加到歌单")
     } catch (reason) {

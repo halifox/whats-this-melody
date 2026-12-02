@@ -4,9 +4,10 @@ import { QRCodeSVG } from "qrcode.react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { netease } from "@/lib/netease"
 import { verifyCookieLogin, verifyUidLogin, type LibrarySession, type LoginMode } from "./library-session"
 
@@ -154,24 +155,36 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
 
   return (
     <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); void request("login") }}>
-      <Label htmlFor="library-phone">手机号</Label>
-      <div className="flex gap-2">
-        <select aria-label="国家或地区区号" className="max-w-40 rounded-md border bg-background px-2" value={ctcode} onChange={(event) => setCode(event.target.value)}>
-          {!(countries?.data?.length) && <option value="86">中国 (+86)</option>}
-          {countries?.data?.map((group) => <optgroup key={group.label} label={group.label}>
-            {group.countryList.map((country) => <option key={country.zh} value={country.code}>{country.zh} (+{country.code})</option>)}
-          </optgroup>)}
-        </select>
-        <Input id="library-phone" type="tel" autoComplete="tel-national" value={phone} onChange={(event) => setPhone(event.target.value.trim())} required />
-      </div>
-      <Label htmlFor="library-captcha">验证码</Label>
-      <div className="flex gap-2">
-        <Input id="library-captcha" inputMode="numeric" autoComplete="one-time-code" value={captcha} onChange={(event) => setCaptcha(event.target.value.trim())} required />
-        <Button type="button" variant="outline" disabled={!!pending || remaining > 0} onClick={() => void request("send")}>
-          {remaining ? `${remaining} 秒后重发` : "获取验证码"}
-        </Button>
-      </div>
-      {message && <p role="status">{message}</p>}
+      <FieldGroup className="gap-3">
+        <Field>
+          <FieldLabel htmlFor="library-phone">手机号</FieldLabel>
+          <div className="flex gap-2">
+            <Select value={ctcode} onValueChange={(value) => { if (value) setCode(value) }}>
+              <SelectTrigger aria-label="国家或地区区号" className="max-w-40">
+                <SelectValue>+{ctcode}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {!(countries?.data?.length) && <SelectItem value="86">中国 (+86)</SelectItem>}
+                {countries?.data?.map((group) => <SelectGroup key={group.label}>
+                  <SelectLabel>{group.label}</SelectLabel>
+                  {group.countryList.map((country) => <SelectItem key={country.zh} value={String(country.code)}>{country.zh} (+{country.code})</SelectItem>)}
+                </SelectGroup>)}
+              </SelectContent>
+            </Select>
+            <Input id="library-phone" type="tel" autoComplete="tel-national" value={phone} onChange={(event) => setPhone(event.target.value.trim())} required />
+          </div>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="library-captcha">验证码</FieldLabel>
+          <div className="flex gap-2">
+            <Input id="library-captcha" inputMode="numeric" autoComplete="one-time-code" value={captcha} onChange={(event) => setCaptcha(event.target.value.trim())} required />
+            <Button type="button" variant="outline" disabled={!!pending || remaining > 0} onClick={() => void request("send")}>
+              {remaining ? `${remaining} 秒后重发` : "获取验证码"}
+            </Button>
+          </div>
+        </Field>
+        {message && <FieldDescription role="status">{message}</FieldDescription>}
+      </FieldGroup>
       <Button disabled={!!pending} type="submit">登录</Button>
     </form>
   )
@@ -205,12 +218,16 @@ function ManualLogin({ mode, onLogin }: { mode: "uid" | "cookie"; onLogin: SaveL
 
   return (
     <form className="grid gap-3" onSubmit={(event) => void submit(event)}>
-      <Label htmlFor="library-manual">{mode === "uid" ? "网易云音乐 UID" : "网易云音乐 Cookie"}</Label>
-      {mode === "uid"
-        ? <Input id="library-manual" inputMode="numeric" value={value} onChange={(event) => setValue(event.target.value)} required />
-        : <Textarea id="library-manual" autoComplete="off" spellCheck={false} value={value} onChange={(event) => setValue(event.target.value)} required />}
-      <p className="text-muted-foreground">{mode === "uid" ? "使用用户 ID 浏览公开歌单。" : "粘贴包含 MUSIC_U 的 Cookie。"}</p>
-      {error && <p role="alert" className="text-destructive">{error}</p>}
+      <FieldGroup>
+        <Field data-invalid={!!error}>
+          <FieldLabel htmlFor="library-manual">{mode === "uid" ? "网易云音乐 UID" : "网易云音乐 Cookie"}</FieldLabel>
+          {mode === "uid"
+            ? <Input id="library-manual" aria-invalid={!!error} aria-describedby="library-manual-description" inputMode="numeric" value={value} onChange={(event) => setValue(event.target.value)} required />
+            : <Textarea id="library-manual" aria-invalid={!!error} aria-describedby="library-manual-description" autoComplete="off" spellCheck={false} value={value} onChange={(event) => setValue(event.target.value)} required />}
+          <FieldDescription id="library-manual-description">{mode === "uid" ? "使用用户 ID 浏览公开歌单。" : "粘贴包含 MUSIC_U 的 Cookie。"}</FieldDescription>
+          {error && <FieldError>{error}</FieldError>}
+        </Field>
+      </FieldGroup>
       <Button disabled={pending} type="submit">登录</Button>
     </form>
   )
@@ -232,11 +249,9 @@ export function LoginDialog({ adding, onClose, onLogin }: { adding: boolean; onC
             {!adding && <TabsTrigger value="uid">UID</TabsTrigger>}
             <TabsTrigger value="cookie">Cookie</TabsTrigger>
           </TabsList>
-          <div role="tabpanel" className="mt-3">
-            {mode === "qr" && <QRLogin onLogin={onLogin} />}
-            {mode === "phone" && <PhoneLogin onLogin={onLogin} />}
-            {(mode === "uid" || mode === "cookie") && <ManualLogin key={mode} mode={mode} onLogin={onLogin} />}
-          </div>
+          {mode === "qr" && <TabsContent value="qr" className="mt-3"><QRLogin onLogin={onLogin} /></TabsContent>}
+          {mode === "phone" && <TabsContent value="phone" className="mt-3"><PhoneLogin onLogin={onLogin} /></TabsContent>}
+          {(mode === "uid" || mode === "cookie") && <TabsContent key={mode} value={mode} className="mt-3"><ManualLogin mode={mode} onLogin={onLogin} /></TabsContent>}
         </Tabs>
       </DialogContent>
     </Dialog>

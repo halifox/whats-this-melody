@@ -16,6 +16,7 @@ export interface LibraryContextValue {
   removeAccount: (id: string) => void
   toggleSongLike: (id: string | number) => Promise<void>
   openAddToPlaylist: (tracks: readonly PlayerTrack[]) => void
+  getActiveAccount: () => AccountSession | null
   requireAccount: () => boolean
   showNotice: (message: string) => void
 }

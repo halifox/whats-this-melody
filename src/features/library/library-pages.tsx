@@ -5,13 +5,14 @@ import { Heart, ListMusic, RefreshCw, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Progress } from "@base-ui/react/progress"
 import { CatalogState, CatalogTabs, CatalogTracks, Cover } from "@/features/catalog/catalog-content"
 import { usePlayer } from "@/features/player/player-context"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { SongActions } from "@/features/song-actions"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { HeartbeatModeButton } from "./heartbeat-mode-button"
 import { PlaylistSortButton } from "./playlist-sort-button"
 import { useLibrary } from "./library-context"
 import { CreatePlaylistButton, PlaylistLibraryActions } from "./library-controls"
@@ -121,7 +122,7 @@ function dailyDate() {
 }
 
 export function DailySongsPage() {
-  const { profile, mode, canManageLibrary, isRestoring, requireAccount, showNotice } = useLibrary()
+  const { profile, mode, canManageLibrary, isRestoring, requireAccount, getActiveAccount, showNotice } = useLibrary()
   const queryClient = useQueryClient()
   const key = ["library", profile?.id, mode, "daily", dailyDate()] as const
   const daily = useQuery({
@@ -131,7 +132,9 @@ export function DailySongsPage() {
 
   async function dislike(song: PlayerTrack) {
     if (!requireAccount()) return
-    await libraryRequest("/recommend/songs/dislike", { id: song.id })
+    const account = getActiveAccount()
+    if (!account) return
+    await libraryRequest("/recommend/songs/dislike", { id: song.id, cookie: account.cookie })
     queryClient.setQueryData<PlayerTrack[]>(key, (previous) => previous?.filter((track) => track.id !== song.id))
     showNotice("已减少此类歌曲推荐")
   }
@@ -142,7 +145,7 @@ export function DailySongsPage() {
 }
 
 export function LikedSongsPage() {
-  const { profile, mode, canManageLibrary, isRestoring, requireAccount, showNotice } = useLibrary()
+  const { profile, mode, canManageLibrary, isRestoring, requireAccount, getActiveAccount, showNotice } = useLibrary()
   const queryClient = useQueryClient()
   const playlists = useLibraryCollection("playlists")
   const liked = playlists.data?.find((item) => item.ownerId === profile?.id && item.specialType === 5) ?? playlists.data?.[0]
@@ -154,7 +157,9 @@ export function LikedSongsPage() {
 
   async function remove(songs: readonly PlayerTrack[]) {
     if (!liked || !requireAccount()) return
-    await changePlaylistTracks(liked.id, songs, "del")
+    const account = getActiveAccount()
+    if (!account) return
+    await changePlaylistTracks(liked.id, songs, "del", account.cookie)
     await queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
     showNotice("已从我喜欢的音乐移除")
   }
@@ -169,6 +174,7 @@ export function LikedSongsPage() {
       error={playlists.error ?? tracks.error} refresh={refresh} onRemove={canManageLibrary ? remove : undefined}
       commands={canManageLibrary && liked && <>
         <PlaylistLibraryActions playlistId={liked.id} ownerId={liked.ownerId} name={liked.name} />
+        {(tracks.data?.length ?? 0) > 0 && <HeartbeatModeButton playlistId={liked.id} track={tracks.data?.[0]} />}
         <PlaylistSortButton tracks={tracks.data ?? []} playlistId={liked.id} />
       </>}
     />
@@ -176,7 +182,7 @@ export function LikedSongsPage() {
 }
 
 function CloudMatchDialog({ track, close, onMatched }: { track: PlayerTrack; close: () => void; onMatched: () => void }) {
-  const { profile, requireAccount, showNotice } = useLibrary()
+  const { profile, requireAccount, getActiveAccount, showNotice } = useLibrary()
   const [id, setId] = useState("")
   const [match, setMatch] = useState<PlayerTrack | null>(null)
   const [error, setError] = useState("")
@@ -201,10 +207,12 @@ function CloudMatchDialog({ track, close, onMatched }: { track: PlayerTrack; clo
 
   async function save() {
     if (!match || !requireAccount() || pending) return
+    const account = getActiveAccount()
+    if (!account) return
     setPending(true)
     setError("")
     try {
-      await libraryRequest("/cloud/match", { uid: profile?.id, sid: track.id, asid: match.id })
+      await libraryRequest("/cloud/match", { uid: profile?.id, sid: track.id, asid: match.id, cookie: account.cookie })
       showNotice("歌曲信息纠正成功")
       onMatched()
       close()
@@ -218,14 +226,18 @@ function CloudMatchDialog({ track, close, onMatched }: { track: PlayerTrack; clo
   return <Dialog open onOpenChange={(open) => { if (!open) close() }}><DialogContent>
     <DialogHeader><DialogTitle>纠正歌曲匹配</DialogTitle><DialogDescription>{track.title} · {track.id}</DialogDescription></DialogHeader>
     <form className="grid gap-2" onSubmit={(event) => void verify(event)}>
-      <Label htmlFor="match-target">网易云歌曲 ID</Label>
-      <div className="flex gap-2">
-        <Input id="match-target" inputMode="numeric" value={id} disabled={pending} onChange={(event) => { setId(event.target.value.trim()); setMatch(null) }} required />
-        <Button type="submit" variant="outline" disabled={pending}>验证</Button>
-      </div>
+      <FieldGroup>
+        <Field data-invalid={!!error}>
+          <FieldLabel htmlFor="match-target">网易云歌曲 ID</FieldLabel>
+          <div className="flex gap-2">
+            <Input id="match-target" aria-invalid={!!error} inputMode="numeric" value={id} disabled={pending} onChange={(event) => { setId(event.target.value.trim()); setMatch(null) }} required />
+            <Button type="submit" variant="outline" disabled={pending}>验证</Button>
+          </div>
+          {error && <FieldError>{error}</FieldError>}
+        </Field>
+      </FieldGroup>
     </form>
     {match && <p>{match.title} · {match.artists.map(({ name }) => name).join(" / ")}</p>}
-    {error && <p role="alert" className="text-destructive">{error}</p>}
     <DialogFooter><Button disabled={!match || pending} onClick={() => void save()}>确认纠正</Button></DialogFooter>
   </DialogContent></Dialog>
 }
@@ -233,7 +245,7 @@ function CloudMatchDialog({ track, close, onMatched }: { track: PlayerTrack; clo
 const gibibyte = 1024 ** 3
 
 export function CloudPage() {
-  const { profile, mode, canManageLibrary, isRestoring, requireAccount, showNotice } = useLibrary()
+  const { profile, mode, canManageLibrary, isRestoring, requireAccount, getActiveAccount, showNotice } = useLibrary()
   const player = usePlayer()
   const [matching, setMatching] = useState<PlayerTrack | null>(null)
   const [removing, setRemoving] = useState<readonly PlayerTrack[] | null>(null)
@@ -244,8 +256,11 @@ export function CloudPage() {
   const remove = useMutation({
     mutationFn: async (tracks: readonly PlayerTrack[]) => {
       if (!requireAccount()) return
+      const account = getActiveAccount()
+      if (!account) return
       const ids = tracks.map(({ id }) => id)
-      await libraryRequest("/user/cloud/del", { id: ids.join(",") })
+      await libraryRequest("/user/cloud/del", { id: ids.join(","), cookie: account.cookie })
+      if (!getActiveAccount()) return
       for (let index = player.queue.length - 1; index >= 0; index--) {
         if (player.queue[index].source === "netease" && ids.includes(player.queue[index].id)) player.removeAt(index)
       }

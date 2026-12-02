@@ -16,8 +16,9 @@ afterEach(() => {
 })
 
 function LikeSong() {
-  const { likedSongIds, toggleSongLike, openAddToPlaylist, isRestoring } = useLibrary()
+  const { profile, likedSongIds, toggleSongLike, openAddToPlaylist, isRestoring } = useLibrary()
   return <>
+    <p>当前账号：{profile?.name}</p>
     <button type="button" aria-pressed={likedSongIds.has("91")} onClick={() => void toggleSongLike("91")}>喜欢歌曲</button>
     {!isRestoring && <button type="button" onClick={() => openAddToPlaylist([{ id: "91", source: "netease", title: "示例歌曲", artists: [] }])}>选择歌曲加入歌单</button>}
   </>
@@ -37,11 +38,11 @@ function mountLibrary() {
 }
 
 test("Cookie 登录恢复后可取消喜欢，并随会话发送歌曲操作", async () => {
-  const requests: URL[] = []
+  const requests: { url: URL; params: URLSearchParams }[] = []
   const profile = { userId: 19, nickname: "账号甲" }
-  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
     const url = new URL(input, "https://music.test")
-    requests.push(url)
+    requests.push({ url, params: new URLSearchParams(String(init.body)) })
     switch (url.pathname.split("/").slice(3).join("/")) {
       case "login/qr/key": return Response.json({ code: 200, data: { unikey: "qr-fixture" } })
       case "user/account": return Response.json({ code: 200, profile })
@@ -63,11 +64,12 @@ test("Cookie 登录恢复后可取消喜欢，并随会话发送歌曲操作", a
   mountLibrary()
   await user.click(await screen.findByRole("button", { name: "喜欢歌曲", pressed: true }))
   expect(await screen.findByRole("button", { name: "喜欢歌曲", pressed: false })).toBeTruthy()
-  const mutation = requests.find(({ pathname }) => pathname.endsWith("/like"))
-  expect(mutation?.searchParams.get("id")).toBe("91")
-  expect(mutation?.searchParams.get("like")).toBe("false")
-  expect(mutation?.searchParams.get("cookie")).toBe("MUSIC_U=private-fixture;os=pc;")
-  expect(requests.some(({ pathname }) => pathname.endsWith("/login/status"))).toBe(true)
+  const mutation = requests.find(({ url }) => url.pathname.endsWith("/like"))
+  expect(mutation?.url.searchParams.get("id")).toBe("91")
+  expect(mutation?.url.searchParams.get("like")).toBe("false")
+  expect(mutation?.url.searchParams.has("cookie")).toBe(false)
+  expect(mutation?.params.get("cookie")).toBe("MUSIC_U=private-fixture;os=pc;")
+  expect(requests.some(({ url }) => url.pathname.endsWith("/login/status"))).toBe(true)
 })
 
 test("UID 登录只允许公开读取，并拒绝喜欢歌曲", async () => {
@@ -127,4 +129,64 @@ test("新建歌单后重试添加歌曲时复用已创建的歌单", async () =>
   expect(addRequests.map((params) => [params.get("pid"), params.get("tracks"), params.get("op")])).toEqual([
     ["601", "91", "add"], ["601", "91", "add"],
   ])
+})
+
+test("同步另一个标签页的会话，按可见账号发送收藏变更", async () => {
+  const profiles = {
+    first: { userId: 19, nickname: "账号甲" },
+    second: { userId: 27, nickname: "账号乙" },
+  }
+  const first = {
+    mode: "cookie", profile: { id: "19", name: "账号甲" }, cookie: "MUSIC_U=first;os=pc;", refreshedAt: Date.now(),
+  }
+  const second = {
+    mode: "cookie", profile: { id: "27", name: "账号乙" }, cookie: "MUSIC_U=second;os=pc;", refreshedAt: Date.now(),
+  }
+  const mutations: string[] = []
+  const key = "music.library.active"
+  localStorage.setItem(key, JSON.stringify(first))
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
+    const url = new URL(input, "https://music.test")
+    const cookie = new URLSearchParams(String(init.body)).get("cookie") ?? ""
+    const profile = cookie.includes("first") ? profiles.first : profiles.second
+    if (url.pathname.endsWith("/login/status")) return Response.json({ data: { code: 200, profile } })
+    if (url.pathname.endsWith("/likelist")) return Response.json({ code: 200, ids: profile.userId === 19 ? [91] : [] })
+    if (url.pathname.endsWith("/like")) {
+      mutations.push(cookie)
+      return Response.json({ code: 200 })
+    }
+    return new Response(null, { status: 404 })
+  }))
+  const user = userEvent.setup()
+  mountLibrary()
+  await screen.findByRole("button", { name: "喜欢歌曲", pressed: true })
+  expect(screen.getByText("当前账号：账号甲")).toBeTruthy()
+
+  localStorage.setItem(key, JSON.stringify(second))
+  await user.click(screen.getByRole("button", { name: "喜欢歌曲", pressed: true }))
+  expect(mutations).toEqual([])
+  window.dispatchEvent(new StorageEvent("storage", { key, newValue: JSON.stringify(second) }))
+  await screen.findByText("当前账号：账号乙")
+  await user.click(screen.getByRole("button", { name: "喜欢歌曲", pressed: false }))
+  await screen.findByRole("button", { name: "喜欢歌曲", pressed: true })
+  expect(mutations).toEqual([second.cookie])
+})
+
+test("验证登录请求超时时保留上次会话", async () => {
+  const key = "music.library.active"
+  const saved = {
+    mode: "cookie", profile: { id: "19", name: "账号甲" }, cookie: "MUSIC_U=first;os=pc;", refreshedAt: Date.now(),
+  }
+  localStorage.setItem(key, JSON.stringify(saved))
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+    const url = new URL(input, "https://music.test")
+    if (url.pathname.endsWith("/login/status")) throw new DOMException("timeout", "TimeoutError")
+    return Response.json({ code: 200, ids: [91] })
+  }))
+
+  mountLibrary()
+  expect(await screen.findByText("暂时无法验证登录状态，请检查网络")).toBeTruthy()
+  expect(screen.getByText("当前账号：账号甲")).toBeTruthy()
+  expect(localStorage.getItem(key)).toBe(JSON.stringify(saved))
+  expect(screen.queryByRole("dialog", { name: "登录网易云音乐" })).toBeNull()
 })

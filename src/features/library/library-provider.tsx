@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { NeteaseHttpError, setNeteaseCookie } from "@/lib/netease"
 import type { PlayerTrack } from "@/features/player/engine/player"
@@ -7,76 +7,131 @@ import { AddToPlaylistDialog } from "./playlist-dialogs"
 import { LibraryContext } from "./library-context"
 import { LoginDialog } from "./login-dialog"
 import { libraryRequest } from "./library-queries"
-import { readSavedAccounts, readStoredSession, restoreSession, storeAccounts, storeSession,
-  type AccountSession, type LibrarySession } from "./library-session"
+import { LibrarySessionExpiredError, libraryAccountsKey, librarySessionKey, readSavedAccounts, readStoredSession,
+  restoreSession, storeAccounts, storeSession, type AccountSession, type LibrarySession } from "./library-session"
 
 const emptyLikes = new Set<string>()
-const accountQueryRoots = new Set(["library", "netease", "playlist", "personal-fm"])
+const accountQueryRoots = new Set([
+  "library", "netease", "playlist", "personal-fm", "comments", "comment-track",
+  "video", "video-stats", "video-stream", "radio-detail", "radio-programs",
+])
 
 function isAccountQuery({ queryKey }: { queryKey: readonly unknown[] }) {
   return typeof queryKey[0] === "string" && accountQueryRoots.has(queryKey[0])
 }
 
+function sessionCookie(session: LibrarySession | null) {
+  return session && session.mode !== "uid" ? session.cookie : null
+}
+
+function sameSession(left: LibrarySession | null, right: LibrarySession | null) {
+  return left?.profile.id === right?.profile.id && left?.mode === right?.mode && sessionCookie(left) === sessionCookie(right)
+}
+
+async function fetchLikes(account: AccountSession, signal?: AbortSignal) {
+  const result = await libraryRequest<{ code: number; ids?: (string | number)[] }>(
+    "/likelist", { uid: account.profile.id, cookie: account.cookie }, { signal },
+  )
+  return new Set((result.ids ?? []).map(String))
+}
+
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const [session, setSession] = useState(readStoredSession)
+  const [session, setSession] = useState(() => {
+    const stored = readStoredSession()
+    setNeteaseCookie(sessionCookie(stored))
+    return stored
+  })
   const [accounts, setAccounts] = useState(readSavedAccounts)
   const [isRestoring, setRestoring] = useState(() => !!readStoredSession())
   const [loginMode, setLoginMode] = useState<"login" | "add" | null>(null)
   const [notice, setNotice] = useState("")
   const [addTracks, setAddTracks] = useState<readonly PlayerTrack[] | null>(null)
   const pendingLikes = useRef(new Set<string>())
-  const restoreController = useRef<AbortController | null>(null)
-  const canManageLibrary = Boolean(session && session.mode !== "uid")
+  const active = useRef(session)
+  const pendingSession = useRef<AbortController | null>(null)
+  const revision = useRef(0)
+  const canManageLibrary = Boolean(session && session.mode !== "uid") && !isRestoring
   const likesKey = ["library", session?.profile.id, session?.mode, "likedIds"] as const
   const { data: likedSongIds = emptyLikes } = useQuery({
-    queryKey: likesKey, enabled: canManageLibrary && !isRestoring,
-    queryFn: async ({ signal }) => {
-      const result = await libraryRequest<{ code: number; ids?: (string | number)[] }>(
-        "/likelist", { uid: session?.profile.id }, { signal },
-      )
-      return new Set((result.ids ?? []).map(String))
-    },
+    queryKey: likesKey, enabled: canManageLibrary,
+    queryFn: ({ signal }) => session && session.mode !== "uid" ? fetchLikes(session, signal) : emptyLikes,
   })
 
+  const applySession = useCallback(async (next: LibrarySession | null, persist: boolean) => {
+    const turn = ++revision.current
+    pendingSession.current?.abort()
+    active.current = next
+    setNeteaseCookie()
+    setRestoring(true)
+    setLoginMode(null)
+    setAddTracks(null)
+    await queryClient.cancelQueries({ predicate: isAccountQuery })
+    if (turn !== revision.current) return false
+    queryClient.removeQueries({ predicate: isAccountQuery })
+    if (persist) storeSession(next)
+    setNeteaseCookie(sessionCookie(next))
+    setSession(next)
+    setRestoring(false)
+    return true
+  }, [queryClient])
+
   useEffect(() => {
-    const saved = readStoredSession()
-    if (!saved) return
+    function synchronize(event: StorageEvent) {
+      if (event.key === librarySessionKey || event.key === null) {
+        const stored = readStoredSession()
+        if (!sameSession(active.current, stored)) void applySession(stored, false)
+      }
+      if (event.key === libraryAccountsKey || event.key === null) setAccounts(readSavedAccounts())
+    }
+
+    window.addEventListener("storage", synchronize)
+    const saved = active.current
     const controller = new AbortController()
-    restoreController.current = controller
-    if (saved.mode !== "uid") setNeteaseCookie(saved.cookie)
-    void restoreSession(saved, controller.signal).then((updated) => {
+    pendingSession.current = controller
+
+    if (saved) void restoreSession(saved, controller.signal).then(async (updated) => {
       if (controller.signal.aborted) return
-      if (updated.mode !== "uid") setNeteaseCookie(updated.cookie)
+      const stored = readStoredSession()
+      if (!sameSession(saved, stored)) {
+        await applySession(stored, false)
+        return
+      }
+      active.current = updated
       storeSession(updated)
+      setNeteaseCookie(sessionCookie(updated))
       setSession(updated)
       if (updated.mode !== "uid") {
-        const savedAccounts = readSavedAccounts()
-        const newer = savedAccounts.map((account) => account.profile.id === updated.profile.id ? updated : account)
+        const newer = readSavedAccounts().map((account) => account.profile.id === updated.profile.id ? updated : account)
         storeAccounts(newer)
         setAccounts(newer)
       }
-    }).catch((error: unknown) => {
+    }).catch(async (error: unknown) => {
       if (controller.signal.aborted) return
-      if (error instanceof NeteaseHttpError && ![301, 401, 403].includes(error.status)) {
-        setNotice(error.message)
+      const isExpired = error instanceof LibrarySessionExpiredError
+        || error instanceof NeteaseHttpError && [301, 401, 403].includes(error.status)
+      if (!isExpired) {
+        setNotice(error instanceof NeteaseHttpError ? error.message : "暂时无法验证登录状态，请检查网络")
         return
       }
-      if (error instanceof TypeError) {
-        setNotice("暂时无法验证登录状态，请检查网络")
+      const stored = readStoredSession()
+      if (!sameSession(saved, stored)) {
+        await applySession(stored, false)
         return
       }
-      storeSession(null)
-      setNeteaseCookie()
-      setSession(null)
-      setNotice("登录已过期，请重新登录")
-      setLoginMode("login")
+      if (await applySession(null, true)) {
+        setNotice("登录已过期，请重新登录")
+        setLoginMode("login")
+      }
     }).finally(() => {
       if (!controller.signal.aborted) setRestoring(false)
     })
-    return () => controller.abort()
-  }, [])
+    return () => {
+      window.removeEventListener("storage", synchronize)
+      controller.abort()
+    }
+  }, [applySession])
 
   useEffect(() => {
     if (!notice) return
@@ -91,41 +146,38 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }
 
   async function activate(next: LibrarySession) {
-    restoreController.current?.abort()
-    setRestoring(false)
-    await queryClient.cancelQueries({ predicate: isAccountQuery })
-    queryClient.removeQueries({ predicate: isAccountQuery })
-    setNeteaseCookie(next.mode === "uid" ? null : next.cookie)
-    storeSession(next)
-    setSession(next)
+    if (!(await applySession(next, true))) return
     if (next.mode !== "uid") remember(next)
-    setLoginMode(null)
     setNotice("登录成功")
   }
 
   async function logout() {
-    const current = readStoredSession()
-    restoreController.current?.abort()
-    setRestoring(false)
-    await queryClient.cancelQueries({ predicate: isAccountQuery })
-    queryClient.removeQueries({ predicate: isAccountQuery })
-    setNeteaseCookie()
-    storeSession(null)
-    if (current && current.mode !== "uid") remember(current)
-    setSession(null)
-    navigate("/")
-    setNotice("已退出登录")
-    if (current?.mode !== "uid" && current?.cookie) {
+    const current = active.current
+    if (!sameSession(current, session) || !sameSession(current, readStoredSession())) return
+    if (!(await applySession(null, true))) return
+    if (current && current.mode !== "uid") {
+      remember(current)
       void libraryRequest("/logout", { cookie: current.cookie }, { noCookie: true }).catch(() => {})
     }
+    void navigate("/")
+    setNotice("已退出登录")
   }
 
   async function switchAccount(account: AccountSession) {
+    pendingSession.current?.abort()
+    const controller = new AbortController()
+    pendingSession.current = controller
+    const previous = active.current
+    setRestoring(true)
     try {
-      await activate(await restoreSession(account))
-      navigate("/")
+      const next = await restoreSession(account, controller.signal)
+      if (controller.signal.aborted || !sameSession(previous, readStoredSession())) return
+      await activate(next)
+      void navigate("/")
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "切换账号失败")
+      if (!controller.signal.aborted) setNotice(error instanceof Error ? error.message : "切换账号失败")
+    } finally {
+      if (!controller.signal.aborted) setRestoring(false)
     }
   }
 
@@ -136,41 +188,45 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setNotice("账号已移除")
   }
 
+  function getActiveAccount() {
+    return session && session.mode !== "uid" && canManageLibrary
+      && sameSession(session, active.current) && sameSession(session, readStoredSession())
+      ? session : null
+  }
+
   function requireAccount() {
-    if (canManageLibrary && !isRestoring) return true
+    if (getActiveAccount()) return true
     if (session?.mode === "uid") setNotice("UID 登录仅支持浏览公开歌单")
-    else if (!isRestoring) setLoginMode("login")
+    else if (!isRestoring && !session) setLoginMode("login")
     return false
   }
 
-  const likeSong = useMutation({
-    mutationFn: async ({ id, like, cookie }: { id: string; like: boolean; cookie: string }) => {
-      await libraryRequest("/like", { id, like, cookie })
-    },
-  })
-
   async function toggleSongLike(songId: number | string) {
-    if (!requireAccount() || !session || session.mode === "uid") return
+    if (!requireAccount()) return
+    const account = getActiveAccount()
+    if (!account) return
     const id = String(songId)
-    const key = `${session.profile.id}:${id}`
+    const key = `${account.profile.id}:${id}`
     if (pendingLikes.current.has(key)) return
-    const like = !queryClient.getQueryData<Set<string>>(likesKey)?.has(id)
     pendingLikes.current.add(key)
     try {
-      await likeSong.mutateAsync({ id, like, cookie: session.cookie })
-      const current = readStoredSession()
-      if (current?.profile.id !== session.profile.id || current.mode === "uid" || current.cookie !== session.cookie) return
+      const ids = queryClient.getQueryData<Set<string>>(likesKey)
+        ?? await queryClient.fetchQuery<Set<string>>({ queryKey: likesKey, queryFn: ({ signal }) => fetchLikes(account, signal) })
+      if (!sameSession(account, active.current) || !sameSession(account, readStoredSession())) return
+      const like = !ids.has(id)
+      await libraryRequest("/like", { id, like, cookie: account.cookie })
+      if (!sameSession(account, active.current)) return
       queryClient.setQueryData<Set<string>>(likesKey, (previous) => {
         const updated = new Set(previous)
         if (like) updated.add(id)
         else updated.delete(id)
         return updated
       })
-      await queryClient.invalidateQueries({ queryKey: ["library", session.profile.id], predicate: ({ queryKey }) =>
+      await queryClient.invalidateQueries({ queryKey: ["library", account.profile.id], predicate: ({ queryKey }) =>
         ["likedTracks", "playlists"].includes(String(queryKey[3])) })
       setNotice(like ? "已添加到我喜欢的音乐" : "已取消喜欢")
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "更新喜欢状态失败")
+      if (sameSession(account, active.current)) setNotice(error instanceof Error ? error.message : "更新喜欢状态失败")
     } finally {
       pendingLikes.current.delete(key)
     }
@@ -179,7 +235,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   return (
     <LibraryContext value={{
       profile: session?.profile ?? null, mode: session?.mode ?? null, canManageLibrary, isRestoring,
-      accounts, likedSongIds, notice, requireAccount, logout, switchAccount, removeAccount, toggleSongLike,
+      accounts, likedSongIds, notice, requireAccount, getActiveAccount, logout, switchAccount, removeAccount, toggleSongLike,
       openAddToPlaylist: (tracks) => {
         if (!requireAccount()) return
         const supported = tracks.filter((track) => track.source === "netease")
@@ -188,7 +244,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       },
       openLogin: (add = false) => setLoginMode(add ? "add" : "login"), showNotice: setNotice,
     }}>
-      {children}
+      <Fragment key={session ? `${session.mode}:${session.profile.id}` : "anonymous"}>{children}</Fragment>
       {loginMode && <LoginDialog adding={loginMode === "add"} onClose={() => setLoginMode(null)} onLogin={activate} />}
       {addTracks && <AddToPlaylistDialog tracks={addTracks} close={() => setAddTracks(null)} />}
       {notice && <div role="status" className="fixed bottom-24 left-1/2 z-[70] max-w-[90vw] -translate-x-1/2 rounded-full border bg-popover px-4 py-2 text-sm text-popover-foreground shadow-lg">{notice}</div>}

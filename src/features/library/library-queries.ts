@@ -143,7 +143,7 @@ export async function fetchLikedSongs(playlistId: string, signal?: AbortSignal, 
       const track = toNeteaseTrack(song)
       if (unique.has(track.id)) continue
       unique.add(track.id)
-      tracks.push(track)
+      tracks.push({ ...track, playlistId })
     }
     if (songs.length < limit || tracks.length === count) return tracks
   }
@@ -193,4 +193,11 @@ export async function fetchCloudSongs(signal?: AbortSignal) {
     }
     if (!(response.hasMore ?? offset + limit < count) || tracks.length === previousSize) return { tracks, count, size, maxSize }
   }
+}
+
+export async function fetchHeartbeatTracks(seedId: string, playlistId: string, signal?: AbortSignal, cookie?: string) {
+  const { data } = await libraryRequest<ServiceResponse & { data?: NeteaseSong[] }>(
+    "/playmode/intelligence/list", { id: seedId, pid: playlistId, cookie }, { signal },
+  )
+  return (data ?? []).map(toNeteaseTrack)
 }
