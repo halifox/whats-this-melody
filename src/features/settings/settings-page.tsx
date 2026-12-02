@@ -1,0 +1,247 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { ArrowDown, ArrowUp, RotateCcw } from 'lucide-react'
+import { useId, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
+import { LyricSettings, resetLyricPreferences } from '@/features/now-playing'
+import { supportsFfmpeg } from '@/features/audio-codec/ffmpeg'
+import { usePlayer } from '@/features/player/player-context'
+import { StreamingServerSettings } from '@/features/streaming'
+import { LastfmSettings } from './lastfm-settings'
+import { getPreferences, resetPreferences, songLevels, updatePreferences, usePreferences } from './preferences'
+import type { HomeSection, Preferences, SidebarItem } from './preferences'
+
+const tabs = [
+  ['general', '常规'], ['appearance', '外观'], ['playback', '播放'], ['lyrics', '歌词'], ['network', '网络'], ['shortcuts', '快捷键'], ['about', '关于'],
+] as const
+
+type BooleanPreference = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences]
+const sidebarItems: [SidebarItem, string][] = [
+  ['discover', '发现音乐'], ['personal-fm', '私人漫游'], ['radio-hot', '播客电台'], ['like', '我的收藏'],
+  ['cloud', '我的云盘'], ['history', '最近播放'], ['user-playlists', '创建的歌单'], ['liked-playlists', '收藏的歌单'],
+]
+const homeLabels: Record<HomeSection, string> = { playlist: '专属歌单', radar: '雷达歌单', artist: '歌手推荐', video: '推荐 MV', radio: '推荐播客', album: '新碟上架' }
+const playlistLabels: Record<keyof Preferences['playlistPageElements'], string> = { tags: '标签', creator: '创建者 / 艺术家', time: '创建 / 更新时间', description: '描述' }
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="space-y-2"><h2 className="text-base font-semibold">{title}</h2><div className="divide-y divide-border rounded-2xl border bg-card px-4 sm:px-5">{children}</div></section>
+}
+
+function Setting({ title, description, children, id }: { title: string; description?: string; children: ReactNode; id?: string }) {
+  return <div className="flex min-h-16 items-center justify-between gap-4 py-3">
+    <div className="min-w-0"><Label htmlFor={id} className="leading-normal">{title}</Label>{description && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p>}</div>
+    <div className="flex flex-none items-center gap-2">{children}</div>
+  </div>
+}
+
+function Toggle({ title, preference, description }: { title: string; preference: BooleanPreference; description?: string }) {
+  const checked = usePreferences()[preference]
+  const id = useId()
+  return <Setting title={title} description={description} id={id}><Switch id={id} checked={checked} onCheckedChange={(value) => updatePreferences({ [preference]: value })} /></Setting>
+}
+
+function Choice<T extends string>({ title, description, value, choices, onChange }: { title: string; description?: string; value: T; choices: readonly { value: T; label: string }[]; onChange: (value: T) => void }) {
+  const id = useId()
+  return <Setting title={title} description={description} id={id}>
+    <Select value={value} items={choices} onValueChange={(next) => { if (next !== null) onChange(next) }}>
+      <SelectTrigger id={id} className="min-w-28 max-w-46"><SelectValue /></SelectTrigger>
+      <SelectContent>{choices.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+    </Select>
+  </Setting>
+}
+
+function Confirm({ destructive = false, title, description, action, children }: { destructive?: boolean; title: string; description: string; action: () => void; children: ReactNode }) {
+  return <AlertDialog>
+    <AlertDialogTrigger render={<Button size="sm" variant={destructive ? 'destructive' : 'outline'} />}>{children}</AlertDialogTrigger>
+    <AlertDialogContent>
+      <AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle><AlertDialogDescription>{description}</AlertDialogDescription></AlertDialogHeader>
+      <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction variant={destructive ? 'destructive' : 'default'} onClick={action}>确认</AlertDialogAction></AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+}
+
+function GeneralSettings() {
+  const preferences = usePreferences()
+  const [terms, setTerms] = useState(() => preferences.excludedCommentTerms.join('\n'))
+  return <>
+    <Section title="搜索">
+      <Toggle title="显示搜索历史" preference="showSearchHistory" />
+      <Toggle title="显示热搜榜" preference="showHotSearch" />
+      <Toggle title="搜索关键词建议" preference="enableSearchKeyword" />
+      <Choice title="搜索框行为" value={preferences.searchInputBehavior} onChange={(searchInputBehavior) => updatePreferences({ searchInputBehavior })}
+        choices={[{ label: '保留搜索词', value: 'normal' }, { label: '失焦后清空', value: 'clear' }, { label: '同步搜索词', value: 'sync' }]} />
+    </Section>
+    <Section title="内容">
+      <Toggle title="隐藏括号内容" preference="hideBracketedContent" />
+      <Choice title="分享链接格式" value={preferences.shareUrlFormat} onChange={(shareUrlFormat) => updatePreferences({ shareUrlFormat })}
+        choices={[{ label: '网页版', value: 'web' }, { label: '移动版', value: 'mobile' }]} />
+      <div className="space-y-2 py-4">
+        <Label htmlFor="excluded-comment-terms">评论排除规则</Label>
+        <Textarea id="excluded-comment-terms" placeholder={'每行一个关键词或正则表达式，例如 /关键词/i'} rows={3} value={terms} onChange={(event) => setTerms(event.currentTarget.value)} />
+        <Button size="sm" variant="outline" onClick={() => updatePreferences({ excludedCommentTerms: [...new Set(terms.split('\n').map((term) => term.trim()).filter(Boolean))] })}>保存评论规则</Button>
+      </div>
+    </Section>
+    <Section title="重置">
+      <Setting title="重置所有设置" description="恢复界面和播放偏好默认值。">
+        <Confirm title="重置所有设置" description="保存的偏好将恢复为默认值。" action={() => { resetPreferences(); resetLyricPreferences(); setTerms('') }}>重置设置</Confirm>
+      </Setting>
+      <Setting title="清除全部数据" description="清除当前浏览器保存的账号、设置和历史记录。">
+        <Confirm destructive title="清除全部数据" description="此操作会删除当前站点保存在浏览器中的数据并重新加载页面。" action={() => { localStorage.clear(); sessionStorage.clear(); window.location.reload() }}>清除数据</Confirm>
+      </Setting>
+    </Section>
+  </>
+}
+
+function AppearanceSettings() {
+  const preferences = usePreferences()
+  function shiftSection(index: number, direction: number) {
+    const sections = [...getPreferences().homePageSections]
+    const next = index + direction
+    if (next < 0 || next >= sections.length) return
+    const [section] = sections.splice(index, 1)
+    sections.splice(next, 0, section)
+    updatePreferences({ homePageSections: sections })
+  }
+
+  return <>
+    <Section title="主题与风格">
+      <Choice title="主题模式" value={preferences.theme} onChange={(theme) => updatePreferences({ theme })}
+        choices={[{ label: '跟随系统', value: 'system' }, { label: '浅色', value: 'light' }, { label: '深色', value: 'dark' }]} />
+      <Setting title="主题色" id="theme-accent">
+        {preferences.accent && <Button size="icon-sm" variant="ghost" title="使用默认主题色" aria-label="使用默认主题色" onClick={() => updatePreferences({ accent: '' })}><RotateCcw /></Button>}
+        <Input id="theme-accent" type="color" value={preferences.accent || '#5650a9'} className="w-12 cursor-pointer p-1" onChange={(event) => updatePreferences({ accent: event.currentTarget.value })} />
+      </Setting>
+      <Setting title="全局字体" description="输入系统已安装的字体名称，留空使用默认字体。" id="theme-font">
+        <Input id="theme-font" className="w-35 sm:w-48" placeholder="默认字体" value={preferences.fontFamily} onChange={(event) => updatePreferences({ fontFamily: event.currentTarget.value })} />
+      </Setting>
+      <Choice title="页面切换动画" value={preferences.routeAnimation} onChange={(routeAnimation) => updatePreferences({ routeAnimation })}
+        choices={[{ label: '无动画', value: 'none' }, { label: '淡入淡出', value: 'fade' }, { label: '滑动', value: 'slide' }]} />
+    </Section>
+    <Section title="播放器外观">
+      <Choice title="播放器样式" value={preferences.playerType} onChange={(playerType) => updatePreferences({ playerType })}
+        choices={[{ label: '封面模式', value: 'cover' }, { label: '唱片模式', value: 'record' }, { label: '全屏封面', value: 'fullscreen' }]} />
+      <Choice title="播放器背景" value={preferences.playerBackgroundType} onChange={(playerBackgroundType) => updatePreferences({ playerBackgroundType })}
+        choices={[{ label: '流体效果', value: 'animation' }, { label: '封面模糊', value: 'blur' }, { label: '封面主色', value: 'color' }]} />
+      <Toggle title="播放器主色跟随封面" preference="playerFollowCoverColor" />
+      <Toggle title="底栏显示歌词" preference="barLyricShow" />
+      <Toggle title="显示播放列表数量" preference="showPlaylistCount" />
+      <Toggle title="显示音质切换按钮" preference="showPlayerQuality" />
+      <Toggle title="显示前奏倒计时" preference="countDownShow" />
+      <Choice title="时间显示格式" value={preferences.timeFormat} onChange={(timeFormat) => updatePreferences({ timeFormat })}
+        choices={[{ label: '播放 / 总时长', value: 'current-total' }, { label: '剩余 / 总时长', value: 'remaining-total' }, { label: '播放 / 剩余', value: 'current-remaining' }]} />
+    </Section>
+    <Section title="侧边栏">
+      <Toggle title="显示歌单封面" preference="menuShowCover" />
+      {sidebarItems.map(([key, label]) => <Setting key={key} title={label} id={`sidebar-${key}`}>
+        <Switch id={`sidebar-${key}`} checked={!preferences.sidebarHidden.includes(key)} onCheckedChange={(visible) => updatePreferences({ sidebarHidden: visible ? preferences.sidebarHidden.filter((item) => item !== key) : [...preferences.sidebarHidden, key] })} />
+      </Setting>)}
+    </Section>
+    <Section title="首页栏目">
+      <Toggle title="显示首页问候" preference="showHomeGreeting" />
+      {preferences.homePageSections.map(({ key, visible }, index) => <Setting key={key} title={homeLabels[key]} id={`home-${key}`}>
+        <Button size="icon-sm" variant="ghost" aria-label={`上移${homeLabels[key]}`} disabled={index === 0} onClick={() => shiftSection(index, -1)}><ArrowUp /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label={`下移${homeLabels[key]}`} disabled={index === preferences.homePageSections.length - 1} onClick={() => shiftSection(index, 1)}><ArrowDown /></Button>
+        <Switch id={`home-${key}`} checked={visible} onCheckedChange={(next) => updatePreferences({ homePageSections: preferences.homePageSections.map((section) => section.key === key ? { ...section, visible: next } : section) })} />
+      </Setting>)}
+    </Section>
+    <Section title="歌单详情">
+      {(Object.keys(playlistLabels) as (keyof typeof playlistLabels)[]).map((key) => <Setting key={key} title={playlistLabels[key]} id={`playlist-${key}`}>
+        <Switch id={`playlist-${key}`} checked={preferences.playlistPageElements[key]} onCheckedChange={(visible) => updatePreferences({ playlistPageElements: { ...preferences.playlistPageElements, [key]: visible } })} />
+      </Setting>)}
+    </Section>
+    <Section title="歌曲列表">
+      <Toggle title="显示歌手" preference="showSongArtist" />
+      <Toggle title="显示专辑" preference="showSongAlbum" />
+      <Toggle title="显示时长" preference="showSongDuration" />
+      <Toggle title="显示操作" preference="showSongOperations" />
+      <Toggle title="显示歌曲音质" preference="showSongQuality" />
+    </Section>
+  </>
+}
+
+function PlaybackSettings() {
+  const preferences = usePreferences()
+  const { volume, setVolume, reload } = usePlayer()
+  return <>
+    <Section title="音频">
+      <Choice title="在线歌曲音质" value={preferences.songLevel} choices={songLevels} onChange={(songLevel) => { updatePreferences({ songLevel }); void reload() }} />
+      <Setting title="音量" id="settings-volume">
+        <Slider className="w-24 sm:w-36" value={[Math.round(volume * 100)]} onValueChange={(value) => setVolume((typeof value === 'number' ? value : value[0]) / 100)} aria-label="音量" id="settings-volume" />
+        <span className="w-9 text-right text-xs tabular-nums text-muted-foreground">{Math.round(volume * 100)}%</span>
+      </Setting>
+      {supportsFfmpeg() && <Choice title="音频处理引擎" description="格式兼容模式会先读取完整音源，再使用 WebAssembly 转换。" value={preferences.audioEngine} onChange={(audioEngine) => updatePreferences({ audioEngine })}
+        choices={[{ label: '浏览器默认', value: 'native' }, { label: 'FFmpeg (WASM)', value: 'ffmpeg' }]} />}
+      <Toggle title="播放试听" preference="allowTrial" description="歌曲只开放试听时，播放可用片段。" />
+      <Choice title="音量平衡" value={preferences.replayGain} onChange={(replayGain) => updatePreferences({ replayGain })}
+        choices={[{ label: '关闭', value: 'off' }, { label: '单曲', value: 'track' }, { label: '专辑', value: 'album' }]} />
+      <Setting title="音乐渐入渐出" description="设置为 0 秒可关闭。" id="fade-seconds">
+        <Input id="fade-seconds" type="number" min={0} max={10} step={0.1} className="w-20" value={preferences.fadeSeconds} onChange={(event) => { if (event.currentTarget.validity.valid) updatePreferences({ fadeSeconds: event.currentTarget.valueAsNumber || 0 }) }} />
+        <span className="text-xs text-muted-foreground">秒</span>
+      </Setting>
+    </Section>
+    <Section title="播放控制">
+      <Toggle title="记忆上次播放位置" preference="rememberPosition" />
+      <Toggle title="预载下一首歌曲" preference="prefetchNext" />
+      {Boolean(navigator.wakeLock) && <Toggle title="阻止系统息屏" preference="preventSleep" description="应用在前台播放时保持屏幕亮起。" />}
+      <Toggle title="显示进度条悬浮信息" preference="progressTooltipShow" />
+      <Toggle title="进度条悬浮时显示歌词" preference="progressLyricShow" />
+    </Section>
+  </>
+}
+
+function NetworkSettings() {
+  const preferences = usePreferences()
+  const queryClient = useQueryClient()
+  const [ip, setIP] = useState(preferences.realIP)
+  return <>
+    <Section title="联网设置">
+      <Toggle title="使用真实 IP 地址" preference="useRealIP" description="将设定的 IP 地址用于网易云接口的地区请求参数。" />
+      {preferences.useRealIP && <form className="space-y-2 py-4" onSubmit={(event) => { event.preventDefault(); updatePreferences({ realIP: ip.trim() }); void queryClient.invalidateQueries() }}>
+        <Label htmlFor="real-ip">真实 IP 地址</Label>
+        <div className="flex gap-2"><Input id="real-ip" value={ip} onChange={(event) => setIP(event.currentTarget.value)} placeholder="留空使用随机地址" spellCheck={false} /><Button type="submit" variant="outline">保存</Button></div>
+      </form>}
+      {'mediaSession' in navigator && <Toggle title="开启浏览器媒体会话" preference="mediaSessionEnabled" description="在浏览器和系统媒体控件中显示正在播放的歌曲。" />}
+    </Section>
+    <Section title="第三方集成"><div className="py-4"><LastfmSettings /></div></Section>
+    <div className="rounded-2xl border bg-card p-4 sm:p-5"><StreamingServerSettings /></div>
+  </>
+}
+
+const shortcuts = [
+  ['播放 / 暂停', 'Ctrl / ⌘ + Space'], ['上一曲', 'Ctrl / ⌘ + ←'], ['下一曲', 'Ctrl / ⌘ + →'],
+  ['快退 5 秒', '←'], ['快进 5 秒', '→'], ['提高音量', 'Ctrl / ⌘ + ↑'], ['降低音量', 'Ctrl / ⌘ + ↓'],
+  ['打开播放界面', 'P'], ['打开播放队列', 'L'], ['关闭播放界面', 'Esc'], ['聚焦搜索框', '/'],
+]
+
+function ShortcutSettings() {
+  return <Section title="页面快捷键">{shortcuts.map(([title, key]) => <Setting key={title} title={title}>
+    <kbd className="rounded border bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">{key}</kbd>
+  </Setting>)}</Section>
+}
+
+export function SettingsPage() {
+  const location = useLocation()
+  const section = location.pathname.split('/')[2] || 'general'
+  return <div className="mx-auto max-w-4xl px-4 py-7 sm:px-8 sm:py-10">
+    <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">设置</h1>
+    <nav aria-label="设置分类" className="my-5 flex flex-wrap gap-2 border-b pb-4">
+      {tabs.map(([value, label]) => <Link key={value} to={`/settings/${value}`} aria-current={section === value ? 'page' : undefined} className={buttonVariants({ variant: section === value ? 'secondary' : 'ghost' })}>{label}</Link>)}
+    </nav>
+    <div className="space-y-6">
+      {section === 'appearance' ? <AppearanceSettings /> : section === 'playback' ? <PlaybackSettings /> : section === 'lyrics' ? <div className="rounded-2xl border bg-card p-4 sm:p-5"><LyricSettings /></div> : section === 'network' ? <NetworkSettings /> : section === 'shortcuts' ? <ShortcutSettings /> : section === 'about' ? (
+        <Section title="SPlayer Web"><div className="space-y-3 py-4 text-sm text-muted-foreground">
+          <a className="block w-fit text-primary underline-offset-4 hover:underline" href="https://github.com/ITManCHINA/SPlayer-Server" target="_blank" rel="noopener noreferrer">SPlayer-Server 参考项目</a>
+          <a className="block w-fit text-primary underline-offset-4 hover:underline" href="https://music.163.com/" target="_blank" rel="noopener noreferrer">网易云音乐</a>
+        </div></Section>
+      ) : <GeneralSettings />}
+    </div>
+  </div>
+}
