@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryNavigation } from '../../../tests/support/next-navigation'
 import { afterEach, expect, test, vi } from "vitest"
@@ -40,9 +40,9 @@ function mountLibrary() {
 test("Cookie 登录恢复后可取消喜欢，并随会话发送歌曲操作", async () => {
   const requests: { url: URL; params: URLSearchParams }[] = []
   const profile = { userId: 19, nickname: "账号甲" }
-  vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
-    const url = new URL(input, "https://music.test")
-    requests.push({ url, params: new URLSearchParams(String(init.body)) })
+  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+    const url = new URL(input.url)
+    requests.push({ url, params: new URLSearchParams(await input.text()) })
     switch (url.pathname.split("/").slice(3).join("/")) {
       case "login/qr/key": return Response.json({ code: 200, data: { unikey: "qr-fixture" } })
       case "user/account": return Response.json({ code: 200, profile })
@@ -73,12 +73,19 @@ test("Cookie 登录恢复后可取消喜欢，并随会话发送歌曲操作", a
 })
 
 test("扫码轮询和手机号登录通过匿名表单发送敏感字段", async () => {
-  const requests = new Map<string, { url: URL; init: RequestInit }>()
+  const requests = new Map<string, { url: URL; request: Request }>()
+  let pendingQrSignal: AbortSignal | undefined
   const profile = { userId: 19, nickname: "账号甲" }
-  vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
-    const url = new URL(input, "https://music.test")
+  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+    const url = new URL(input.url)
     const path = url.pathname.slice("/api/netease".length)
-    requests.set(path, { url, init })
+    if (path === "/login/qr/check" && requests.has(path)) {
+      pendingQrSignal = input.signal
+      return new Promise<Response>((_resolve, reject) => {
+        input.signal.addEventListener("abort", () => reject(input.signal.reason), { once: true })
+      })
+    }
+    requests.set(path, { url, request: input })
     switch (path) {
       case "/login/qr/key": return Response.json({ data: { unikey: "qr+fixture" } })
       case "/login/qr/check": return Response.json({ code: 802, nickname: "待确认账号" })
@@ -93,10 +100,9 @@ test("扫码轮询和手机号登录通过匿名表单发送敏感字段", async
   mountLibrary()
   await user.click(screen.getByRole("button", { name: "登录" }))
   expect(await screen.findByText("待确认账号", {}, { timeout: 2500 })).toBeTruthy()
-  const qrSignal = requests.get("/login/qr/check")?.init.signal
-  expect(qrSignal?.aborted).toBe(false)
+  await waitFor(() => expect(pendingQrSignal?.aborted).toBe(false), { timeout: 2000 })
   await user.click(screen.getByRole("tab", { name: "手机号" }))
-  expect(qrSignal?.aborted).toBe(true)
+  expect(pendingQrSignal?.aborted).toBe(true)
 
   const phone = "15555550100"
   const captcha = "2468"
@@ -116,16 +122,17 @@ test("扫码轮询和手机号登录通过匿名表单发送敏感字段", async
   for (const [path, fields] of Object.entries(expected)) {
     const request = requests.get(path)
     expect(request?.url.search).toBe("")
-    expect(request?.init).toMatchObject({ method: "POST", credentials: "omit", signal: expect.any(AbortSignal) })
-    expect(request?.init.body).toBeInstanceOf(URLSearchParams)
-    expect(Object.fromEntries(new URLSearchParams(String(request?.init.body)))).toEqual(fields)
+    expect(request?.request.method).toBe("POST")
+    expect(request?.request.credentials).toBe("omit")
+    expect(request?.request.headers.get("content-type")).toBe("application/x-www-form-urlencoded;charset=UTF-8")
+    expect(Object.fromEntries(new URLSearchParams(await request?.request.text()))).toEqual(fields)
   }
 })
 
 test("UID 登录只允许公开读取，并拒绝喜欢歌曲", async () => {
   const requests: URL[] = []
-  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
-    const url = new URL(input, "https://music.test")
+  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+    const url = new URL(input.url)
     requests.push(url)
     if (url.pathname.endsWith("login/qr/key")) return Response.json({ data: { unikey: "qr-fixture" } })
     return Response.json({ code: 200, profile: { userId: 13, nickname: "公开资料" } })
@@ -151,8 +158,8 @@ test("新建歌单后重试添加歌曲时复用已创建的歌单", async () =>
     mode: "cookie", profile: { id: "19", name: "账号甲" }, cookie: "MUSIC_U=private-fixture;os=pc;",
     refreshedAt: Date.now(),
   }))
-  vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
-    const url = new URL(input, "https://music.test")
+  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+    const url = new URL(input.url)
     switch (url.pathname.split("/").slice(3).join("/")) {
       case "login/status": return Response.json({ data: { code: 200, profile } })
       case "likelist": return Response.json({ code: 200, ids: [] })
@@ -161,7 +168,7 @@ test("新建歌单后重试添加歌曲时复用已创建的歌单", async () =>
         created.push(url.searchParams.get("name") ?? "")
         return Response.json({ code: 200, playlist: { id: 601 } })
       case "playlist/tracks":
-        addRequests.push(new URLSearchParams(String(init.body)))
+        addRequests.push(new URLSearchParams(await input.text()))
         return Response.json({ status: 200, body: { code: addRequests.length === 1 ? 500 : 200, message: "暂时无法添加" } })
       default: return new Response(null, { status: 404 })
     }
@@ -195,9 +202,9 @@ test("同步另一个标签页的会话，按可见账号发送收藏变更", as
   const mutations: string[] = []
   const key = "music.library.active"
   localStorage.setItem(key, JSON.stringify(first))
-  vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
-    const url = new URL(input, "https://music.test")
-    const cookie = new URLSearchParams(String(init.body)).get("cookie") ?? ""
+  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+    const url = new URL(input.url)
+    const cookie = new URLSearchParams(await input.text()).get("cookie") ?? ""
     const profile = cookie.includes("first") ? profiles.first : profiles.second
     if (url.pathname.endsWith("/login/status")) return Response.json({ data: { code: 200, profile } })
     if (url.pathname.endsWith("/likelist")) return Response.json({ code: 200, ids: profile.userId === 19 ? [91] : [] })
@@ -228,8 +235,8 @@ test("验证登录请求超时时保留上次会话", async () => {
     mode: "cookie", profile: { id: "19", name: "账号甲" }, cookie: "MUSIC_U=first;os=pc;", refreshedAt: Date.now(),
   }
   localStorage.setItem(key, JSON.stringify(saved))
-  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
-    const url = new URL(input, "https://music.test")
+  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+    const url = new URL(input.url)
     if (url.pathname.endsWith("/login/status")) throw new DOMException("timeout", "TimeoutError")
     return Response.json({ code: 200, ids: [91] })
   }))

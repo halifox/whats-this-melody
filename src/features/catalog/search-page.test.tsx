@@ -34,8 +34,8 @@ test("search results play through the player using the selected result queue", a
   vi.spyOn(audio, "load").mockImplementation(() => {})
   playback.player = createPlayer({ audio, resolveURL: resolveNeteaseUrl })
   const requests: URL[] = []
-  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
-    const url = new URL(input, "https://music.test")
+  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+    const url = new URL(input.url)
     requests.push(url)
     if (url.pathname.endsWith("/cloudsearch")) {
       return Response.json({

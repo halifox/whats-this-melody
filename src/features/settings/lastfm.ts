@@ -1,4 +1,5 @@
 import { md5 } from 'js-md5'
+import { externalHttp, okStatus } from '@/lib/browser-http'
 import { getPreferences, updatePreferences } from './preferences'
 
 export class LastfmError extends Error {
@@ -18,13 +19,19 @@ export async function lastfmRequest<T>(credentials: Credentials, method: string,
   const data = new URLSearchParams({ ...fields, api_sig: md5(signature + credentials.apiSecret), format: 'json' })
   const url = new URL('https://ws.audioscrobbler.com/2.0/')
   if (!post) url.search = data.toString()
-  const response = await fetch(url, { method: post ? 'POST' : 'GET', body: post ? data : undefined, signal: AbortSignal.timeout(15_000) })
-  const payload: unknown = await response.json()
+  const response = await externalHttp(url, {
+    method: post ? 'POST' : 'GET',
+    data: post ? data : undefined,
+    headers: post ? { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' } : undefined,
+    signal: AbortSignal.timeout(15_000),
+    credentials: 'same-origin',
+  })
+  const payload: unknown = JSON.parse(response.data)
   if (payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'number') {
     const message = 'message' in payload && typeof payload.message === 'string' ? payload.message : 'Last.fm 请求失败'
     throw new LastfmError(payload.error, message)
   }
-  if (!response.ok) throw new LastfmError(response.status, `Last.fm 请求失败 (${response.status})`)
+  if (!okStatus(response.status)) throw new LastfmError(response.status, `Last.fm 请求失败 (${response.status})`)
   return payload as T
 }
 

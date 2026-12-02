@@ -1,4 +1,5 @@
 import { md5 } from "js-md5"
+import { externalHttp, okStatus } from "@/lib/browser-http"
 import type { PlayerTrack } from "@/features/player/engine/player"
 
 export type ServerType = "navidrome" | "subsonic" | "opensubsonic" | "jellyfin" | "emby"
@@ -108,22 +109,30 @@ function timestamp(milliseconds: number) {
   return `[${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(fraction).padStart(2, "0")}]`
 }
 
-async function json<T>(fetcher: typeof fetch, url: URL, options?: RequestInit): Promise<T> {
-  let response: Response
-  try {
-    response = await fetcher(url, { ...options, referrerPolicy: "no-referrer" })
-  } catch (error) {
+interface JsonRequestOptions {
+  signal?: AbortSignal
+  method?: "POST"
+  data?: string
+  headers?: Record<string, string>
+}
+
+async function json<T>(url: URL, options?: JsonRequestOptions): Promise<T> {
+  const response = await externalHttp(url, {
+    ...options,
+    credentials: "same-origin",
+    fetchOptions: { referrerPolicy: "no-referrer" },
+  }).catch((error: unknown) => {
     if (options?.signal?.aborted) throw error
     throw new Error("无法连接到服务器，请检查地址、HTTPS 和跨域访问设置", { cause: error })
-  }
-  if (!response.ok) {
+  })
+  if (!okStatus(response.status)) {
     if (response.status === 401 || response.status === 403) throw new Error("服务器拒绝访问，请检查账号和密码")
     throw new Error(`服务器返回 HTTP ${response.status}`)
   }
-  return response.json() as Promise<T>
+  return JSON.parse(response.data) as T
 }
 
-function subsonic(config: ServerConfig, base: string, fetcher: typeof fetch): StreamingProvider {
+function subsonic(config: ServerConfig, base: string): StreamingProvider {
   function address(endpoint: string, params?: Record<string, string>): URL {
     const salt = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("")
     const url = new URL(`${base}/rest/${endpoint}`)
@@ -137,7 +146,7 @@ function subsonic(config: ServerConfig, base: string, fetcher: typeof fetch): St
     const result = await json<{ "subsonic-response"?: T & {
       status: string
       error?: { message?: string }
-    } }>(fetcher, address(endpoint, params), { signal })
+    } }>(address(endpoint, params), { signal })
     const envelope = result["subsonic-response"]
     if (!envelope) throw new Error("服务器未返回 Subsonic 响应")
     if (envelope.status !== "ok") throw new Error(envelope.error?.message || "Subsonic 请求失败")
@@ -208,21 +217,21 @@ function subsonic(config: ServerConfig, base: string, fetcher: typeof fetch): St
   }
 }
 
-function mediaServer(config: ServerConfig, base: string, fetcher: typeof fetch): StreamingProvider {
+function mediaServer(config: ServerConfig, base: string): StreamingProvider {
   function address(path: string, params?: Record<string, string>) {
     const url = new URL(`${base}/${path}`)
     if (params) url.search = new URLSearchParams(params).toString()
     return url
   }
 
-  function request<T>(path: string, params?: Record<string, string>, options?: RequestInit) {
+  function request<T>(path: string, params?: Record<string, string>, options?: JsonRequestOptions) {
     const scheme = config.type === "emby" ? "Emby" : "MediaBrowser"
     const auth = `${scheme} Client="Music Web", Device="Browser", DeviceId="music-web", Version="1.0"`
-    const headers = new Headers({
+    const headers: Record<string, string> = {
       "X-Emby-Authorization": config.accessToken ? `${auth}, Token="${config.accessToken}"` : auth,
-    })
-    if (options?.body) headers.set("Content-Type", "application/json")
-    return json<T>(fetcher, address(path, params), { ...options, headers })
+    }
+    if (options?.data) headers["Content-Type"] = "application/json"
+    return json<T>(address(path, params), { ...options, headers })
   }
 
   function userItems() {
@@ -273,7 +282,7 @@ function mediaServer(config: ServerConfig, base: string, fetcher: typeof fetch):
     artworkUrl,
     async connect() {
       const result = await request<{ AccessToken?: string; User?: { Id: string } }>("Users/AuthenticateByName", undefined, {
-        method: "POST", body: JSON.stringify({ Username: config.username, Pw: config.password }),
+        method: "POST", data: JSON.stringify({ Username: config.username, Pw: config.password }),
       })
       if (!result.AccessToken || !result.User?.Id) throw new Error("服务器未返回有效的登录凭据")
       const info = await request<{ Version?: string }>("System/Info/Public")
@@ -315,10 +324,10 @@ function mediaServer(config: ServerConfig, base: string, fetcher: typeof fetch):
   }
 }
 
-export function createStreamingProvider(config: ServerConfig, fetcher: typeof fetch = fetch): StreamingProvider {
+export function createStreamingProvider(config: ServerConfig): StreamingProvider {
   let base = normalizeServerUrl(config.url)
   if (config.type === "emby" && !/\/emby$/i.test(new URL(base).pathname)) base += "/emby"
   return config.type === "jellyfin" || config.type === "emby"
-    ? mediaServer(config, base, fetcher)
-    : subsonic(config, base, fetcher)
+    ? mediaServer(config, base)
+    : subsonic(config, base)
 }

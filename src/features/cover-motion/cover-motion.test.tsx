@@ -59,7 +59,7 @@ test("requests the current song video and leaves the album art visible after a m
     return item
   })
 
-  expect(fetch.mock.calls[0][0]).toBe("/api/netease/song/dynamic/cover?id=123")
+  expect(fetch.mock.calls[0][0].url).toBe(location.origin + "/api/netease/song/dynamic/cover?id=123")
   expect(video.getAttribute("src")).toBe("https://covers.test/rain.mp4")
   expect(video.muted).toBe(true)
   expect(video.playsInline).toBe(true)
@@ -98,7 +98,7 @@ test("removes the prior video immediately on track change and uses static art wh
   await waitFor(() => expect(view.container.querySelector("video")).toBeTruthy())
   view.rerender(artwork(client, { ...track, id: "456", title: "Sun" }, true))
   expect(view.container.querySelector("video")).toBeNull()
-  await waitFor(() => expect(fetch.mock.calls[1][0]).toBe("/api/netease/song/dynamic/cover?id=456"))
+  await waitFor(() => expect(fetch.mock.calls[1][0].url).toBe(location.origin + "/api/netease/song/dynamic/cover?id=456"))
   expect(screen.getByRole("img", { name: "Sun 封面" })).toBeTruthy()
 })
 

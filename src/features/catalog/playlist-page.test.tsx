@@ -41,8 +41,8 @@ test("restores missing public playlist tracks in playlist order and filters the 
     final: { id: 13, name: "日落", dt: 100000, ar: [{ id: 82, name: "合奏" }] },
   }
   const missingIds: string[] = []
-  vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
-    const url = new URL(input, "https://music.test")
+  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+    const url = new URL(input.url)
     if (url.pathname.endsWith("/playlist/detail")) {
       return Response.json({ playlist: {
         id: 501,
@@ -57,7 +57,7 @@ test("restores missing public playlist tracks in playlist order and filters the 
       return Response.json({ songs: page })
     }
     if (url.pathname.endsWith("/song/detail")) {
-      const ids = init?.body instanceof URLSearchParams ? init.body.get("ids") : null
+      const ids = new URLSearchParams(await input.text()).get("ids")
       if (ids) missingIds.push(...ids.split(","))
       return Response.json({ songs: [songs.final] })
     }

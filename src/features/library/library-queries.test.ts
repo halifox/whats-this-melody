@@ -1,12 +1,13 @@
-import { afterEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { fetchCloudSongs, fetchHeartbeatTracks, fetchLibraryCollection } from "./library-queries"
 
+beforeEach(() => vi.stubGlobal("location", new URL("https://music.test")))
 afterEach(() => vi.unstubAllGlobals())
 
 test("cloud inventory follows the count through multiple pages and keeps catalog song metadata", async () => {
   const offsets: string[] = []
-  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
-    const url = new URL(input, "https://music.test")
+  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+    const url = new URL(input.url)
     const offset = url.searchParams.get("offset") ?? ""
     offsets.push(offset)
     const cloudSong = (id: number, name: string) => ({
@@ -33,9 +34,9 @@ test("UID collection requests use the public playlist limit and omit authenticat
   let request: URL | undefined
   let credentials: RequestCredentials | undefined
   vi.stubGlobal("localStorage", { getItem: () => "another-account" })
-  vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
-    request = new URL(input, "https://music.test")
-    credentials = init.credentials
+  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+    request = new URL(input.url)
+    credentials = input.credentials
     return Response.json({ code: 200, more: true, playlist: [{ id: 501, name: "公开歌单", creator: { userId: 8 } }] })
   }))
 
@@ -50,8 +51,8 @@ test("UID collection requests use the public playlist limit and omit authenticat
 
 test("heartbeat recommendations decode the wrapped songs for the requested seed and playlist", async () => {
   const requests: URL[] = []
-  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
-    requests.push(new URL(input, "https://music.test"))
+  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+    requests.push(new URL(input.url))
     return Response.json({
       code: 200,
       data: [

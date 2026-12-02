@@ -83,25 +83,27 @@ describe("listening check-in", () => {
 
 describe("check-in API", () => {
   it("uses the original endpoint and account credential and validates both response levels", async () => {
-    const fetch = vi.fn()
+    vi.stubGlobal("location", new URL("https://music.example"))
+    const fetch = vi.fn<(request: Request) => Promise<Response>>()
     vi.stubGlobal("fetch", fetch)
     const data = { id: "42", sourceid: "256", time: 50 }
     const controller = new AbortController()
     const { signal } = controller
     fetch.mockResolvedValueOnce(Response.json({ code: 200, details: { startplay: { code: 200 }, play: { code: 200 } } }))
     await expect(submitScrobble(data, "MUSIC_U=fixture", signal)).resolves.toBeUndefined()
-    const request = new URL(String(fetch.mock.calls[0][0]), "https://music.example")
+    const request = new URL(fetch.mock.calls[0][0].url)
     expect(request.pathname).toMatch(/\/scrobble$/)
     expect(Object.fromEntries(request.searchParams)).toMatchObject({ id: "42", sourceid: "256", time: "50" })
     expect(request.searchParams.has("cookie")).toBe(false)
-    expect(fetch.mock.calls[0][1]?.method).toBe("POST")
-    expect(fetch.mock.calls[0][1]?.body.get("cookie")).toBe("MUSIC_U=fixture")
+    expect(fetch.mock.calls[0][0].method).toBe("POST")
+    expect(new URLSearchParams(await fetch.mock.calls[0][0].text()).get("cookie")).toBe("MUSIC_U=fixture")
 
     fetch.mockResolvedValueOnce(Response.json({ code: 200, details: { play: { code: 403 } } }))
     await expect(submitScrobble(data, "test", signal)).rejects.toThrow("听歌打卡失败")
     fetch.mockResolvedValueOnce(Response.json({ code: 403 }))
     await expect(submitScrobble(data, "test", signal)).rejects.toThrow("听歌打卡失败")
     controller.abort()
-    expect(fetch.mock.calls[0][1]?.signal.aborted).toBe(true)
+    await expect(submitScrobble(data, "test", signal)).rejects.toMatchObject({ name: "AbortError" })
+    expect(fetch).toHaveBeenCalledTimes(3)
   })
 })

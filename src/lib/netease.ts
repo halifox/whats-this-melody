@@ -1,6 +1,7 @@
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { getPreferences } from "@/features/settings/preferences"
 
+import { neteaseHttp, okStatus } from "./browser-http"
 import { effectiveNeteaseQuality, isAiEnhancedQuality, type NeteaseQuality } from "./netease-quality"
 
 export type { NeteaseQuality } from "./netease-quality"
@@ -92,17 +93,20 @@ export async function netease<T>(path: string, params: NeteaseParams = {}, optio
   const search = query.size ? `?${query}` : ""
   const deadline = AbortSignal.timeout(15000)
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
-  const response = await fetch(`/api/netease/${path.replace(/^\//, "")}${search}`, {
+  const response = await neteaseHttp(`/api/netease/${path.replace(/^\//, "")}${search}`, {
     method: cookie ? "POST" : options.method ?? "GET",
-    body,
+    data: body,
     signal,
-    credentials: "omit",
+    headers: { "Content-Type": body instanceof URLSearchParams ? "application/x-www-form-urlencoded;charset=UTF-8" : false },
   })
-  const data: unknown = await response.json().catch((error: unknown) => {
-    if (response.ok) throw error
-    return null
-  })
-  if (!response.ok) throw new NeteaseHttpError(response.status, data)
+  const ok = okStatus(response.status)
+  let data: unknown = null
+  try {
+    data = JSON.parse(response.data)
+  } catch (error) {
+    if (ok) throw error
+  }
+  if (!ok) throw new NeteaseHttpError(response.status, data)
   if (options.checkCode && typeof data === "object" && data !== null && "code" in data && typeof data.code === "number" && data.code !== 0 && data.code !== 200) {
     throw new NeteaseHttpError(data.code, data)
   }

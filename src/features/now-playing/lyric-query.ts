@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { usePreferences } from "@/features/settings/preferences";
+import { externalHttp, okStatus } from "@/lib/browser-http";
 import { netease } from "@/lib/netease";
 import type { PlayerTrack } from "@/features/player/engine/player";
 import { loadStreamingLyrics } from "@/features/streaming/servers";
@@ -49,9 +50,9 @@ export function useTrackLyrics(track?: PlayerTrack, enabled = true) {
     staleTime: 30 * 60 * 1000,
     retry: false,
     queryFn: async ({ signal }) => {
-      const response = await fetch(url!, { signal, credentials: "omit" });
-      if (!response.ok) return null;
-      const content = await response.text();
+      const response = await externalHttp(url!, { signal });
+      if (!okStatus(response.status)) return null;
+      const content = response.data;
       const lines = parseTtml(content);
       return lines.length ? { content, lines } : null;
     },
