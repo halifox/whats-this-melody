@@ -1,0 +1,213 @@
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { useLocation, useSearchParams } from "react-router-dom"
+
+import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { netease, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+
+import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, type CatalogEntry } from "./catalog-content"
+
+const tabs = { playlists: "歌单", toplists: "排行榜", artists: "歌手", new: "最新音乐" }
+const perPage = 50
+
+function Filter({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  options: { value: string; label: string }[]
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <Select items={options} value={value} onValueChange={(next) => { if (next !== null) onChange(next) }}>
+      <SelectTrigger aria-label={label}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  )
+}
+
+function LoadMore({ more, busy, failed, load }: { more: boolean; busy: boolean; failed?: boolean; load: () => unknown }) {
+  if (!more) return null
+  return (
+    <div className="flex justify-center">
+      <Button variant="outline" disabled={busy} onClick={() => void load()}>
+        {busy ? "正在加载" : failed ? "重试加载" : "加载更多"}
+      </Button>
+    </div>
+  )
+}
+
+function DiscoverPlaylists() {
+  const [params, setParams] = useSearchParams()
+  const cat = params.get("cat") || "全部"
+  const highQuality = params.get("hq") === "true"
+  const categories = useQuery({
+    queryKey: ["netease", "playlist-categories", highQuality],
+    queryFn: async ({ signal }) => {
+      const data = await netease<{ tags?: { name: string }[]; sub?: { name: string }[] }>(
+        highQuality ? "/playlist/highquality/tags" : "/playlist/catlist", {}, { signal },
+      )
+      return (data.tags ?? data.sub ?? []).map((entry) => entry.name)
+    },
+  })
+  const lists = useInfiniteQuery({
+    queryKey: ["netease", "discover-playlists", cat, highQuality],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) => netease<{ playlists?: (CatalogEntry & { updateTime: number })[]; more?: boolean }>(
+      highQuality ? "/top/playlist/highquality" : "/top/playlist",
+      { cat, limit: perPage, ...(highQuality ? { before: pageParam || undefined } : { offset: pageParam }) },
+      { signal },
+    ),
+    getNextPageParam: ({ playlists, more }, _pages, param) => more && playlists?.length
+      ? highQuality ? playlists.at(-1)?.updateTime : param + perPage
+      : undefined,
+  })
+  const entries = lists.data?.pages.flatMap((page) => page.playlists ?? []) ?? []
+  const options = [...new Set(["全部", cat, ...categories.data ?? []])].map((item) => ({ value: item, label: item }))
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <Filter label="歌单分类" options={options} value={cat} onChange={(value) => setParams({ cat: value, hq: String(highQuality) })} />
+        <Button variant={highQuality ? "default" : "outline"} aria-pressed={highQuality}
+          onClick={() => setParams({ cat: "全部", hq: String(!highQuality) })}>精品歌单</Button>
+      </div>
+      <CatalogState pending={lists.isPending} error={lists.isError && !entries.length ? lists.error : null} empty={!entries.length} retry={lists.refetch}>
+        <CatalogGrid entries={entries} kind="playlist" />
+        <LoadMore more={lists.hasNextPage} busy={lists.isFetchingNextPage} failed={lists.isFetchNextPageError} load={lists.fetchNextPage} />
+      </CatalogState>
+    </>
+  )
+}
+
+function DiscoverToplists() {
+  const top = useQuery({
+    queryKey: ["netease", "toplists"],
+    queryFn: ({ signal }) => netease<{ list?: (CatalogEntry & { ToplistType?: string; tracks?: { first: string; second: string }[] })[] }>("/toplist/detail", {}, { signal }),
+  })
+  const entries = top.data?.list ?? []
+  const official = entries.filter((entry) => entry.ToplistType || entry.tracks?.length)
+  const other = entries.filter((entry) => !entry.ToplistType && !entry.tracks?.length)
+
+  return (
+    <CatalogState pending={top.isPending} error={top.error} empty={!entries.length} retry={top.refetch}>
+      {official.length > 0 && <section className="flex flex-col gap-3"><h2 className="text-xl font-semibold">官方榜</h2><CatalogGrid entries={official} kind="playlist" /></section>}
+      {other.length > 0 && <section className="flex flex-col gap-3"><h2 className="text-xl font-semibold">精选榜</h2><CatalogGrid entries={other} kind="playlist" /></section>}
+    </CatalogState>
+  )
+}
+
+const artistTypes = [
+  { label: "全部", area: -1, type: -1 },
+  ...([["华语", 7], ["欧美", 96], ["日本", 8], ["韩国", 16]] as const).flatMap(([areaName, area]) => [
+    { label: areaName, area, type: -1 },
+    { label: `${areaName}男歌手`, area, type: 1 },
+    { label: `${areaName}女歌手`, area, type: 2 },
+    { label: `${areaName}组合`, area, type: 3 },
+  ]),
+  { label: "其他", area: 0, type: -1 },
+]
+const initials = [
+  { label: "热门", value: "-1" },
+  ...Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (letter) => ({ label: letter, value: letter })),
+  { label: "#", value: "0" },
+]
+
+function DiscoverArtists() {
+  const [params, setParams] = useSearchParams()
+  const typeIndex = Number(params.get("type") ?? 0)
+  const { area, type } = artistTypes[typeIndex] ?? artistTypes[0]
+  const initial = params.get("initial") || "-1"
+  const artists = useInfiniteQuery({
+    queryKey: ["netease", "discover-artists", area, type, initial],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) => netease<{ artists?: CatalogEntry[]; more?: boolean }>(
+      "/artist/list", { area, type, initial, offset: pageParam, limit: perPage }, { signal },
+    ),
+    getNextPageParam: ({ artists, more }, _pages, offset) => more && artists?.length ? offset + perPage : undefined,
+  })
+  const entries = artists.data?.pages.flatMap((page) => page.artists ?? []) ?? []
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <Filter label="歌手地区和类型" value={String(typeIndex)}
+          options={artistTypes.map(({ label }, index) => ({ label, value: String(index) }))}
+          onChange={(next) => setParams({ initial, type: next })} />
+        <Filter label="歌手首字母" value={initial} options={initials}
+          onChange={(next) => setParams({ initial: next, type: String(typeIndex) })} />
+      </div>
+      <CatalogState pending={artists.isPending} error={artists.isError && !entries.length ? artists.error : null} empty={!entries.length} retry={artists.refetch}>
+        <CatalogGrid entries={entries} kind="artist" />
+        <LoadMore more={artists.hasNextPage} busy={artists.isFetchingNextPage} failed={artists.isFetchNextPageError} load={artists.fetchNextPage} />
+      </CatalogState>
+    </>
+  )
+}
+
+const newRegions = [
+  { name: "全部", album: "ALL", song: 0 },
+  { name: "华语", album: "ZH", song: 7 },
+  { name: "欧美", album: "EA", song: 96 },
+  { name: "韩国", album: "KR", song: 16 },
+  { name: "日本", album: "JP", song: 8 },
+]
+
+function DiscoverNewMusic() {
+  const [params, setParams] = useSearchParams()
+  const songs = params.get("type") === "1"
+  const region = Number(params.get("area") ?? 0)
+  const area = newRegions[region] ?? newRegions[0]
+  const music = useInfiniteQuery({
+    queryKey: ["netease", "discover-new", songs, area.album],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) => netease<{ albums?: CatalogEntry[]; data?: NeteaseSong[]; total?: number }>(
+      songs ? "/top/song" : "/album/new", songs ? { type: area.song } : { cat: area.album, limit: perPage, offset: pageParam }, { signal },
+    ),
+    getNextPageParam: ({ total, albums }, _pages, offset) => !songs && albums?.length && (total ?? 0) > offset + perPage
+      ? offset + perPage : undefined,
+  })
+  const pages = music.data?.pages ?? []
+  const tracks = pages.flatMap((page) => page.data ?? []).map(toNeteaseTrack)
+  const albums = pages.flatMap((page) => page.albums ?? [])
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <Filter label="新音乐类型" value={songs ? "1" : "0"}
+          options={[{ value: "0", label: "新碟上架" }, { value: "1", label: "新歌速递" }]}
+          onChange={(type) => setParams({ type, area: String(region) })} />
+        <Filter label="地区" value={String(region)}
+          options={newRegions.map(({ name }, index) => ({ value: String(index), label: name }))}
+          onChange={(area) => setParams({ type: songs ? "1" : "0", area })} />
+      </div>
+      <CatalogState pending={music.isPending} error={music.isError && !pages.length ? music.error : null} empty={!tracks.length && !albums.length} retry={music.refetch}>
+        {songs ? <CatalogTracks tracks={tracks} /> : <CatalogGrid entries={albums} kind="album" />}
+        <LoadMore more={music.hasNextPage} busy={music.isFetchingNextPage} failed={music.isFetchNextPageError} load={music.fetchNextPage} />
+      </CatalogState>
+    </>
+  )
+}
+
+const views = { playlists: DiscoverPlaylists, toplists: DiscoverToplists, artists: DiscoverArtists, new: DiscoverNewMusic }
+
+export function DiscoverPage() {
+  const { pathname } = useLocation()
+  const segment = pathname.split("/")[2]
+  const View = Object.hasOwn(views, segment) ? views[segment as keyof typeof views] : DiscoverPlaylists
+
+  return (
+    <section className="flex flex-col gap-5">
+      <h1 className="text-3xl font-semibold tracking-tight">发现音乐</h1>
+      <CatalogTabs root="/discover" tabs={tabs} />
+      <View />
+    </section>
+  )
+}
