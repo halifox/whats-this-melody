@@ -1,0 +1,99 @@
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { netease } from "@/lib/netease";
+import type { PlayerTrack } from "@/features/player/engine/player";
+import { loadStreamingLyrics } from "@/features/streaming";
+import { buildLyrics, matchesLyricFilter, parseTtml, type LyricResponse } from "./lyrics";
+import { useLyricPreferences } from "./lyric-preferences";
+
+export async function loadTrackLyrics(track: PlayerTrack, signal?: AbortSignal) {
+  if (track.source && track.source !== "netease") {
+    const lyric = await loadStreamingLyrics(track, signal);
+    const parsed = buildLyrics({ lrc: { lyric: lyric ?? "" } });
+    if (lyric && !parsed.lines.length) {
+      parsed.lines.push({ start: 0, text: lyric });
+    }
+    return parsed;
+  }
+  const response = await netease<LyricResponse>("/lyric/new", { id: track.id }, { signal });
+  return buildLyrics(response);
+}
+
+function getTtmlUrl(template: string, id: string) {
+  if (!template.includes("%s")) return undefined;
+  try {
+    const url = new URL(template.replace("%s", encodeURIComponent(id)));
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function useTrackLyrics(track?: PlayerTrack, enabled = true) {
+  const settings = useLyricPreferences();
+  const official = useQuery({
+    queryKey: ["track-lyrics", track?.source, track?.id],
+    queryFn: ({ signal }) => loadTrackLyrics(track!, signal),
+    enabled: !!track && enabled,
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+  });
+  const url = track && (!track.source || track.source === "netease") && settings.source === "auto"
+    ? getTtmlUrl(settings.ttmlUrl, track.id)
+    : undefined;
+  const ttml = useQuery({
+    queryKey: ["track-lyrics-ttml", url],
+    enabled: !!url && enabled,
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const response = await fetch(url!, { signal, credentials: "omit" });
+      if (!response.ok) return null;
+      const content = await response.text();
+      const lines = parseTtml(content);
+      return lines.length ? { content, lines } : null;
+    },
+  });
+  const selectedTtml = !!ttml.data?.lines.length;
+  const selectedOfficial = official.data;
+  const data = !selectedTtml && !selectedOfficial ? undefined : {
+    lines: selectedTtml ? ttml.data!.lines : selectedOfficial?.lines ?? [],
+    wordLines: selectedTtml ? ttml.data!.lines : selectedOfficial?.wordLines ?? [],
+    yrc: selectedOfficial?.yrc ?? "",
+    ttml: ttml.data?.content ?? "",
+  };
+  return {
+    ...official,
+    data,
+    isPending: official.isPending && !selectedTtml || !!url && ttml.isPending && !selectedOfficial,
+    isError: official.isError && !selectedTtml,
+    refetch() {
+      if (url) void ttml.refetch();
+      return official.refetch();
+    },
+  };
+}
+
+function compileRegex(patterns: string) {
+  return patterns.split("\n").map((pattern) => pattern.trim()).filter(Boolean).flatMap((pattern) => {
+    try {
+      return [new RegExp(pattern, "i")];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export function useFilteredLyrics(result: ReturnType<typeof useTrackLyrics>) {
+  const settings = useLyricPreferences();
+  const wordLines = result.data?.wordLines ?? [];
+  const lineLines = result.data?.lines ?? [];
+  const lines = settings.words && wordLines.length ? wordLines : lineLines.length ? lineLines : wordLines;
+  const filter = result.data?.ttml ? settings.filterTtml : settings.filterOfficial;
+  return useMemo(() => {
+    if (!filter || (!settings.keywords.trim() && !settings.regex.trim())) return lines;
+    const keywords = settings.keywords.toLowerCase().split("\n").map((keyword) => keyword.trim()).filter(Boolean);
+    const expressions = compileRegex(settings.regex);
+    return lines.filter((line) => !matchesLyricFilter(line.text, keywords, expressions));
+  }, [filter, lines, settings.keywords, settings.regex]);
+}

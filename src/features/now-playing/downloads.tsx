@@ -1,0 +1,104 @@
+import { useState } from "react";
+import { Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import type { PlayerTrack } from "@/features/player/engine/player";
+import { netease, secureMediaUrl } from "@/lib/netease";
+import { exportLrc } from "./lyrics";
+import { loadTrackLyrics } from "./lyric-query";
+import { resolveStreamingUrl } from "@/features/streaming";
+import { saveFile } from "./file-download";
+// eslint-disable-next-line react-refresh/only-export-components -- public download helper shares this entry point.
+export { saveFile } from "./file-download";
+
+const qualities = [
+  { value: "standard", label: "标准" },
+  { value: "exhigh", label: "极高" },
+  { value: "lossless", label: "无损" },
+  { value: "hires", label: "Hi-Res" },
+];
+
+function filename(name: string) {
+  return name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 150);
+}
+
+async function downloadTrack(track: PlayerTrack, options: { quality: string; lyrics: boolean }) {
+  let url = resolveStreamingUrl(track) ?? track.url;
+  let extension = url?.match(/\.([a-z0-9]{1,5})(?:[?#]|$)/i)?.[1];
+  if ((!track.source || track.source === "netease") && !url) {
+    const result = await netease<{ message?: string; data?: { url?: string; type?: string } }>("/song/download/url/v1", {
+      id: track.id, level: options.quality, timestamp: Date.now(),
+    });
+    url = secureMediaUrl(result.data?.url);
+    extension = result.data?.type;
+    if (!url) throw new Error(result.message ?? "当前音质没有可用的下载地址");
+  }
+  if (!url) throw new Error("音乐来源未提供下载地址");
+  const response = await fetch(url, { credentials: "omit" });
+  if (!response.ok) throw new Error(`下载失败（${response.status}）`);
+  const name = filename([track.artists.map(({ name }) => name).join("、"), track.title].filter(Boolean).join(" - "));
+  saveFile(await response.blob(), `${name}.${extension?.replace(/[^a-z0-9]/gi, "").toLowerCase() || "mp3"}`);
+  if (options.lyrics) {
+    const lyrics = await loadTrackLyrics(track);
+    const lines = lyrics.lines.length ? lyrics.lines : lyrics.wordLines;
+    if (lines.length) {
+      const content = exportLrc(lines, { translation: true, romanization: true });
+      saveFile(new Blob([content], { type: "text/plain;charset=utf-8" }), `${name}.lrc`);
+    }
+  }
+}
+
+export function DownloadTracksButton({ tracks, compact = false, open, onOpenChange, hideTrigger }: {
+  tracks: readonly PlayerTrack[];
+  compact?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
+}) {
+  const [quality, setQuality] = useState("exhigh");
+  const [lyrics, setLyrics] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [failed, setFailed] = useState(false);
+
+  async function download() {
+    setRunning(true);
+    setFailed(false);
+    const failures: string[] = [];
+    for (const [index, track] of tracks.entries()) {
+      setFeedback(`正在处理 ${index + 1} / ${tracks.length}：${track.title}`);
+      try {
+        await downloadTrack(track, { quality, lyrics });
+      } catch (error) {
+        failures.push(`${track.title}：${error instanceof Error ? error.message : "下载失败"}`);
+      }
+    }
+    setFailed(failures.length > 0);
+    setFeedback(failures.length ? failures.join("\n") : `已将 ${tracks.length} 首歌曲交给浏览器保存。`);
+    setRunning(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {!hideTrigger && <DialogTrigger aria-label="下载歌曲" title="下载歌曲" disabled={!tracks.length} render={<Button variant="outline" size={compact ? "icon" : "default"} />}><Download />{!compact && "下载"}</DialogTrigger>}
+      <DialogContent>
+        <DialogHeader><DialogTitle>下载歌曲</DialogTitle><DialogDescription>共 {tracks.length} 首歌曲，文件将由浏览器保存。</DialogDescription></DialogHeader>
+        <div className="space-y-4 py-2">
+          {tracks.some((track) => !track.source || track.source === "netease") && <div className="flex items-center justify-between gap-4">
+            <span className="text-sm">下载音质</span>
+            <Select value={quality} items={qualities} onValueChange={(value) => { if (value) setQuality(value); }} disabled={running}>
+              <SelectTrigger aria-label="下载音质"><SelectValue /></SelectTrigger>
+              <SelectContent>{qualities.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>}
+          <Label className="flex items-center justify-between gap-4">同时下载歌词 <Switch checked={lyrics} onCheckedChange={setLyrics} disabled={running} /></Label>
+          {feedback && <p role={failed ? "alert" : "status"} className={`max-h-40 overflow-y-auto whitespace-pre-line text-sm ${failed ? "text-destructive" : "text-muted-foreground"}`}>{feedback}</p>}
+        </div>
+        <DialogFooter><Button disabled={running || !tracks.length} onClick={() => { void download(); }}>{running ? "下载中…" : "开始下载"}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
