@@ -1,7 +1,19 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
-import { AudioLines, Clipboard, Download, Focus, ListMusic, Maximize, MessageCircle, Minimize, SlidersHorizontal } from "lucide-react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { AudioLines, CircleAlert, Clipboard, Download, Focus, ListMusic, Maximize, MessageCircle, Minimize, SlidersHorizontal, X } from "lucide-react";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle } from "@/components/ui/field";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { equalizerFrequencies, usePlayer } from "@/features/player/player-context";
 import { SongLibraryActions } from "@/features/library/library-controls";
@@ -39,64 +51,83 @@ const equalizerPresets = [
 
 function Equalizer() {
   const { equalizer, equalizerActive, setEqualizer, status } = usePlayer();
+  const id = useId();
   if (!("AudioContext" in window)) return null;
-  return <details className="rounded-lg border p-3">
-    <summary className="cursor-pointer text-sm font-medium">均衡器</summary>
-    <label className="mt-3 flex items-center justify-between gap-2 text-sm">启用均衡器 <Switch checked={equalizer.enabled} onCheckedChange={(enabled) => setEqualizer({ ...equalizer, enabled })} /></label>
-    {equalizer.enabled && !equalizerActive && status === "playing" && <p className="mt-2 text-xs text-muted-foreground">当前音源以浏览器原生模式播放。</p>}
-    <div className="mt-3 flex flex-wrap gap-1">
-      {equalizerPresets.map(({ name, gains }) => <Button key={name} variant="outline" size="sm" disabled={!equalizer.enabled} onClick={() => setEqualizer({ enabled: true, gains })}>{name}</Button>)}
-    </div>
-    <div className="mt-3 grid grid-cols-2 gap-3">
-      {equalizerFrequencies.map((frequency, index) => <div key={frequency} className="grid gap-1.5 text-xs text-muted-foreground">
-        <div className="flex justify-between"><span>{frequency >= 1000 ? `${frequency / 1000} kHz` : `${frequency} Hz`}</span><span>{equalizer.gains[index]} dB</span></div>
-        <Slider aria-label={`${frequency} Hz 增益`} value={[equalizer.gains[index]]} min={-12} max={12} step={0.5} disabled={!equalizer.enabled}
-          onValueChange={(value) => {
-            if (typeof value === "number") return;
-            const gains = [...equalizer.gains];
-            gains[index] = value[0];
-            setEqualizer({ ...equalizer, gains });
-          }} />
-      </div>)}
-    </div>
-  </details>;
+  const preset = equalizerPresets.find(({ gains }) => gains.every((gain, index) => gain === equalizer.gains[index]));
+  return <Accordion>
+    <AccordionItem value="equalizer">
+      <AccordionTrigger>均衡器</AccordionTrigger>
+      <AccordionContent>
+        <FieldGroup className="gap-4">
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor={`${id}-enabled`}>启用均衡器</FieldLabel>
+            <Switch id={`${id}-enabled`} checked={equalizer.enabled} onCheckedChange={(enabled) => setEqualizer({ ...equalizer, enabled })} />
+          </Field>
+          {equalizer.enabled && !equalizerActive && status === "playing" && <Alert><AlertDescription>当前音源以浏览器原生模式播放。</AlertDescription></Alert>}
+          <ToggleGroup aria-label="均衡器预设" variant="outline" size="sm" value={preset ? [preset.name] : []} onValueChange={([name]) => {
+            const next = equalizerPresets.find((option) => option.name === name);
+            if (next) setEqualizer({ enabled: true, gains: next.gains });
+          }}>
+            {equalizerPresets.map(({ name }) => <ToggleGroupItem key={name} value={name} disabled={!equalizer.enabled}>{name}</ToggleGroupItem>)}
+          </ToggleGroup>
+          <FieldGroup className="grid grid-cols-2 gap-3">
+            {equalizerFrequencies.map((frequency, index) => <Field key={frequency} className="gap-2" data-disabled={!equalizer.enabled}>
+              <div className="flex justify-between gap-1">
+                <FieldTitle id={`${id}-${frequency}`}><span aria-hidden="true">{frequency >= 1000 ? `${frequency / 1000} kHz` : `${frequency} Hz`}</span><span className="sr-only">{frequency} Hz 增益</span></FieldTitle>
+                <span className="tabular-nums text-muted-foreground">{equalizer.gains[index]} dB</span>
+              </div>
+              <Slider aria-labelledby={`${id}-${frequency}`} value={[equalizer.gains[index]]} min={-12} max={12} step={0.5} disabled={!equalizer.enabled}
+                onValueChange={(value) => {
+                  if (!Array.isArray(value)) return;
+                  const gains = [...equalizer.gains];
+                  gains[index] = value[0];
+                  setEqualizer({ ...equalizer, gains });
+                }} />
+            </Field>)}
+          </FieldGroup>
+        </FieldGroup>
+      </AccordionContent>
+    </AccordionItem>
+  </Accordion>;
 }
 
 function PlaybackSettings() {
   const { rate, setRate, range, position, duration, setRange } = usePlayer();
   const [start, setStart] = useState<number>();
+  const id = useId();
   const pointA = range?.start ?? start;
   return (
     <Dialog onOpenChange={(open) => { if (!open) setStart(undefined); }}>
       <DialogTrigger aria-label="播放设置" title="播放设置" render={<Button variant="ghost" size="icon" />}><SlidersHorizontal /></DialogTrigger>
       <DialogContent className="max-h-[86dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>播放设置</DialogTitle><DialogDescription>调整播放速度，或连续播放选定的片段。</DialogDescription></DialogHeader>
-        <div className="flex items-center justify-between py-2">
-          <span className="text-sm">播放速度</span>
-          <Select value={String(rate)} items={speeds} onValueChange={(value) => { if (value) setRate(Number(value)); }}>
-            <SelectTrigger aria-label="播放速度"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectGroup>{speeds.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectGroup></SelectContent>
-          </Select>
-        </div>
-        <label className="flex items-center justify-between gap-3 pb-2 text-sm">
-          自定义倍速
-          <Input type="number" className="w-24" min={0.25} max={4} step={0.05} key={rate} defaultValue={rate} onBlur={(event) => {
-            const next = event.currentTarget.valueAsNumber;
-            if (Number.isFinite(next)) setRate(Math.min(4, Math.max(0.25, next)));
-          }} />
-        </label>
-        <div className="space-y-3 border-t pt-4">
-          <div className="flex justify-between text-sm">
-            <span className="font-medium">A–B 循环</span>
-            <span className="tabular-nums text-muted-foreground">{pointA === undefined ? "—" : formatTime(pointA)} → {range ? formatTime(range.end) : "—"}</span>
-          </div>
+        <FieldGroup className="gap-4">
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor={`${id}-speed`}>播放速度</FieldLabel>
+            <Select value={String(rate)} items={speeds} onValueChange={(value) => { if (value) setRate(Number(value)); }}>
+              <SelectTrigger id={`${id}-speed`} aria-label="播放速度"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectGroup>{speeds.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectGroup></SelectContent>
+            </Select>
+          </Field>
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor={`${id}-custom-speed`}>自定义倍速</FieldLabel>
+            <Input id={`${id}-custom-speed`} type="number" className="w-24" min={0.25} max={4} step={0.05} key={rate} defaultValue={rate} onBlur={(event) => {
+              const next = event.currentTarget.valueAsNumber;
+              if (Number.isFinite(next)) setRate(Math.min(4, Math.max(0.25, next)));
+            }} />
+          </Field>
+        </FieldGroup>
+        <Separator />
+        <FieldSet>
+          <FieldLegend variant="label">A–B 循环</FieldLegend>
+          <p className="tabular-nums text-muted-foreground">{pointA === undefined ? "—" : formatTime(pointA)} → {range ? formatTime(range.end) : "—"}</p>
           <Progress allowSnap={false} />
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={!duration || position >= duration} onClick={() => { setRange(undefined); setStart(position); }}>设定 A 点</Button>
             <Button variant="outline" disabled={pointA === undefined || position <= pointA || position - pointA < 0.25} onClick={() => { if (pointA !== undefined) setRange({ start: pointA, end: position }); }}>设定 B 点</Button>
             <Button variant="ghost" disabled={pointA === undefined} onClick={() => { setRange(undefined); setStart(undefined); }}>清除</Button>
           </div>
-        </div>
+        </FieldSet>
         <div className="md:hidden"><Volume /></div>
         <Equalizer />
       </DialogContent>
@@ -109,6 +140,7 @@ function CopyLyrics({ lines, settings, track }: {
   settings: LyricPreferences;
   track: PlayerTrack;
 }) {
+  const id = useId();
   const [selection, setSelection] = useState<Set<number>>(() => new Set());
   const [feedback, setFeedback] = useState("");
   const [credit, setCredit] = useState(true);
@@ -126,26 +158,31 @@ function CopyLyrics({ lines, settings, track }: {
   }
 
   return <Dialog onOpenChange={(open) => { if (open) { setSelection(new Set()); setFeedback(""); } }}>
-    <DialogTrigger disabled={!lines.length} render={<Button variant="outline" />}><Clipboard />复制歌词</DialogTrigger>
+    <DialogTrigger disabled={!lines.length} render={<Button variant="outline" />}><Clipboard data-icon="inline-start" />复制歌词</DialogTrigger>
     <DialogContent>
       <DialogHeader><DialogTitle>复制歌词</DialogTitle><DialogDescription>选择要复制的歌词行。</DialogDescription></DialogHeader>
-      <div className="grid max-h-[42dvh] gap-1 overflow-y-auto">
-        {lines.map((line, index) => <label key={`${line.start}:${index}`} className="flex cursor-pointer items-start gap-2 rounded p-2 text-sm hover:bg-muted">
-          <input type="checkbox" className="mt-1 accent-primary" checked={selection.has(index)} onChange={(event) => {
-            const next = new Set(selection);
-            if (event.target.checked) next.add(index);
-            else next.delete(index);
-            setSelection(next);
-          }} />
-          <span className="whitespace-pre-line">{lyricTextLines(line, settings).map(transform).join("\n")}</span>
-        </label>)}
-      </div>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-primary" checked={credit} onChange={(event) => setCredit(event.target.checked)} />附上歌曲和歌手</label>
-      <div className="flex justify-end gap-2 border-t pt-3">
+      <ScrollArea className="h-[min(42dvh,24rem)]">
+        <FieldGroup className="gap-3 pr-3">
+          {lines.map((line, index) => <Field key={`${line.start}:${index}`} orientation="horizontal">
+            <Checkbox id={`${id}-line-${index}`} checked={selection.has(index)} onCheckedChange={(checked) => {
+              const next = new Set(selection);
+              if (checked) next.add(index);
+              else next.delete(index);
+              setSelection(next);
+            }} />
+            <FieldLabel htmlFor={`${id}-line-${index}`} className="whitespace-pre-line">{lyricTextLines(line, settings).map(transform).join("\n")}</FieldLabel>
+          </Field>)}
+        </FieldGroup>
+      </ScrollArea>
+      <Field orientation="horizontal">
+        <Checkbox id={`${id}-credit`} checked={credit} onCheckedChange={setCredit} />
+        <FieldLabel htmlFor={`${id}-credit`}>附上歌曲和歌手</FieldLabel>
+      </Field>
+      {feedback && <p role="status" className="text-muted-foreground">{feedback}</p>}
+      <DialogFooter>
         <Button variant="outline" onClick={() => setSelection(selection.size === lines.length ? new Set() : new Set(lines.map((_, index) => index)))}>{selection.size === lines.length ? "取消全选" : "全选"}</Button>
         <Button disabled={!selection.size} onClick={() => { void copy(); }}>复制（{selection.size}）</Button>
-      </div>
-      {feedback && <p role="status" className="text-sm text-muted-foreground">{feedback}</p>}
+      </DialogFooter>
     </DialogContent>
   </Dialog>;
 }
@@ -195,11 +232,12 @@ function LyricOptions({ settings, lines, yrc, ttml, track }: {
           </div>
         </div>
         <LyricSettings compact />
-        <div className="flex flex-wrap gap-2 border-t pt-4">
+        <Separator />
+        <div className="flex flex-wrap gap-2">
           <CopyLyrics key={key} track={track} lines={lines} settings={settings} />
-          <Button variant="outline" disabled={!lines.length} onClick={() => exportLyrics("lrc")}><Download />LRC</Button>
-          {yrc && <Button variant="outline" onClick={() => exportLyrics("yrc")}><Download />YRC</Button>}
-          {ttml && <Button variant="outline" onClick={() => exportLyrics("ttml")}><Download />TTML</Button>}
+          <Button variant="outline" disabled={!lines.length} onClick={() => exportLyrics("lrc")}><Download data-icon="inline-start" />LRC</Button>
+          {yrc && <Button variant="outline" onClick={() => exportLyrics("yrc")}><Download data-icon="inline-start" />YRC</Button>}
+          {ttml && <Button variant="outline" onClick={() => exportLyrics("ttml")}><Download data-icon="inline-start" />TTML</Button>}
         </div>
       </div>
     </DialogContent>
@@ -251,7 +289,10 @@ export function NowPlaying() {
     return () => { cancelled = true; };
   }, [cover, playerFollowCoverColor]);
 
-  if (!current) return <p className="p-8 text-muted-foreground">尚未播放</p>;
+  if (!current) return <div className="flex flex-col items-center justify-center gap-4 p-8">
+    <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>尚未播放</EmptyTitle></EmptyHeader></Empty>
+    <DialogClose data-player-close render={<Button variant="outline" />} aria-label="关闭正在播放">关闭</DialogClose>
+  </div>;
 
   const palette = playerFollowCoverColor && coverTheme?.cover === cover ? coverTheme?.palette : undefined;
   const coverBackdrop = cover && (playerType === "fullscreen" || playerBackgroundType === "blur");
@@ -267,57 +308,76 @@ export function NowPlaying() {
   } as CSSProperties;
 
   return (
-    <div ref={screen} className="relative isolate flex min-h-full flex-col bg-background text-foreground" style={presentation}>
+    <div ref={screen} className="relative isolate flex min-h-full flex-col bg-background text-foreground [&:fullscreen]:overflow-auto" style={presentation}>
       {playerBackgroundType === "animation" && <AnimatedPlayerBackdrop palette={palette} playing={status === "playing"} />}
       {coverBackdrop && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <img src={cover} referrerPolicy="no-referrer" alt="" className={`size-full object-cover ${playerType === "fullscreen" ? "" : "scale-110 opacity-20 blur-3xl"}`}
+        <img src={cover} referrerPolicy="no-referrer" alt="" className={cn("size-full object-cover", playerType !== "fullscreen" && "scale-110 opacity-20 blur-3xl")}
           style={playerType === "fullscreen" ? { opacity: fullscreenGradient / 100, maskImage: "linear-gradient(black, transparent 95%)" } : undefined} />
       </div>}
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-5 pr-14 sm:px-10 sm:pr-16">
-        <p className="text-sm font-semibold tracking-tight">正在播放</p>
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-8">
+        <p className="font-heading text-sm font-medium">正在播放</p>
         <div className="flex gap-1">
           {document.fullscreenEnabled && <Button variant="ghost" size="icon" aria-label={fullscreen ? "退出全屏" : "全屏"} title={fullscreen ? "退出全屏" : "全屏"} onClick={() => { if (fullscreen) void document.exitFullscreen(); else void screen.current?.requestFullscreen().catch(() => undefined); }}>{fullscreen ? <Minimize /> : <Maximize />}</Button>}
-          <Button variant="ghost" size="icon" aria-label="专注歌词" title="专注歌词" aria-pressed={focus} onClick={() => { setFocus(!focus); setPanel("lyrics"); }}><Focus /></Button>
+          <Button variant={focus ? "secondary" : "ghost"} size="icon" aria-label="专注歌词" title="专注歌词" aria-pressed={focus} onClick={() => { setFocus(!focus); setPanel("lyrics"); }}><Focus /></Button>
+          <DialogClose data-player-close aria-label="关闭正在播放" render={<Button variant="ghost" size="icon" />}><X /></DialogClose>
         </div>
       </header>
-      <div className={`mx-auto grid w-full max-w-6xl flex-1 content-center gap-8 px-5 py-4 sm:px-10 lg:items-center lg:gap-16 ${focus ? "max-w-3xl" : "lg:grid-cols-[var(--player-grid)]"}`}>
-        <div className={focus ? "sr-only" : "mx-auto flex w-full max-w-md flex-col gap-4 lg:gap-6"}>
-          {playerType !== "fullscreen" && <div className={`mx-auto w-full max-w-44 sm:max-w-60 lg:max-w-none ${playerType === "record" ? "rounded-full bg-neutral-900 p-7 lg:p-11" : ""}`}>
-            <Artwork track={current} motion={dynamicCover && playerType === "cover" && !focus} className={`w-full border lg:shadow-xl ${playerType === "record" ? "rounded-full!" : "rounded-2xl lg:rounded-3xl"}`} />
-          </div>}
-          <div className="text-center lg:text-left">
-            <h1 className="text-2xl font-semibold tracking-tight text-balance lg:text-4xl">{current.title}</h1>
-            <p className="mt-1 text-sm text-muted-foreground lg:text-base">{artistNames(current)}</p>
-            {current.album?.name && <p className="mt-1 text-xs text-muted-foreground">{current.album.name}</p>}
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2 lg:justify-start">
+      <Separator />
+      <div className={cn("mx-auto grid w-full flex-1 content-center gap-4 px-4 py-4 sm:gap-6 sm:px-8 lg:items-start", focus ? "max-w-3xl" : "max-w-6xl lg:grid-cols-[var(--player-grid)]")}>
+        {!focus && <Card className="w-full min-w-0">
+          {playerType !== "fullscreen" && <CardContent>
+            <div className={cn("mx-auto w-full max-w-28 sm:max-w-52 lg:max-w-none", playerType === "record" && "rounded-full bg-foreground p-4 sm:p-8")}>
+              <Artwork track={current} motion={dynamicCover && playerType === "cover"} className={cn("size-full h-auto", playerType === "record" && "rounded-full")} />
+            </div>
+          </CardContent>}
+          <CardHeader>
+            <CardTitle><h1 className="wrap-anywhere">{current.title}</h1></CardTitle>
+            <CardDescription className="truncate">{artistNames(current)}{current.album?.name && ` · ${current.album.name}`}</CardDescription>
+          </CardHeader>
+          <CardFooter className="flex-wrap gap-2">
             {online && current.source !== "radio" && <SongLibraryActions track={current} />}
             <DownloadTracksButton tracks={[current]} compact />
-          </div>
-        </div>
-        <section className="min-w-0">
-          <div className="mb-4 flex items-center gap-1 border-b pb-2">
-            <Button variant={panel === "lyrics" ? "secondary" : "ghost"} aria-pressed={panel === "lyrics"} onClick={() => setPanel("lyrics")}><ListMusic />歌词</Button>
-            {online && <Button variant={panel === "comments" ? "secondary" : "ghost"} aria-pressed={panel === "comments"} onClick={() => setPanel("comments")}><MessageCircle />评论</Button>}
-            <div className="ml-auto"><LyricOptions settings={settings} lines={lines} yrc={lyrics.data?.yrc ?? ""} ttml={lyrics.data?.ttml ?? ""} track={current} /></div>
-          </div>
-          {panel === "comments" && online ? <div className="max-h-[45dvh] overflow-y-auto lg:max-h-[65dvh]"><Suspense fallback={<p role="status" className="p-3 text-sm text-muted-foreground">正在加载评论…</p>}><CommentPanel key={current.id} id={current.commentId ?? current.id} type={current.commentType === 4 ? 4 : 0} /></Suspense></div>
-            : lines.length ? <CurrentLyrics lines={lines} time={position * 1000 + offset} settings={settings} seek={seek} countDownShow={countDownShow} offset={offset} />
-            : <div className="grid min-h-36 place-items-center p-4 text-center text-sm text-muted-foreground" role="status">
-              {lyrics.isPending ? "正在加载歌词…" : lyrics.isError ? <div className="space-y-2"><p>歌词加载失败</p><Button variant="outline" onClick={() => { void lyrics.refetch(); }}>重试</Button></div> : "暂无歌词"}
-            </div>}
+          </CardFooter>
+        </Card>}
+        <section className="min-w-0" aria-label="歌词与评论">
+          <Tabs value={!online ? "lyrics" : panel} onValueChange={(value) => { if (value === "lyrics" || value === "comments") setPanel(value); }}>
+            <div className="flex items-center justify-between gap-2">
+              <TabsList>
+                <TabsTrigger value="lyrics"><ListMusic data-icon="inline-start" />歌词</TabsTrigger>
+                {online && <TabsTrigger value="comments"><MessageCircle data-icon="inline-start" />评论</TabsTrigger>}
+              </TabsList>
+              <LyricOptions settings={settings} lines={lines} yrc={lyrics.data?.yrc ?? ""} ttml={lyrics.data?.ttml ?? ""} track={current} />
+            </div>
+            <TabsContent value="lyrics">
+              {lines.length ? <CurrentLyrics lines={lines} time={position * 1000 + offset} settings={settings} seek={seek} countDownShow={countDownShow} offset={offset} />
+                : lyrics.isPending ? <div className="flex flex-col gap-3 py-4" role="status" aria-label="正在加载歌词"><Skeleton className="h-6 w-4/5" /><Skeleton className="h-6 w-3/5" /><Skeleton className="h-6 w-4/5" /></div>
+                : <Empty><EmptyHeader><EmptyMedia variant="icon"><AudioLines /></EmptyMedia><EmptyTitle>{lyrics.isError ? "歌词加载失败" : "暂无歌词"}</EmptyTitle></EmptyHeader>
+                  {lyrics.isError && <EmptyContent><Button variant="outline" onClick={() => { void lyrics.refetch(); }}>重试</Button></EmptyContent>}
+                </Empty>}
+            </TabsContent>
+            {online && <TabsContent value="comments">
+              <ScrollArea className="h-[45dvh] lg:h-[65dvh]">
+                <Suspense fallback={<div role="status" aria-label="正在加载评论" className="flex flex-col gap-3 p-3"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>}>
+                  <CommentPanel key={current.id} id={current.commentId ?? current.id} type={current.commentType === 4 ? 4 : 0} />
+                </Suspense>
+              </ScrollArea>
+            </TabsContent>}
+          </Tabs>
         </section>
       </div>
-      <footer className="sticky bottom-0 mt-4 border-t bg-background/95 px-4 py-3 backdrop-blur sm:p-4">
-        {error && <p role="alert" className="mx-auto mb-2 max-w-6xl text-center text-sm text-destructive">{error}</p>}
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
-          <div className="order-last w-full sm:order-first sm:w-auto sm:flex-1"><Progress /></div>
-          <Transport expanded />
-          <div className="flex items-center justify-end gap-1 sm:flex-1">
-            <div className="hidden md:block"><Volume /></div>
-            <QualitySelector />
-            <PlaybackSettings key={`${current.source}:${current.id}`} />
-            {mode === "normal" && <QueueSheet />}
+      <footer className="sticky bottom-0 mt-auto bg-background">
+        <Separator />
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 sm:px-8">
+          {error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
+          <Progress />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Transport expanded />
+            <div className="flex items-center gap-1">
+              <div className="hidden md:block"><Volume /></div>
+              <QualitySelector />
+              <PlaybackSettings key={`${current.source}:${current.id}`} />
+              {mode === "normal" && <QueueSheet />}
+            </div>
           </div>
         </div>
       </footer>

@@ -3,12 +3,15 @@ import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ChevronDown, CloudUpload, Ellipsis, Heart, ListPlus, Pencil, Plus, Trash2, UserRound } from "lucide-react"
+import { Album, ChevronDown, CloudUpload, Ellipsis, Heart, ListMusic, ListPlus, LogOut, Mic2, Pencil, Plus, Trash2, UserRound } from "lucide-react"
 import type { PlayerTrack } from "@/features/player/engine/player"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { libraryLabels, useLibraryCollection, type LibraryKind } from "./library-queries"
 import { changePlaylistTracks, importTrackToCloud } from "./library-mutations"
 import { useLibrary } from "./library-context"
@@ -20,7 +23,10 @@ function SavedAccountMenu({ currentId }: { currentId?: string }) {
   return choices.length > 0 && <DropdownMenuGroup>
     {choices.map((account) => <DropdownMenuSub key={account.profile.id}>
       <DropdownMenuSubTrigger>
-        {account.profile.avatar && <img src={account.profile.avatar} alt="" className="size-5 rounded-full" />}
+        <Avatar size="sm">
+          <AvatarImage src={account.profile.avatar} alt="" />
+          <AvatarFallback>{Array.from(account.profile.name)[0]}</AvatarFallback>
+        </Avatar>
         <span className="truncate">{account.profile.name}</span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>
@@ -58,11 +64,16 @@ export function AccountControl() {
   const level = profileQuery.data?.level ?? profile?.level
   const playlistCount = count?.createdPlaylistCount === undefined && count?.subPlaylistCount === undefined
     ? undefined : (count.createdPlaylistCount ?? 0) + (count.subPlaylistCount ?? 0)
-  if (!profile && !accounts.length) return <Button variant="ghost" onClick={() => openLogin()} disabled={isRestoring}><UserRound />{isRestoring ? "正在恢复账号…" : "登录"}</Button>
+  if (!profile && !accounts.length) return <Button variant="outline" onClick={() => openLogin()} disabled={isRestoring}>
+    {isRestoring ? <Spinner data-icon="inline-start" /> : <UserRound data-icon="inline-start" />}
+    {isRestoring ? "正在恢复账号…" : "登录"}
+  </Button>
   if (!profile) return <DropdownMenu>
-    <DropdownMenuTrigger render={<Button variant="ghost" disabled={isRestoring} />}><UserRound />登录<ChevronDown /></DropdownMenuTrigger>
+    <DropdownMenuTrigger render={<Button variant="outline" disabled={isRestoring} />}><UserRound data-icon="inline-start" />登录<ChevronDown data-icon="inline-end" /></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-56">
-      <DropdownMenuItem onClick={() => openLogin()}>使用新账号登录</DropdownMenuItem>
+      <DropdownMenuGroup>
+        <DropdownMenuItem onClick={() => openLogin()}><Plus />使用新账号登录</DropdownMenuItem>
+      </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <SavedAccountMenu />
     </DropdownMenuContent>
@@ -71,43 +82,61 @@ export function AccountControl() {
   return (
     <>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-        <DropdownMenuTrigger render={<Button variant="ghost" className="max-w-48" aria-label="账号菜单" />}>
-          {profile.avatar
-            ? <img src={profile.avatar} alt="" className="size-6 rounded-full object-cover" />
-            : <UserRound />}
-          <span className="hidden truncate sm:inline">{profile.name}</span><ChevronDown />
+        <DropdownMenuTrigger render={<Button variant="outline" className="max-w-48" aria-label="账号菜单" />}>
+          <Avatar size="sm">
+            <AvatarImage src={profile.avatar} alt="" />
+            <AvatarFallback>{Array.from(profile.name)[0]}</AvatarFallback>
+          </Avatar>
+          <span className="hidden truncate sm:inline">{profile.name}</span>
+          <ChevronDown data-icon="inline-end" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <div className="p-2">
-            <p className="break-words font-medium">{profile.name}</p>
-            <p className="text-xs text-muted-foreground">UID {profile.id}</p>
-            {level != null && <Badge variant="secondary">Lv. {level}</Badge>}
-            {!!profile.vipType && <Badge variant="outline" className="ml-1">VIP</Badge>}
-            {mode === "uid" && <p className="mt-2 text-xs text-muted-foreground">UID 登录，可浏览公开歌单</p>}
-          </div>
+        <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="flex flex-col gap-1">
+              <span className="truncate">{profile.name}</span>
+              <span className="text-muted-foreground">UID {profile.id}</span>
+              {(level != null || !!profile.vipType) && <span className="flex flex-wrap gap-1">
+                {level != null && <Badge variant="secondary">Lv. {level}</Badge>}
+                {!!profile.vipType && <Badge variant="outline">VIP</Badge>}
+              </span>}
+              {mode === "uid" && <span className="text-muted-foreground">UID 登录，可浏览公开歌单</span>}
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem render={<Link href="/like/playlists" />}>我的歌单{playlistCount != null && <span className="ml-auto text-muted-foreground">{playlistCount}</span>}</DropdownMenuItem>
-          {mode !== "uid" && <>
-            <DropdownMenuItem render={<Link href="/like-songs" />}>我喜欢的音乐</DropdownMenuItem>
-            <DropdownMenuItem render={<Link href="/like/albums" />}>收藏的专辑{count?.albumCount != null && <span className="ml-auto text-muted-foreground">{count.albumCount}</span>}</DropdownMenuItem>
-            <DropdownMenuItem render={<Link href="/like/artists" />}>收藏的歌手{count?.artistCount != null && <span className="ml-auto text-muted-foreground">{count.artistCount}</span>}</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <SavedAccountMenu currentId={profile.id} />
-            <DropdownMenuItem onClick={() => { if (accounts.length < 3) openLogin(true); else showNotice("最多只能保留 3 个账号") }}><Plus />添加账号</DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>}
-          <DropdownMenuItem variant="destructive" onClick={() => setConfirm(true)}>退出登录</DropdownMenuItem>
+          <DropdownMenuGroup>
+            <DropdownMenuItem render={<Link href="/like/playlists" />}>
+              <ListMusic />我的歌单{playlistCount != null && <span className="ml-auto text-muted-foreground">{playlistCount}</span>}
+            </DropdownMenuItem>
+            {mode !== "uid" && <>
+              <DropdownMenuItem render={<Link href="/like-songs" />}><Heart />我喜欢的音乐</DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/like/albums" />}>
+                <Album />收藏的专辑{count?.albumCount != null && <span className="ml-auto text-muted-foreground">{count.albumCount}</span>}
+              </DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/like/artists" />}>
+                <Mic2 />收藏的歌手{count?.artistCount != null && <span className="ml-auto text-muted-foreground">{count.artistCount}</span>}
+              </DropdownMenuItem>
+            </>}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          {mode !== "uid" && <SavedAccountMenu currentId={profile.id} />}
+          <DropdownMenuGroup>
+            {mode !== "uid" && <DropdownMenuItem onClick={() => {
+              if (accounts.length < 3) openLogin(true)
+              else showNotice("最多只能保留 3 个账号")
+            }}><Plus />添加账号</DropdownMenuItem>}
+            <DropdownMenuItem variant="destructive" onClick={() => setConfirm(true)}><LogOut />退出登录</DropdownMenuItem>
+          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      {confirm && <Dialog open onOpenChange={setConfirm}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>退出登录</DialogTitle><DialogDescription>确认退出当前账号？</DialogDescription></DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirm(false)}>取消</Button>
-            <Button variant="destructive" onClick={() => { setConfirm(false); void logout() }}>退出登录</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>}
+      {confirm && <AlertDialog open onOpenChange={setConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>退出登录</AlertDialogTitle><AlertDialogDescription>确认退出当前账号？</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => { setConfirm(false); void logout() }}>退出登录</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>}
     </>
   )
 }
@@ -116,7 +145,7 @@ export function CreatePlaylistButton({ compact }: { compact?: boolean }) {
   const { requireAccount } = useLibrary()
   const [open, setOpen] = useState(false)
   return <>
-    <Button variant="outline" size={compact ? "icon-sm" : "default"} aria-label="新建歌单" onClick={() => { if (requireAccount()) setOpen(true) }}><Plus />{!compact && "新建歌单"}</Button>
+    <Button variant="outline" size={compact ? "icon-sm" : "default"} aria-label="新建歌单" onClick={() => { if (requireAccount()) setOpen(true) }}><Plus data-icon={compact ? undefined : "inline-start"} />{!compact && "新建歌单"}</Button>
     {open && <Dialog open onOpenChange={setOpen}><DialogContent><PlaylistForm close={() => setOpen(false)} /></DialogContent></Dialog>}
   </>
 }
@@ -160,7 +189,7 @@ export function LibraryResourceAction({ kind, id, subscribed, compact }: {
   }
 
   return <Button variant={compact ? "ghost" : "outline"} size={compact ? "icon-sm" : "default"} title={label} aria-label={label} aria-pressed={marked} disabled={pending} onClick={() => void toggle()}>
-    <Heart className={marked ? "fill-current text-primary" : ""} />{!compact && label}
+    {pending ? <Spinner data-icon={compact ? undefined : "inline-start"} /> : <Heart data-icon={compact ? undefined : "inline-start"} className={marked ? "fill-current text-primary" : undefined} />}{!compact && label}
   </Button>
 }
 
@@ -199,18 +228,24 @@ export function PlaylistLibraryActions({ playlistId, ownerId, subscribed, name, 
   }
 
   return <>
-    <Button variant="outline" onClick={() => setDialog("edit")}><Pencil />编辑歌单</Button>
-    {!liked && <Button variant="outline" onClick={() => setDialog("delete")}><Trash2 />删除歌单</Button>}
-    {dialog && <Dialog open onOpenChange={(open) => { if (!open) setDialog(null) }}><DialogContent>
-      {dialog === "edit" ? <PlaylistForm playlist={{ id, name: name ?? item?.name, description: description ?? item?.description, tags: tags ?? item?.tags, privacy: privacy ?? item?.privacy, nameLocked: liked }} close={() => setDialog(null)} />
-        : <>
-          <DialogHeader><DialogTitle>删除歌单</DialogTitle><DialogDescription>确认删除「{name ?? item?.name}」？</DialogDescription></DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialog(null)}>取消</Button>
-            <Button variant="destructive" disabled={pending} onClick={() => void remove()}>删除</Button>
-          </DialogFooter>
-        </>}
-    </DialogContent></Dialog>}
+    <Button variant="outline" onClick={() => setDialog("edit")}><Pencil data-icon="inline-start" />编辑歌单</Button>
+    {!liked && <Button variant="outline" onClick={() => setDialog("delete")}><Trash2 data-icon="inline-start" />删除歌单</Button>}
+    {dialog === "edit" && <Dialog open onOpenChange={(open) => { if (!open) setDialog(null) }}>
+      <DialogContent>
+        <PlaylistForm playlist={{ id, name: name ?? item?.name, description: description ?? item?.description, tags: tags ?? item?.tags, privacy: privacy ?? item?.privacy, nameLocked: liked }} close={() => setDialog(null)} />
+      </DialogContent>
+    </Dialog>}
+    {dialog === "delete" && <AlertDialog open onOpenChange={(open) => { if (!open) setDialog(null) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader><AlertDialogTitle>删除歌单</AlertDialogTitle><AlertDialogDescription>确认删除「{name ?? item?.name}」？</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" disabled={pending} onClick={() => void remove()}>
+            {pending && <Spinner data-icon="inline-start" />}删除
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>}
   </>
 }
 
@@ -259,19 +294,28 @@ export function SongLibraryActions({ track, playlistId, removable }: {
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="歌曲操作" onClick={(event) => event.stopPropagation()} />}><Ellipsis /></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={(event) => { event.stopPropagation(); openAddToPlaylist([track]) }}><ListPlus />添加到歌单</DropdownMenuItem>
-        <DropdownMenuItem disabled={pending} onClick={(event) => { event.stopPropagation(); void mutate("cloud") }}><CloudUpload />导入云盘</DropdownMenuItem>
-        {removable && playlistId != null && <DropdownMenuItem variant="destructive" onClick={(event) => { event.stopPropagation(); setConfirm(true) }}><Trash2 />从歌单移除</DropdownMenuItem>}
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={(event) => { event.stopPropagation(); openAddToPlaylist([track]) }}><ListPlus />添加到歌单</DropdownMenuItem>
+          <DropdownMenuItem disabled={pending} onClick={(event) => { event.stopPropagation(); void mutate("cloud") }}><CloudUpload />导入云盘</DropdownMenuItem>
+        </DropdownMenuGroup>
+        {removable && playlistId != null && <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem variant="destructive" onClick={(event) => { event.stopPropagation(); setConfirm(true) }}><Trash2 />从歌单移除</DropdownMenuItem>
+          </DropdownMenuGroup>
+        </>}
       </DropdownMenuContent>
     </DropdownMenu>
-    {confirm && <Dialog open onOpenChange={setConfirm}>
-      <DialogContent onClick={(event) => event.stopPropagation()}>
-        <DialogHeader><DialogTitle>从歌单移除</DialogTitle><DialogDescription>确认移除「{track.title}」？</DialogDescription></DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setConfirm(false)}>取消</Button>
-          <Button variant="destructive" disabled={pending} onClick={() => void mutate("delete")}>移除</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>}
+    {confirm && <AlertDialog open onOpenChange={setConfirm}>
+      <AlertDialogContent onClick={(event) => event.stopPropagation()}>
+        <AlertDialogHeader><AlertDialogTitle>从歌单移除</AlertDialogTitle><AlertDialogDescription>确认移除「{track.title}」？</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" disabled={pending} onClick={() => void mutate("delete")}>
+            {pending && <Spinner data-icon="inline-start" />}移除
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>}
   </span>
 }

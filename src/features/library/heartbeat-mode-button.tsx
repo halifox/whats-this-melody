@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { HeartPulse } from "lucide-react"
+import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { usePlayer } from "@/features/player/player-context"
@@ -69,7 +70,7 @@ export function HeartbeatModeButton({ compact, variant = "outline", playlistId, 
 
   return <Button variant={active ? "secondary" : variant} size={compact ? "icon-sm" : "sm"} aria-label={label} aria-pressed={active}
     title={label} disabled={pending} onClick={() => void toggle()}>
-    <HeartPulse className={active ? "text-primary" : ""} />
+    {pending ? <Spinner data-icon={compact ? undefined : "inline-start"} /> : <HeartPulse data-icon={compact ? undefined : "inline-start"} />}
     {!compact && label}
   </Button>
 }

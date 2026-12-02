@@ -2,11 +2,14 @@
 
 import { parseAsString, useQueryState } from "nuqs"
 import { useQuery } from "@tanstack/react-query"
-import { PlayIcon } from "lucide-react"
+import { ChevronDownIcon, PlayIcon } from "lucide-react"
 import { useState } from "react"
 import Link from "next/link"
 
 import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Button } from "@/components/ui/button"
 import { useLibrary } from "@/features/library/library-context"
 import { usePlayer } from "@/features/player/player-context"
@@ -63,24 +66,27 @@ function SheetPreview({ sheet }: { sheet: Sheet }) {
     },
   })
   return (
-    <details className="rounded-lg border" onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
-        {sheet.name}{sheet.playVersion && ` · ${sheet.playVersion}`}
-      </summary>
-      {expanded && (
-        <div className="p-3 pt-0">
+    <Collapsible open={expanded} onOpenChange={setExpanded}>
+      <CollapsibleTrigger
+        render={<Button variant="outline" className="w-full justify-between" />}
+      >
+        <span className="truncate">{sheet.name}{sheet.playVersion && ` · ${sheet.playVersion}`}</span>
+        <ChevronDownIcon data-icon="inline-end" />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="pt-3">
+        {expanded && (
           <CatalogState pending={preview.isPending} error={preview.error} empty={!preview.data?.length} retry={preview.refetch}>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {preview.data?.map((image, index) => (
-                <a key={image} href={image} target="_blank" rel="noreferrer" className="block rounded-lg border p-1">
-                  <img src={image} alt={`${sheet.name}第 ${index + 1} 页`} className="w-full rounded-md" loading="lazy" />
+                <a key={image} href={image} target="_blank" rel="noreferrer" className="block focus-visible:outline-2 focus-visible:outline-ring">
+                  <img src={image} alt={`${sheet.name}第 ${index + 1} 页`} className="w-full" loading="lazy" />
                 </a>
               ))}
             </div>
           </CatalogState>
-        </div>
-      )}
-    </details>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -153,6 +159,7 @@ export function SongWikiPage() {
     { label: "红心收藏", value: listen?.musicLikeSongDto?.like ? listen.musicLikeSongDto.text : undefined, description: listen?.musicLikeSongDto?.redDesc },
   ].filter(({ value }) => value)
 
+  const hasNotes = storyItems.length > 0 || Boolean(summary.error) || tags.length > 0 || Boolean(musicSheets.data?.length) || credits.length > 0
   if (!id) return <CatalogState empty>{null}</CatalogState>
   return (
     <section className="flex flex-col gap-6">
@@ -169,67 +176,85 @@ export function SongWikiPage() {
           actions={<><Button onClick={() => void play(track)}><PlayIcon data-icon="inline-start" />播放</Button><SongActions track={track} /></>}
         />}
       </CatalogState>
-      {storyItems.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-xl font-semibold">音乐故事</h2>
-          <dl className="grid gap-3 sm:grid-cols-3">
-            {storyItems.map(({ label, value, description }) => (
-              <div className="rounded-lg border p-4" key={label}>
-                <dt className="text-sm text-muted-foreground">{label}</dt>
-                <dd className="mt-1 font-medium">{value}</dd>
-                {description && <dd className="mt-1 text-xs text-muted-foreground">{description}</dd>}
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
-      {(summary.error || tags.length > 0) && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-xl font-semibold">音乐简介</h2>
-          <CatalogState error={summary.error} retry={summary.refetch}>
-            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {tags.map(({ creativeType, uiElement, resources }) => (
-                <div className="rounded-lg border p-4" key={creativeType}>
-                  <dt className="text-sm text-muted-foreground">{uiElement?.mainTitle?.title}</dt>
-                  <dd className="mt-1 flex flex-wrap gap-1 text-sm">
-                    {uiElement?.textLinks?.[0]?.text}
-                    {resources?.map(({ uiElement }) => uiElement?.mainTitle?.title).filter(Boolean).map((label) => <Badge key={label} variant="secondary">{label}</Badge>)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </CatalogState>
-        </section>
-      )}
-      {Boolean(musicSheets.data?.length) && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-xl font-semibold">乐谱</h2>
-          {musicSheets.data?.map((sheet) => <SheetPreview key={sheet.id} sheet={sheet} />)}
-        </section>
-      )}
-      {credits.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-xl font-semibold">获奖与影视</h2>
-          <ul className="grid gap-3 md:grid-cols-2">
-            {credits.map(({ type, title, subtitle, image }, index) => (
-              <li key={`${title}-${index}`} className="flex items-center gap-3 rounded-lg border p-3">
-                <Cover url={image} className="size-12 rounded-md" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{title}</p>
-                  <p className="text-xs text-muted-foreground">{type}{subtitle && ` · ${subtitle}`}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {hasNotes && (
+        <div className="grid items-start gap-4 xl:grid-cols-[repeat(2,minmax(0,1fr))]">
+          {storyItems.length > 0 && (
+            <Card>
+              <CardHeader><CardTitle><h2>音乐故事</h2></CardTitle></CardHeader>
+              <CardContent>
+                <dl className="flex flex-col gap-3">
+                  {storyItems.map(({ label, value, description }) => (
+                    <div key={label} className="grid gap-1 sm:grid-cols-[7rem_minmax(0,1fr)]">
+                      <dt className="text-sm text-muted-foreground">{label}</dt>
+                      <dd className="flex flex-col gap-1 text-sm">
+                        <span className="font-medium">{value}</span>
+                        {description && <span className="text-muted-foreground">{description}</span>}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </CardContent>
+            </Card>
+          )}
+          {(summary.error || tags.length > 0) && (
+            <Card>
+              <CardHeader><CardTitle><h2>音乐简介</h2></CardTitle></CardHeader>
+              <CardContent>
+                <CatalogState error={summary.error} retry={summary.refetch}>
+                  <dl className="flex flex-col gap-3">
+                    {tags.map(({ creativeType, uiElement, resources }) => (
+                      <div key={creativeType} className="grid gap-1 sm:grid-cols-[7rem_minmax(0,1fr)]">
+                        <dt className="break-words text-sm text-muted-foreground">{uiElement?.mainTitle?.title}</dt>
+                        <dd className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
+                          {uiElement?.textLinks?.[0]?.text}
+                          {resources?.map(({ uiElement }) => uiElement?.mainTitle?.title).filter(Boolean).map((label) => <Badge key={label} variant="secondary">{label}</Badge>)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </CatalogState>
+              </CardContent>
+            </Card>
+          )}
+          {Boolean(musicSheets.data?.length) && (
+            <Card>
+              <CardHeader><CardTitle><h2>乐谱</h2></CardTitle></CardHeader>
+              <CardContent className="flex flex-col gap-2">
+                {musicSheets.data?.map((sheet) => <SheetPreview key={sheet.id} sheet={sheet} />)}
+              </CardContent>
+            </Card>
+          )}
+          {credits.length > 0 && (
+            <Card>
+              <CardHeader><CardTitle><h2>获奖与影视</h2></CardTitle></CardHeader>
+              <CardContent>
+                <ul className="flex flex-col gap-2">
+                  {credits.map(({ type, title, subtitle, image }, index) => (
+                    <li key={`${title}-${index}`}>
+                      <Item variant="muted" size="sm">
+                        <ItemMedia><Cover url={image} className="size-10 rounded-md" /></ItemMedia>
+                        <ItemContent className="min-w-0">
+                          <ItemTitle className="min-w-0"><span className="truncate">{title}</span></ItemTitle>
+                          <ItemDescription>{type}{subtitle && ` · ${subtitle}`}</ItemDescription>
+                        </ItemContent>
+                      </Item>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
+        </div>
       )}
       {similarIds.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-xl font-semibold">相似歌曲</h2>
-          <CatalogState pending={similar.isPending} error={similar.error} empty={!similar.data?.length} retry={similar.refetch}>
-            <CatalogTracks tracks={similar.data ?? []} />
-          </CatalogState>
-        </section>
+        <Card>
+          <CardHeader><CardTitle><h2>相似歌曲</h2></CardTitle></CardHeader>
+          <CardContent>
+            <CatalogState pending={similar.isPending} error={similar.error} empty={!similar.data?.length} retry={similar.refetch}>
+              <CatalogTracks tracks={similar.data ?? []} />
+            </CatalogState>
+          </CardContent>
+        </Card>
       )}
     </section>
   )

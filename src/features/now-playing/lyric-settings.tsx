@@ -1,6 +1,8 @@
+import { useId, useRef, useState } from "react";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -53,77 +55,102 @@ const selects = [
 
 export function LyricSettings({ compact = false }: { compact?: boolean }) {
   const settings = useLyricPreferences();
-  return <div className="space-y-4">
-    {toggles.slice(0, compact ? 5 : 10).map(([key, label]) => <Label key={key} className="flex items-center justify-between gap-3">
-      {label}<Switch checked={settings[key]} onCheckedChange={(checked) => changeLyricPreference(key, checked)} />
-    </Label>)}
-    <details className="space-y-4 rounded-lg border p-3" open={compact ? undefined : true}>
-      <summary className="cursor-pointer text-sm font-medium">歌词来源和样式</summary>
-      <div className="space-y-3 pt-3">
-        {compact && toggles.slice(5, 10).map(([key, label]) => <Label key={key} className="flex items-center justify-between gap-3">{label}<Switch checked={settings[key]} onCheckedChange={(checked) => changeLyricPreference(key, checked)} /></Label>)}
-        {selects.map(([key, label, values]) => <div key={key} className="flex items-center justify-between gap-3">
-          <span className="text-sm">{label}</span>
-          <Select items={values.map(([value, label]) => ({ value, label }))} value={settings[key]} onValueChange={(value) => { if (value) changeLyricPreference(key, value); }}>
-            <SelectTrigger aria-label={label}><SelectValue /></SelectTrigger>
-            <SelectContent><SelectGroup>{values.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectGroup></SelectContent>
-          </Select>
-        </div>)}
-        {settings.source !== "official" && <Label className="grid gap-1.5">
-          <span>TTML 地址（用 %s 代表歌曲编号）</span>
-          <Input value={settings.ttmlUrl} onChange={(event) => changeLyricPreference("ttmlUrl", event.target.value)} />
-        </Label>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {numbers.map(([key, label, min, max, step = 1]) => <Label key={key} className="grid gap-1.5">
-            <span>{label}</span>
-            <Input type="number" min={min} max={max} step={step} defaultValue={settings[key]}
-              onBlur={(event) => {
-                const numeric = event.currentTarget.valueAsNumber;
-                const next = Number.isFinite(numeric) ? Math.max(min, Math.min(max, numeric)) : settings[key];
-                event.currentTarget.value = String(next);
-                changeLyricPreference(key, next);
-              }} />
-          </Label>)}
-        </div>
-        <Label className="grid gap-1.5">歌词字体<Input value={settings.font} placeholder="使用系统字体" onChange={(event) => changeLyricPreference("font", event.target.value)} /></Label>
-      </div>
-    </details>
-    <details className="space-y-4 rounded-lg border p-3">
-      <summary className="cursor-pointer text-sm font-medium">歌词过滤</summary>
-      <div className="space-y-3 pt-3">
-        {toggles.slice(10).map(([key, label]) => <Label key={key} className="flex items-center justify-between gap-3">
-          {label}<Switch checked={settings[key]} onCheckedChange={(checked) => changeLyricPreference(key, checked)} />
-        </Label>)}
-        <Label className="grid gap-1.5">关键词（每行一个）<Textarea value={settings.keywords} onChange={(event) => changeLyricPreference("keywords", event.target.value)} /></Label>
-        <Label className="grid gap-1.5">正则表达式（每行一个）<Textarea value={settings.regex} aria-invalid={!isValidRegex(settings.regex)} onChange={(event) => changeLyricPreference("regex", event.target.value)} /></Label>
-        {!isValidRegex(settings.regex) && <p role="alert" className="text-xs text-destructive">格式无效的正则表达式已跳过。</p>}
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => {
-            const content = JSON.stringify({ keywords: settings.keywords, regex: settings.regex, filterOfficial: settings.filterOfficial, filterTtml: settings.filterTtml }, null, 2);
-            saveFile(new Blob([content], { type: "application/json" }), "lyric-filters.json");
-          }}>导出</Button>
-          <label className="flex cursor-pointer items-center rounded-lg border px-3 text-xs focus-within:ring-2 focus-within:ring-primary">
-            导入<input type="file" accept=".json,application/json" aria-label="导入歌词过滤规则" className="sr-only" onChange={async (event) => {
-              const input = event.currentTarget;
-              const file = input.files?.[0];
-              if (!file) return;
-              try {
-                const data = importedLyricFilters.parse(JSON.parse(await file.text()));
-                for (const key of ["keywords", "regex", "filterOfficial", "filterTtml"] as const) {
-                  const value = data[key];
-                  if (value !== undefined) changeLyricPreference(key, value);
-                }
-                input.setCustomValidity("");
-              } catch {
-                input.setCustomValidity("无法读取歌词过滤配置");
-                input.reportValidity();
-              }
-              input.value = "";
-            }} />
-          </label>
-        </div>
-      </div>
-    </details>
-  </div>;
+  const id = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [importError, setImportError] = useState("");
+  const invalidRegex = !isValidRegex(settings.regex);
+
+  async function importFilters(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const data = importedLyricFilters.parse(JSON.parse(await file.text()));
+      for (const key of ["keywords", "regex", "filterOfficial", "filterTtml"] as const) {
+        const value = data[key];
+        if (value !== undefined) changeLyricPreference(key, value);
+      }
+      setImportError("");
+    } catch {
+      setImportError("无法读取歌词过滤配置");
+    }
+    input.value = "";
+  }
+
+  function toggleFields(fields: typeof toggles) {
+    return fields.map(([key, label]) => <Field key={key} orientation="horizontal">
+      <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
+      <Switch id={`${id}-${key}`} checked={settings[key]} onCheckedChange={(checked) => changeLyricPreference(key, checked)} />
+    </Field>);
+  }
+
+  return <FieldGroup className="gap-4">
+    {toggleFields(toggles.slice(0, compact ? 5 : 10))}
+    <Accordion multiple defaultValue={compact ? [] : ["appearance"]}>
+      <AccordionItem value="appearance">
+        <AccordionTrigger>歌词来源和样式</AccordionTrigger>
+        <AccordionContent>
+          <FieldGroup className="gap-4">
+            {compact && toggleFields(toggles.slice(5, 10))}
+            {selects.map(([key, label, values]) => <Field key={key} orientation="horizontal">
+              <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
+              <Select items={values.map(([value, label]) => ({ value, label }))} value={settings[key]} onValueChange={(value) => { if (value) changeLyricPreference(key, value); }}>
+                <SelectTrigger id={`${id}-${key}`} aria-label={label}><SelectValue /></SelectTrigger>
+                <SelectContent><SelectGroup>{values.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectGroup></SelectContent>
+              </Select>
+            </Field>)}
+            {settings.source !== "official" && <Field>
+              <FieldLabel htmlFor={`${id}-ttml`}>TTML 地址（用 %s 代表歌曲编号）</FieldLabel>
+              <Input id={`${id}-ttml`} value={settings.ttmlUrl} onChange={(event) => changeLyricPreference("ttmlUrl", event.target.value)} />
+            </Field>}
+            <FieldGroup className="grid gap-3 sm:grid-cols-2">
+              {numbers.map(([key, label, min, max, step = 1]) => <Field key={key}>
+                <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
+                <Input id={`${id}-${key}`} key={settings[key]} type="number" min={min} max={max} step={step} defaultValue={settings[key]}
+                  onBlur={(event) => {
+                    const numeric = event.currentTarget.valueAsNumber;
+                    const next = Number.isFinite(numeric) ? Math.max(min, Math.min(max, numeric)) : settings[key];
+                    event.currentTarget.value = String(next);
+                    changeLyricPreference(key, next);
+                  }} />
+              </Field>)}
+            </FieldGroup>
+            <Field>
+              <FieldLabel htmlFor={`${id}-font`}>歌词字体</FieldLabel>
+              <Input id={`${id}-font`} value={settings.font} placeholder="使用系统字体" onChange={(event) => changeLyricPreference("font", event.target.value)} />
+            </Field>
+          </FieldGroup>
+        </AccordionContent>
+      </AccordionItem>
+      <AccordionItem value="filters">
+        <AccordionTrigger>歌词过滤</AccordionTrigger>
+        <AccordionContent>
+          <FieldGroup className="gap-4">
+            {toggleFields(toggles.slice(10))}
+            <Field>
+              <FieldLabel htmlFor={`${id}-keywords`}>关键词（每行一个）</FieldLabel>
+              <Textarea id={`${id}-keywords`} value={settings.keywords} onChange={(event) => changeLyricPreference("keywords", event.target.value)} />
+            </Field>
+            <Field data-invalid={invalidRegex}>
+              <FieldLabel htmlFor={`${id}-regex`}>正则表达式（每行一个）</FieldLabel>
+              <Textarea id={`${id}-regex`} value={settings.regex} aria-invalid={invalidRegex} aria-describedby={invalidRegex ? `${id}-regex-error` : undefined} onChange={(event) => changeLyricPreference("regex", event.target.value)} />
+              {invalidRegex && <FieldError id={`${id}-regex-error`}>格式无效的正则表达式已跳过。</FieldError>}
+            </Field>
+            <Field>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => {
+                  const content = JSON.stringify({ keywords: settings.keywords, regex: settings.regex, filterOfficial: settings.filterOfficial, filterTtml: settings.filterTtml }, null, 2);
+                  saveFile(new Blob([content], { type: "application/json" }), "lyric-filters.json");
+                }}>导出</Button>
+                <Button size="sm" variant="outline" aria-label="导入歌词过滤规则" onClick={() => fileInput.current?.click()}>导入</Button>
+                <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(event) => { void importFilters(event.currentTarget); }} />
+              </div>
+              {importError && <FieldError>{importError}</FieldError>}
+            </Field>
+          </FieldGroup>
+        </AccordionContent>
+      </AccordionItem>
+    </Accordion>
+  </FieldGroup>;
 }
 
 function isValidRegex(content: string) {

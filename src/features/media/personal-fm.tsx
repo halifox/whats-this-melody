@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, type ReactNode } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { AudioLines, LogIn, Pause, Play, Radio, RefreshCw, SkipForward, ThumbsDown } from "lucide-react"
+import { Card, CardContent, CardDescription, CardFooter, CardTitle } from "@/components/ui/card"
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { useLibrary } from "@/features/library/library-context"
 import { usePlayer } from "@/features/player/player-context"
@@ -108,36 +111,43 @@ export function PersonalFmPage() {
     <div className="grid gap-6">
       <h1 className="text-3xl font-semibold">私人 FM</h1>
       {isRestoring ? <MediaStatus pending /> : !canManageLibrary ? (
-        <section className="grid max-w-2xl gap-3 rounded-xl border p-6">
-          <p className="text-sm text-muted-foreground">登录网易云音乐后收听私人 FM</p>
-          <Button className="justify-self-start" onClick={() => openLogin()}><LogIn />登录</Button>
-        </section>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><Radio /></EmptyMedia>
+            <EmptyTitle>登录网易云音乐后收听私人 FM</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent><Button onClick={() => openLogin()}><LogIn data-icon="inline-start" />登录</Button></EmptyContent>
+        </Empty>
       ) : (
-        <section className="flex max-w-3xl flex-wrap items-center gap-6 rounded-xl border bg-card p-5 sm:p-7">
-          <div className="grid size-32 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted sm:size-48">
-            {current?.cover ? <img className="size-full object-cover" alt="" src={current.cover} /> : <Radio className="size-12 text-muted-foreground" />}
-          </div>
-          <div className="grid min-w-0 flex-1 gap-2">
-            {current && <>
-              <h2 className="text-2xl font-semibold break-words">{current.title}</h2>
-              <p className="text-sm text-muted-foreground">{current.artists.map((artist) => artist.name).join(" / ")}</p>
-              {current.album?.name && <p className="text-sm text-muted-foreground">{current.album.name}</p>}
-            </>}
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button disabled={fm.busy} onClick={() => current ? player.toggle() : fm.refresh()}>
-                {current && active ? <Pause /> : <Play />}{current && active ? "暂停" : current ? "播放" : "开始收听"}
-              </Button>
-              {current && <>
-                <Button variant="secondary" disabled={fm.busy} onClick={() => player.next()}><SkipForward />下一首</Button>
-                <Button variant="outline" disabled={fm.busy} onClick={fm.trash}><ThumbsDown />不喜欢</Button>
-                <Button variant="outline" disabled={fm.busy} onClick={fm.refresh}><RefreshCw />换一批</Button>
-                <Button variant="ghost" onClick={() => player.exitFm()}><AudioLines />返回普通播放</Button>
-              </>}
+        <Card className="max-w-3xl">
+          <CardContent className="flex flex-wrap items-center gap-5">
+            <div className="grid size-32 shrink-0 place-items-center overflow-hidden bg-muted sm:size-48">
+              {current?.cover ? <img className="size-full object-cover" alt="" src={current.cover} /> : <Radio className="size-12 text-muted-foreground" />}
             </div>
-            <MediaStatus pending={fm.busy} error={fm.error} />
-            {current && player.status === "error" && <p role="alert" className="text-sm text-destructive">{player.error}</p>}
-          </div>
-        </section>
+            {current && <div className="min-w-0">
+              <CardTitle className="wrap-break-word"><h2>{current.title}</h2></CardTitle>
+              <CardDescription>{current.artists.map((artist) => artist.name).join(" / ")}</CardDescription>
+              {current.album?.name && <CardDescription>{current.album.name}</CardDescription>}
+            </div>}
+          </CardContent>
+          {(fm.error || (current && player.status === "error")) && (
+            <CardContent className="grid gap-2">
+              <MediaStatus pending={fm.busy} error={fm.error} />
+              {current && player.status === "error" && <MediaStatus error={new Error(player.error)} />}
+            </CardContent>
+          )}
+          <CardFooter className="flex-wrap gap-2">
+            <Button disabled={fm.busy} onClick={() => current ? player.toggle() : fm.refresh()}>
+              {fm.busy ? <Spinner data-icon="inline-start" /> : current && active ? <Pause data-icon="inline-start" /> : <Play data-icon="inline-start" />}{current && active ? "暂停" : current ? "播放" : "开始收听"}
+            </Button>
+            {current && <>
+              <Button variant="secondary" disabled={fm.busy} onClick={() => player.next()}><SkipForward data-icon="inline-start" />下一首</Button>
+              <Button variant="outline" disabled={fm.busy} onClick={fm.trash}><ThumbsDown data-icon="inline-start" />不喜欢</Button>
+              <Button variant="outline" disabled={fm.busy} onClick={fm.refresh}><RefreshCw data-icon="inline-start" />换一批</Button>
+              <Button variant="ghost" onClick={() => player.exitFm()}><AudioLines data-icon="inline-start" />返回普通播放</Button>
+            </>}
+          </CardFooter>
+        </Card>
       )}
     </div>
   )

@@ -7,6 +7,7 @@ import { MemoryNavigation } from '../../../tests/support/next-navigation'
 import { afterEach, expect, test, vi } from "vitest"
 import { readNeteaseCookie, stubNeteaseFetch } from "../../../tests/support/netease-fetch"
 import { decodeXeapiRequest, neteaseSetCookieHeader } from "../../../tests/support/netease-xeapi"
+import { Toaster } from "@/components/ui/toast"
 import { AccountControl } from "./library-controls"
 import { useLibrary } from "./library-context"
 import { LibraryProvider } from "./library-provider"
@@ -31,10 +32,12 @@ function mountLibrary() {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryNavigation>
-        <LibraryProvider>
-          <AccountControl />
-          <LikeSong />
-        </LibraryProvider>
+        <Toaster>
+          <LibraryProvider>
+            <AccountControl />
+            <LikeSong />
+          </LibraryProvider>
+        </Toaster>
       </MemoryNavigation>
     </QueryClientProvider>,
   )

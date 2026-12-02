@@ -1,10 +1,14 @@
 import { useContext, useState } from "react"
-import { FileDown, ListEnd, ListPlus, ListTodo, Trash2 } from "lucide-react"
+import { FileDown, ListEnd, ListPlus, ListTodo, Search, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Field, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { LibraryContext } from "@/features/library/library-context"
 import { DownloadTracksButton, saveFile } from "@/features/now-playing/downloads"
 import { usePlayer, type PlayerTrack } from "@/features/player/player-context"
@@ -21,7 +25,7 @@ export function BatchSongActions({ tracks, onAddToPlaylist, onRemoveFromPlaylist
       <DialogTrigger render={<Button variant="outline" size="sm" />} disabled={!tracks.length}>
         <ListTodo data-icon="inline-start" />批量操作
       </DialogTrigger>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
         <BatchSongSelection tracks={tracks} onAddToPlaylist={onAddToPlaylist} onRemoveFromPlaylist={onRemoveFromPlaylist} />
       </DialogContent>
     </Dialog>
@@ -74,7 +78,10 @@ function BatchSongSelection({ tracks, onAddToPlaylist, onRemoveFromPlaylist }: B
       </DialogHeader>
       <Field>
         <FieldLabel htmlFor="batch-song-filter">筛选歌曲</FieldLabel>
-        <Input id="batch-song-filter" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="输入歌名、歌手或专辑" />
+        <InputGroup>
+          <InputGroupInput id="batch-song-filter" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="输入歌名、歌手或专辑" />
+          <InputGroupAddon><Search /></InputGroupAddon>
+        </InputGroup>
       </Field>
       <div className="flex items-center gap-2">
         <Button variant="outline" size="sm" disabled={!shown.length} onClick={() => setSelection(shown, !allShownSelected)}>
@@ -82,16 +89,39 @@ function BatchSongSelection({ tracks, onAddToPlaylist, onRemoveFromPlaylist }: B
         </Button>
         <Button variant="ghost" size="sm" disabled={!selected.length} onClick={() => { setSelectedKeys(new Set()); setFeedback("") }}>清空选择</Button>
       </div>
-      <fieldset className="max-h-60 min-w-0 overflow-y-auto">
-        <legend className="sr-only">歌曲选择</legend>
-        {shown.length ? shown.map((track) => (
-          <label key={trackKey(track)} className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-muted">
-            <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={selectedKeys.has(trackKey(track))} onChange={(event) => setSelection([track], event.target.checked)} />
-            <span className="min-w-0 truncate text-sm">{trackInfo(track)}</span>
-          </label>
-        )) : <p className="py-2 text-sm text-muted-foreground">没有符合筛选条件的歌曲。</p>}
-      </fieldset>
-      {feedback && <p role="status" className="text-sm">{feedback}</p>}
+      <FieldSet>
+        <FieldLegend className="sr-only">歌曲选择</FieldLegend>
+        {shown.length ? <div className="max-h-60 min-w-0 overflow-y-auto">
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-12">选择</TableHead>
+                <TableHead>歌曲</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((track) => {
+                const key = trackKey(track)
+                const id = `batch-song-${key}`
+                return <TableRow key={key} data-state={selectedKeys.has(key) ? "selected" : undefined}>
+                  <TableCell>
+                    <Checkbox id={id} checked={selectedKeys.has(key)} onCheckedChange={(checked) => setSelection([track], checked)} />
+                  </TableCell>
+                  <TableCell>
+                    <FieldLabel htmlFor={id} className="block cursor-pointer truncate" title={trackInfo(track)}>{trackInfo(track)}</FieldLabel>
+                  </TableCell>
+                </TableRow>
+              })}
+            </TableBody>
+          </Table>
+        </div> : <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><Search /></EmptyMedia>
+            <EmptyTitle>没有符合筛选条件的歌曲。</EmptyTitle>
+          </EmptyHeader>
+        </Empty>}
+      </FieldSet>
+      {feedback && <Alert role="status"><AlertDescription>{feedback}</AlertDescription></Alert>}
       <DialogFooter className="flex-wrap">
         <Button size="sm" variant="outline" disabled={!selected.length} onClick={() => { player.enqueue(selected); setFeedback("已加入播放队列") }}>
           <ListEnd data-icon="inline-start" />加入队列

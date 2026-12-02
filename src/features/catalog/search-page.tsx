@@ -1,17 +1,22 @@
 'use client'
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { ChevronRightIcon } from "lucide-react"
 import { useContext } from "react"
 import Link from "next/link"
 import { useSearchParams, usePathname } from "next/navigation"
 import { parseAsString, useQueryState } from "nuqs"
 
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
+import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { LibraryContext } from "@/features/library/library-context"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
-import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover } from "./catalog-content"
+import { ArtistAvatar, CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover } from "./catalog-content"
 import { catalogCover, catalogHref, type CatalogEntry } from "./catalog-model"
 
 const searchTypes = {
@@ -83,43 +88,58 @@ export function SearchPage() {
   const entries = category === "songs" ? [] : pages.flatMap(({ result }) => result?.[searchTypes[category].entries] ?? [])
   const total = pages[0]?.result?.[selected.count]
 
+  const related = category === "songs" ? matches.data ?? [] : []
+
   return (
     <section className="flex flex-col gap-5">
-      <header>
-        <h1 className="text-3xl font-semibold tracking-tight">搜索「{keyword}」</h1>
-        {typeof total === "number" && <p className="mt-1 text-sm text-muted-foreground">共 {total.toLocaleString()} 个结果</p>}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="min-w-0 break-words text-3xl font-semibold tracking-tight">搜索「{keyword}」</h1>
+        {typeof total === "number" && <Badge variant="secondary">共 {total.toLocaleString()} 个结果</Badge>}
       </header>
       <CatalogTabs root="/search" tabs={tabs} query={searchParams} />
-      {category === "songs" && Boolean(matches.data?.length) && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">相关歌手与专辑</h2>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {matches.data?.map(({ entry, kind, description }) => (
-              <li key={`${kind}-${entry.id}`}>
-                <Link href={catalogHref(kind, entry.id)} className="flex min-w-0 items-center gap-3 rounded-lg border p-2 hover:bg-muted">
-                  <Cover url={catalogCover(entry)} className={`size-10 ${kind === "artist" ? "rounded-full" : "rounded-md"}`} />
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{entry.name}</span>
-                    <span className="text-xs text-muted-foreground">{description}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <CatalogState pending={results.isPending} error={results.isError && !pages.length ? results.error : null} empty={!tracks.length && !entries.length} retry={results.refetch}>
-        {"kind" in selected
-          ? <CatalogGrid entries={entries} kind={selected.kind} />
-          : <CatalogTracks tracks={tracks} />}
-        {results.hasNextPage && (
-          <div className="flex justify-center">
-            <Button variant="outline" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()}>
-              {results.isFetchingNextPage ? "正在加载" : results.isFetchNextPageError ? "重试加载" : "加载更多"}
-            </Button>
-          </div>
+      <div className={cn("grid items-start gap-5", related.length > 0 && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
+        {related.length > 0 && (
+          <aside className="xl:order-last">
+            <Card size="sm">
+              <CardHeader><CardTitle><h2>相关歌手与专辑</h2></CardTitle></CardHeader>
+              <CardContent>
+                <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+                  {related.map(({ entry, kind, description }) => (
+                    <li key={`${kind}-${entry.id}`} className="min-w-0">
+                      <Item variant="muted" size="sm" render={<Link href={catalogHref(kind, entry.id)} />}>
+                        <ItemMedia>
+                          {kind === "artist"
+                            ? <ArtistAvatar url={catalogCover(entry)} />
+                            : <Cover url={catalogCover(entry)} className="size-8 rounded-md" />}
+                        </ItemMedia>
+                        <ItemContent className="min-w-0">
+                          <ItemTitle className="min-w-0"><span className="truncate">{entry.name}</span></ItemTitle>
+                          <ItemDescription>{description}</ItemDescription>
+                        </ItemContent>
+                        <ItemActions><ChevronRightIcon className="size-4" aria-hidden /></ItemActions>
+                      </Item>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          </aside>
         )}
-      </CatalogState>
+        <div className="flex min-w-0 flex-col gap-4">
+          <CatalogState pending={results.isPending} error={results.isError && !pages.length ? results.error : null} empty={!tracks.length && !entries.length} retry={results.refetch}>
+            {"kind" in selected
+              ? <CatalogGrid entries={entries} kind={selected.kind} />
+              : <CatalogTracks tracks={tracks} />}
+            {results.hasNextPage && (
+              <div className="flex justify-center">
+                <Button variant="outline" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()}>
+                  {results.isFetchingNextPage ? "正在加载" : results.isFetchNextPageError ? "重试加载" : "加载更多"}
+                </Button>
+              </div>
+            )}
+          </CatalogState>
+        </div>
+      </div>
     </section>
   )
 }

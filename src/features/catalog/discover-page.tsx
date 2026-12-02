@@ -5,8 +5,12 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { createParser, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs"
 
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
@@ -122,24 +126,30 @@ function DiscoverToplists() {
       {official.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="text-xl font-semibold">官方榜</h2>
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
             {official.map((entry) => (
-              <li key={entry.id}>
-                <Link href={catalogHref("playlist", entry.id)} className="flex h-full items-start gap-3 rounded-lg border p-3 hover:bg-muted">
-                  <Cover url={catalogCover(entry)} className="size-16 rounded-md" />
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <h3 className="truncate text-sm font-semibold">{entry.name}</h3>
-                    {entry.updateFrequency && <p className="text-xs text-muted-foreground">{entry.updateFrequency}</p>}
+              <li key={entry.id} className="min-w-0">
+                <Link href={catalogHref("playlist", entry.id)} className="group block h-full rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+                  <Card size="sm" className="h-full">
+                    <CardHeader className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                      <Cover url={catalogCover(entry)} className="size-14 rounded-md" />
+                      <div className="min-w-0">
+                        <CardTitle><h3 className="truncate group-hover:underline">{entry.name}</h3></CardTitle>
+                        {entry.updateFrequency && <Badge variant="secondary">{entry.updateFrequency}</Badge>}
+                      </div>
+                    </CardHeader>
                     {!!entry.tracks?.length && (
-                      <ol className="flex min-w-0 list-decimal flex-col gap-0.5 pl-4 text-xs text-muted-foreground">
-                        {entry.tracks.slice(0, 3).map(({ first, second }) => (
-                          <li className="min-w-0" key={`${first}-${second}`}>
-                            <span className="block truncate">{first} · {second}</span>
-                          </li>
-                        ))}
-                      </ol>
+                      <CardContent>
+                        <ol className="flex min-w-0 list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground">
+                          {entry.tracks.slice(0, 3).map(({ first, second }) => (
+                            <li className="min-w-0" key={`${first}-${second}`}>
+                              <span className="block truncate">{first} · {second}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </CardContent>
                     )}
-                  </div>
+                  </Card>
                 </Link>
               </li>
             ))}
@@ -236,12 +246,15 @@ function DiscoverNewMusic() {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <Filter label="新音乐类型" value={songs ? "1" : "0"}
-          options={[{ value: "0", label: "新碟上架" }, { value: "1", label: "新歌速递" }]}
-          onChange={(type) => void setFilters({ type: type === "1" ? "1" : "0", area: region })} />
-        <Filter label="地区" value={String(region)}
-          options={newRegions.map(({ name }, index) => ({ value: String(index), label: name }))}
-          onChange={(area) => void setFilters({ type, area: Number(area) })} />
+        <ToggleGroup aria-label="新音乐类型" variant="outline" value={[type]}
+          onValueChange={([next]) => { if (next === "0" || next === "1") void setFilters({ type: next, area: region }) }}>
+          <ToggleGroupItem value="0">新碟上架</ToggleGroupItem>
+          <ToggleGroupItem value="1">新歌速递</ToggleGroupItem>
+        </ToggleGroup>
+        <ToggleGroup aria-label="地区" variant="outline" value={[String(region)]}
+          onValueChange={([next]) => { if (next !== undefined) void setFilters({ type, area: Number(next) }) }}>
+          {newRegions.map(({ name }, index) => <ToggleGroupItem key={name} value={String(index)}>{name}</ToggleGroupItem>)}
+        </ToggleGroup>
       </div>
       <CatalogState pending={music.isPending} error={music.isError && !pages.length ? music.error : null} empty={!tracks.length && !albums.length} retry={music.refetch}>
         {songs ? <CatalogTracks tracks={tracks} /> : <CatalogGrid entries={albums} kind="album" />}
@@ -260,8 +273,11 @@ export function DiscoverPage() {
 
   return (
     <section className="flex flex-col gap-5">
-      <h1 className="text-3xl font-semibold tracking-tight">发现音乐</h1>
-      <CatalogTabs root="/discover" tabs={tabs} />
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-semibold tracking-tight">发现音乐</h1>
+        <CatalogTabs root="/discover" tabs={tabs} />
+      </header>
+      <Separator />
       <View />
     </section>
   )

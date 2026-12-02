@@ -8,6 +8,8 @@ import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
 import { LibraryResourceAction, PlaylistLibraryActions } from "@/features/library/library-controls"
 import { useLibrary } from "@/features/library/library-context"
@@ -21,7 +23,7 @@ import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 import { getNeteaseCookie } from "@/lib/netease-session"
 
-import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover } from "./catalog-content"
+import { ArtistAvatar, CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover } from "./catalog-content"
 import { catalogCover, type CatalogEntry } from "./catalog-model"
 import { fetchPlaylistTracks, type PlaylistDetail } from "./playlist-queries"
 
@@ -47,14 +49,30 @@ export function ResourceHeader({
   artist?: boolean
 }) {
   return (
-    <header className="flex flex-col items-start gap-5 sm:flex-row sm:items-end sm:gap-6">
-      <Cover url={cover} className={`size-36 sm:size-48 ${artist ? "rounded-full" : "rounded-xl"}`} />
-      <div className="flex min-w-0 flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{name}</h1>
-        {details && <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{details}</div>}
-        {description && <p className="max-h-32 max-w-3xl overflow-auto whitespace-pre-line text-sm text-muted-foreground">{description}</p>}
-        {actions && <div className="flex flex-wrap items-center gap-2 pt-1">{actions}</div>}
-      </div>
+    <header>
+      <Card>
+        <div className="grid items-start gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
+          <CardContent>
+            {artist
+              ? <ArtistAvatar url={cover} className="size-28 sm:size-40" />
+              : <Cover url={cover} className="size-28 rounded-lg sm:size-40" />}
+          </CardContent>
+          <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
+            <CardHeader>
+              <CardTitle><h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">{name}</h1></CardTitle>
+              {details && <CardDescription className="flex flex-wrap items-center gap-2">{details}</CardDescription>}
+            </CardHeader>
+            {description && (
+              <CardContent>
+                <ScrollArea className="max-h-28 [&_[data-slot=scroll-area-viewport]]:max-h-28">
+                  <p className="whitespace-pre-line break-words pr-3 text-sm text-muted-foreground">{description}</p>
+                </ScrollArea>
+              </CardContent>
+            )}
+          </div>
+        </div>
+        {actions && <CardFooter className="flex-wrap gap-2">{actions}</CardFooter>}
+      </Card>
     </header>
   )
 }

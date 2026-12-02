@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from "react"
 import { useForm } from "@tanstack/react-form"
 import { z } from "zod"
 import { useQuery } from "@tanstack/react-query"
+import { CircleAlert, RefreshCw } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Card, CardContent, CardFooter } from "@/components/ui/card"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -88,12 +94,20 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
   }, [attempt])
 
   return (
-    <div className="flex flex-col items-center gap-3 py-3">
-      {qr.key && <div className="rounded-md bg-white p-3"><QRCodeSVG value={`https://music.163.com/login?codekey=${qr.key}`} size={160} title="网易云音乐登录二维码" /></div>}
-      <p role={qr.error ? "alert" : "status"}>{qr.error ?? (qr.key ? qrTips[qr.status] : "正在获取二维码…")}</p>
-      {qr.status === 802 && qr.nickname && <p>{qr.nickname}</p>}
-      <Button variant="outline" onClick={() => { setQR({ status: 801 }); setAttempt(attempt + 1) }}>刷新二维码</Button>
-    </div>
+    <Card>
+      <CardContent className="flex flex-col items-center gap-3 text-center">
+        {qr.key ? <QRCodeSVG className="rounded-md" value={`https://music.163.com/login?codekey=${qr.key}`} size={176} marginSize={4}
+          title="网易云音乐登录二维码" /> : !qr.error && <Skeleton className="size-44" />}
+        {qr.error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{qr.error}</AlertDescription></Alert>
+          : <p className="text-muted-foreground" role="status">{qr.key ? qrTips[qr.status] : "正在获取二维码…"}</p>}
+        {qr.status === 802 && qr.nickname && <p>{qr.nickname}</p>}
+      </CardContent>
+      <CardFooter className="justify-center">
+        <Button variant="outline" onClick={() => { setQR({ status: 801 }); setAttempt(attempt + 1) }}>
+          <RefreshCw data-icon="inline-start" />刷新二维码
+        </Button>
+      </CardFooter>
+    </Card>
   )
 }
 
@@ -118,6 +132,9 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
     }).then(({ data }) => data),
     staleTime: Infinity,
   })
+  const countryOptions = countries?.data?.length
+    ? countries.data.flatMap((group) => group.countryList.map(({ zh, code }) => ({ label: `${zh} (+${code})`, value: String(code) })))
+    : [{ label: "中国 (+86)", value: "86" }]
   useEffect(() => () => abortRef.current?.abort(), [])
   useEffect(() => {
     if (remaining <= 0) return
@@ -185,13 +202,13 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
             <FieldLabel htmlFor="library-phone">手机号</FieldLabel>
             <div className="flex gap-2">
               <form.Field name="ctcode">
-                {(countryField) => <Select name={countryField.name} value={countryField.state.value} onValueChange={(value) => {
+                {(countryField) => <Select items={countryOptions} name={countryField.name} value={countryField.state.value} onValueChange={(value) => {
                   if (value) countryField.handleChange(value)
                 }}>
                   <SelectTrigger aria-label="国家或地区区号" className="max-w-40" onBlur={countryField.handleBlur}>
                     <SelectValue>+{countryField.state.value}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent alignItemWithTrigger={false}>
                     {!(countries?.data?.length) && <SelectGroup><SelectItem value="86">中国 (+86)</SelectItem></SelectGroup>}
                     {countries?.data?.map((group) => <SelectGroup key={group.label}>
                       <SelectLabel>{group.label}</SelectLabel>
@@ -209,25 +226,30 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
         <form.Field name="captcha" validators={{ onSubmit: captchaSchema }}>
           {(field) => <Field data-invalid={!field.state.meta.isValid}>
             <FieldLabel htmlFor="library-captcha">验证码</FieldLabel>
-            <div className="flex gap-2">
-              <Input id="library-captcha" name={field.name} inputMode="numeric" autoComplete="one-time-code" value={field.state.value}
+            <InputGroup>
+              <InputGroupInput id="library-captcha" name={field.name} inputMode="numeric" autoComplete="one-time-code" value={field.state.value}
                 onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.target.value.trim())}
                 aria-invalid={!field.state.meta.isValid} aria-describedby={!field.state.meta.isValid ? "library-phone-error" : undefined} required />
-              <form.Subscribe selector={(state) => state.isSubmitting}>
-                {(submitting) => <Button type="button" variant="outline" disabled={sending || submitting || remaining > 0} onClick={() => void sendCaptcha()}>
-                  {remaining ? `${remaining} 秒后重发` : "获取验证码"}
-                </Button>}
-              </form.Subscribe>
-            </div>
+              <InputGroupAddon align="inline-end">
+                <form.Subscribe selector={(state) => state.isSubmitting}>
+                  {(submitting) => <InputGroupButton disabled={sending || submitting || remaining > 0} onClick={() => void sendCaptcha()}>
+                    {sending && <Spinner data-icon="inline-start" />}
+                    {remaining ? `${remaining} 秒后重发` : "获取验证码"}
+                  </InputGroupButton>}
+                </form.Subscribe>
+              </InputGroupAddon>
+            </InputGroup>
           </Field>}
         </form.Field>
         <form.Subscribe selector={(state) => state.fieldMeta.phone?.errors[0] ?? state.fieldMeta.captcha?.errors[0]}>
           {(error) => <FieldError id="library-phone-error" errors={error ? [error] : undefined} />}
         </form.Subscribe>
-        {message && <FieldDescription role="status">{message}</FieldDescription>}
+        {message && (message === "验证码已发送"
+          ? <FieldDescription role="status">{message}</FieldDescription>
+          : <Alert variant="destructive"><CircleAlert /><AlertDescription>{message}</AlertDescription></Alert>)}
       </FieldGroup>
       <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(submitting) => <Button disabled={sending || submitting} type="submit">登录</Button>}
+        {(submitting) => <Button disabled={sending || submitting} type="submit">{submitting && <Spinner data-icon="inline-start" />}登录</Button>}
       </form.Subscribe>
     </form>
   )
@@ -292,7 +314,7 @@ function ManualLogin({ mode, onLogin }: { mode: "uid" | "cookie"; onLogin: SaveL
         </form.Field>
       </FieldGroup>
       <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(submitting) => <Button disabled={submitting} type="submit">登录</Button>}
+        {(submitting) => <Button disabled={submitting} type="submit">{submitting && <Spinner data-icon="inline-start" />}登录</Button>}
       </form.Subscribe>
     </form>
   )
@@ -302,13 +324,13 @@ export function LoginDialog({ adding, onClose, onLogin }: { adding: boolean; onC
   const [mode, setMode] = useState<LoginMode>("qr")
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{adding ? "添加账号" : "登录网易云音乐"}</DialogTitle>
           <DialogDescription>选择登录方式</DialogDescription>
         </DialogHeader>
         <Tabs value={mode} onValueChange={(value) => setMode(value as LoginMode)}>
-          <TabsList aria-label="登录方式" className="w-full">
+          <TabsList aria-label="登录方式" className="w-full" variant="line">
             <TabsTrigger value="qr">扫码</TabsTrigger>
             <TabsTrigger value="phone">手机号</TabsTrigger>
             {!adding && <TabsTrigger value="uid">UID</TabsTrigger>}

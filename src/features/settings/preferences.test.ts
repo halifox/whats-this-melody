@@ -17,7 +17,13 @@ describe('browser preferences', () => {
   it('restores application defaults and deletes the stored overrides', () => {
     updatePreferences({ theme: 'dark' })
     resetPreferences()
-    expect(getPreferences().theme).toBe('system')
+    expect(getPreferences()).toMatchObject({
+      theme: 'system',
+      routeAnimation: 'none',
+      playerBackgroundType: 'none',
+      playerFollowCoverColor: false,
+      dynamicCover: false,
+    })
     expect(localStorage.getItem('music.preferences')).toBeNull()
   })
 })
@@ -28,6 +34,10 @@ it('reads existing plain JSON from another tab and defaults only invalid fields'
     theme: 'dark',
     songLevel: 'jysurround',
     audioEngine: 'ffmpeg',
+    routeAnimation: 'slide',
+    playerBackgroundType: 'animation',
+    playerFollowCoverColor: true,
+    dynamicCover: true,
     lastfm: { username: 'listener', enabled: 'invalid' },
     playlistPageElements: { tags: false },
     sidebarHidden: 'invalid',
@@ -36,6 +46,10 @@ it('reads existing plain JSON from another tab and defaults only invalid fields'
   expect(getPreferences()).toMatchObject({
     theme: 'dark',
     songLevel: 'vivid',
+    routeAnimation: 'slide',
+    playerBackgroundType: 'animation',
+    playerFollowCoverColor: true,
+    dynamicCover: true,
     lastfm: { username: 'listener', enabled: false },
     playlistPageElements: { tags: false, creator: true, time: true, description: true },
     sidebarHidden: [],

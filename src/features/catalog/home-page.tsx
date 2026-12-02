@@ -4,6 +4,10 @@ import { useQuery } from "@tanstack/react-query"
 import { CalendarDaysIcon, ChevronRightIcon, HeartIcon, RadioIcon } from "lucide-react"
 import Link from "next/link"
 
+import { buttonVariants } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item"
+import { cn } from "cn"
 import { useLibrary } from "@/features/library/library-context"
 import { usePreferences } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
@@ -85,13 +89,13 @@ function HomeRecommendations({ section }: { section: HomeSection }) {
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">{definition.heading}</h2>
         {definition.path && (
-          <Link href={definition.path} className="flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground">
-            查看全部 <ChevronRightIcon className="size-4" aria-hidden />
+          <Link href={definition.path} className={buttonVariants({ size: "sm", variant: "ghost" })}>
+            查看全部 <ChevronRightIcon data-icon="inline-end" />
           </Link>
         )}
       </div>
       <CatalogState pending={result.isPending} error={result.error} empty={!result.data?.length} retry={result.refetch}>
-        <CatalogGrid entries={result.data ?? []} kind={definition.kind} />
+        <CatalogGrid entries={result.data ?? []} kind={definition.kind} shelf />
       </CatalogState>
     </section>
   )
@@ -104,28 +108,39 @@ export function HomePage() {
   const greeting = hour < 6 ? "夜深了" : hour < 12 ? "早上好" : hour < 18 ? "下午好" : "晚上好"
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       {showHomeGreeting && (
-        <header className="rounded-xl bg-gradient-to-br from-accent to-muted px-6 py-8 sm:px-8">
-          <h1 className="text-4xl font-semibold tracking-tight">{greeting}{profile ? `，${profile.name}` : ""}</h1>
+        <header>
+          <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">{greeting}{profile ? `，${profile.name}` : ""}</h1>
         </header>
       )}
-      {profile && (
-        <nav aria-label="我的音乐" className="grid gap-3 sm:grid-cols-3">
-          {[
-            { href: "/daily-songs", label: "每日推荐", icon: CalendarDaysIcon, show: canManageLibrary },
-            { href: "/like-songs", label: "我喜欢的音乐", icon: HeartIcon, show: true },
-            { href: "/personal-fm", label: "私人 FM", icon: RadioIcon, show: canManageLibrary },
-          ].filter(({ show }) => show).map(({ href, label, icon: Icon }) => (
-            <Link key={href} href={href} className="flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium hover:bg-muted">
-              <Icon size={17} aria-hidden />{label}
-            </Link>
+      <div className={cn("grid gap-6", profile && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
+        {profile && (
+          <nav aria-labelledby="home-library-title" className="xl:order-last">
+            <Card>
+              <CardHeader><CardTitle><h2 id="home-library-title">我的音乐</h2></CardTitle></CardHeader>
+              <CardContent className="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
+                {[
+                  { href: "/daily-songs", label: "每日推荐", icon: CalendarDaysIcon, show: canManageLibrary },
+                  { href: "/like-songs", label: "我喜欢的音乐", icon: HeartIcon, show: true },
+                  { href: "/personal-fm", label: "私人 FM", icon: RadioIcon, show: canManageLibrary },
+                ].filter(({ show }) => show).map(({ href, label, icon: Icon }) => (
+                  <Item key={href} variant="muted" size="sm" render={<Link href={href} />}>
+                    <ItemMedia variant="icon"><Icon aria-hidden /></ItemMedia>
+                    <ItemContent><ItemTitle>{label}</ItemTitle></ItemContent>
+                    <ItemActions><ChevronRightIcon className="size-4" aria-hidden /></ItemActions>
+                  </Item>
+                ))}
+              </CardContent>
+            </Card>
+          </nav>
+        )}
+        <div className="flex min-w-0 flex-col gap-7">
+          {homePageSections.filter(({ visible, key }) => visible && Object.hasOwn(home, key)).map(({ key }) => (
+            <HomeRecommendations key={key} section={key} />
           ))}
-        </nav>
-      )}
-      {homePageSections.filter(({ visible, key }) => visible && Object.hasOwn(home, key)).map(({ key }) => (
-        <HomeRecommendations key={key} section={key} />
-      ))}
+        </div>
+      </div>
     </div>
   )
 }

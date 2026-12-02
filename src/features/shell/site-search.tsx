@@ -1,13 +1,16 @@
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
 import { Clock3, Search, TrendingUp, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { createSerializer, parseAsString, useQueryState } from 'nuqs'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { Kbd } from '@/components/ui/kbd'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { Separator } from '@/components/ui/separator'
 import { usePreferences } from '@/features/settings/preferences'
 import { neteaseAxios as axios } from '@/lib/browser-http'
 import { localJsonStorage, onLocalStorageChange } from '@/lib/local-storage'
@@ -60,6 +63,8 @@ export function SiteSearch() {
   const [debounced, setDebounced] = useState('')
   const [initialKeyword] = useState(keyword)
   const field = useRef<HTMLInputElement>(null)
+  const triggerId = useId()
+  const panel = useRef<HTMLDivElement>(null)
 
   const defaultSearch = useQuery({
     queryKey: ['search-default', preferences.realIP, preferences.useRealIP],
@@ -125,9 +130,9 @@ export function SiteSearch() {
   }
 
   return (
-    <form role="search" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} className="relative z-20 w-full min-w-0 sm:max-w-sm"
+    <form role="search" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} className="w-full min-w-0 sm:max-w-sm"
       onBlur={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget)) return
+        if (event.currentTarget.contains(event.relatedTarget) || panel.current?.contains(event.relatedTarget)) return
         setFocused(false)
         if (preferences.searchInputBehavior === 'clear') form.setFieldValue('keyword', '')
         else if (preferences.searchInputBehavior === 'sync') form.setFieldValue('keyword', keyword)
@@ -139,52 +144,68 @@ export function SiteSearch() {
           field.current?.blur()
         }
       }}>
-      <InputGroup className="h-10 rounded-full border-transparent bg-muted/80 px-1 focus-within:bg-background">
-        <InputGroupAddon>
-          <Search aria-hidden="true" className="size-4" />
-        </InputGroupAddon>
-        <form.Field name="keyword">
-          {(keywordField) => (
-            <InputGroupInput
-              ref={field} aria-label="搜索音乐" autoComplete="off" spellCheck={false} value={keywordField.state.value}
-              placeholder={defaultKeyword?.showKeyword || '搜索歌曲、歌手或播客'} data-shell-search
-              onFocus={onFocus} onBlur={keywordField.handleBlur}
-              onChange={(event) => keywordField.handleChange(event.currentTarget.value)}
-            />
-          )}
-        </form.Field>
-        <InputGroupAddon align="inline-end" className="hidden sm:flex">
-          {input ? <Button type="button" variant="ghost" size="icon-xs" aria-label="清空搜索" onClick={() => { form.setFieldValue('keyword', ''); field.current?.focus() }}><X /></Button>
-            : <kbd className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">/</kbd>}
-        </InputGroupAddon>
-      </InputGroup>
-      {showPanel && (
-        <div className="absolute inset-x-0 top-[calc(100%+0.5rem)] max-h-[65dvh] overflow-y-auto rounded-2xl border bg-popover p-2 text-popover-foreground shadow-xl shadow-black/10">
+      <Popover open={showPanel} triggerId={triggerId}>
+        <PopoverTrigger id={triggerId} nativeButton={false} tabIndex={-1} render={<InputGroup role="group" />}>
+          <InputGroupAddon>
+            <Search aria-hidden="true" />
+          </InputGroupAddon>
+          <form.Field name="keyword">
+            {(keywordField) => (
+              <InputGroupInput
+                ref={field} aria-label="搜索音乐" autoComplete="off" spellCheck={false} value={keywordField.state.value}
+                placeholder={defaultKeyword?.showKeyword || '搜索歌曲、歌手或播客'} data-shell-search
+                onFocus={onFocus} onBlur={keywordField.handleBlur}
+                onChange={(event) => keywordField.handleChange(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ArrowDown') return
+                  const firstAction = panel.current?.querySelector('button')
+                  if (!showPanel || !firstAction) return
+                  event.preventDefault()
+                  firstAction.focus()
+                }}
+              />
+            )}
+          </form.Field>
+          <InputGroupAddon align="inline-end" className="hidden sm:flex">
+            {input ? <Button type="button" variant="ghost" size="icon-xs" aria-label="清空搜索" onClick={() => { form.setFieldValue('keyword', ''); field.current?.focus() }}><X aria-hidden="true" /></Button>
+              : <Kbd>/</Kbd>}
+          </InputGroupAddon>
+        </PopoverTrigger>
+        <PopoverContent align="start" initialFocus={false} finalFocus={false}
+          ref={panel} className="max-h-[65dvh] w-(--anchor-width) overflow-y-auto">
+          <PopoverTitle className="sr-only">搜索建议</PopoverTitle>
           {typed ? suggestionTerms.map(({ keyword: term }) => (
-            <Button type="button" variant="ghost" className="w-full justify-start" key={term} onClick={() => selectTerm(term)}><Search />{term}</Button>
+            <Button type="button" variant="ghost" className="w-full justify-start" key={term} onClick={() => selectTerm(term)}>
+              <Search data-icon="inline-start" />{term}
+            </Button>
           )) : <>
             {showsHistory && <>
-              <div className="flex items-center justify-between px-2 py-1">
-                <span className="text-xs font-semibold text-muted-foreground">最近搜索</span>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-medium">最近搜索</h2>
                 <Button type="button" variant="ghost" size="xs" onClick={clearHistory}>清除</Button>
               </div>
-              <div className="flex flex-wrap gap-1 px-2 pb-2">
-                {history.map((term) => <Button key={term} type="button" variant="secondary" size="sm" className="max-w-full" onClick={() => selectTerm(term)}><Clock3 /><span className="truncate">{term}</span></Button>)}
+              <div className="flex flex-wrap gap-1">
+                {history.map((term) => <Button key={term} type="button" variant="secondary" size="sm" className="max-w-full" onClick={() => selectTerm(term)}><Clock3 data-icon="inline-start" /><span className="truncate">{term}</span></Button>)}
               </div>
             </>}
             {hotTerms.length > 0 && <>
-              <div className="px-2 py-2 text-xs font-semibold text-muted-foreground">热搜榜</div>
-              {hotTerms.map(({ searchWord }, index) => (
-                <Button type="button" variant="ghost" key={searchWord} className="w-full justify-start" onClick={() => selectTerm(searchWord)}>
-                  <span className="w-5 text-center text-xs tabular-nums text-muted-foreground">{index + 1}</span>
-                  <span className="truncate">{searchWord}</span>
-                  {index < 3 && <TrendingUp className="ml-auto text-primary" />}
-                </Button>
-              ))}
+              {showsHistory && <Separator />}
+              <h2 className="text-sm font-medium">热搜榜</h2>
+              <ol className="flex flex-col gap-1">
+                {hotTerms.map(({ searchWord }, index) => (
+                  <li key={searchWord}>
+                    <Button type="button" variant="ghost" className="w-full justify-start" onClick={() => selectTerm(searchWord)}>
+                      <span className="w-5 text-center tabular-nums text-muted-foreground">{index + 1}</span>
+                      <span className="truncate">{searchWord}</span>
+                      {index < 3 && <TrendingUp data-icon="inline-end" className="ml-auto" />}
+                    </Button>
+                  </li>
+                ))}
+              </ol>
             </>}
           </>}
-        </div>
-      )}
+        </PopoverContent>
+      </Popover>
     </form>
   )
 }

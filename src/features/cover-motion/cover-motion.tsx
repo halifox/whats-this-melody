@@ -66,7 +66,7 @@ function CoverVideo({ url }: { url: string }) {
       autoPlay
       muted
       playsInline
-      className={cn("pointer-events-none absolute inset-0 size-full object-cover transition-opacity duration-500", playing ? "opacity-100" : "opacity-0")}
+      className={cn("pointer-events-none absolute inset-0 size-full object-cover motion-safe:transition-opacity motion-safe:duration-500", playing ? "opacity-100" : "opacity-0")}
       src={url}
       onPlaying={() => setPlaying(true)}
       onError={() => {

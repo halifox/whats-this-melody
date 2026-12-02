@@ -1,7 +1,13 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ListMusic, LoaderCircle, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, ThumbsDown, LogOut, RefreshCw, Volume2, VolumeX, X } from "lucide-react";
-import { Slider as SliderPrimitive } from "@base-ui/react/slider";
+import { ArrowDown, ArrowUp, ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, ThumbsDown, LogOut, RefreshCw, Volume2, VolumeX, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Slider } from "@/components/ui/slider";
+import { Spinner } from "@/components/ui/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -34,22 +40,22 @@ export function Transport({ className = "", expanded = false }: { className?: st
   const responsive = expanded ? "inline-flex" : "hidden sm:inline-flex";
   const repeatLabel = { off: "顺序播放", all: "列表循环", one: "单曲循环" }[repeat];
   return (
-    <div className={`flex items-center justify-center gap-1.5 sm:gap-2 ${className}`} aria-label="播放控制">
+    <div className={cn("flex items-center justify-center gap-1", className)} aria-label="播放控制">
       {mode === "fm" && <FmTransportActions expanded={expanded} />}
-      {showQueueModes && <Button size="icon" variant="ghost" className={`${responsive} ${shuffle ? "text-primary" : "text-muted-foreground"}`} aria-label="随机播放" aria-pressed={shuffle} title="随机播放" onClick={() => setShuffle(!shuffle)}><Shuffle /></Button>}
-      {mode === "normal" && <Button size="icon" variant="ghost" className={responsive} disabled={!current} aria-label="上一首" title="上一首" onClick={() => { void previous(); }}><SkipBack className="fill-current" /></Button>}
-      <Button size="icon-lg" className="size-10 rounded-full" disabled={!current || status === "loading"} aria-label={playing ? "暂停" : "播放"} title={playing ? "暂停" : "播放"} onClick={() => { void toggle(); }}>
-        {status === "loading" ? <LoaderCircle className="animate-spin" /> : playing ? <Pause className="fill-current" /> : <Play className="fill-current translate-x-px" />}
+      {showQueueModes && <Button size="icon" variant={shuffle ? "secondary" : "ghost"} className={responsive} aria-label="随机播放" aria-pressed={shuffle} title="随机播放" onClick={() => setShuffle(!shuffle)}><Shuffle /></Button>}
+      {mode === "normal" && <Button size="icon" variant="ghost" className={responsive} disabled={!current} aria-label="上一首" title="上一首" onClick={() => { void previous(); }}><SkipBack /></Button>}
+      <Button size={expanded ? "icon-lg" : "icon"} disabled={!current || status === "loading"} aria-label={playing ? "暂停" : "播放"} title={playing ? "暂停" : "播放"} onClick={() => { void toggle(); }}>
+        {status === "loading" ? <Spinner /> : playing ? <Pause /> : <Play />}
       </Button>
-      <Button size="icon" variant="ghost" disabled={!current} aria-label="下一首" title="下一首" onClick={() => { void next(); }}><SkipForward className="fill-current" /></Button>
-      {showQueueModes && <Button size="icon" variant="ghost" className={`${responsive} ${repeat === "off" ? "text-muted-foreground" : "text-primary"}`} aria-label={repeatLabel} title={repeatLabel} onClick={() => setRepeat(repeat === "off" ? "all" : repeat === "all" ? "one" : "off")}>
+      <Button size="icon" variant="ghost" disabled={!current} aria-label="下一首" title="下一首" onClick={() => { void next(); }}><SkipForward /></Button>
+      {showQueueModes && <Button size="icon" variant={repeat === "off" ? "ghost" : "secondary"} className={responsive} aria-label={repeatLabel} title={repeatLabel} onClick={() => setRepeat(repeat === "off" ? "all" : repeat === "all" ? "one" : "off")}>
         {repeat === "one" ? <Repeat1 /> : <Repeat />}
       </Button>}
     </div>
   );
 }
 
-function ControlSlider({ label, value, max, step, disabled, onChange, onCommit, valueText }: {
+function ControlSlider({ label, value, max, step, disabled, onChange, onCommit, format }: {
   label: string;
   value: number;
   max: number;
@@ -57,18 +63,16 @@ function ControlSlider({ label, value, max, step, disabled, onChange, onCommit, 
   disabled?: boolean;
   onChange: (value: number) => void;
   onCommit?: (value: number) => void;
-  valueText: (value: number) => string;
+  format?: Intl.NumberFormatOptions;
 }) {
-  return <SliderPrimitive.Root className="w-full" min={0} max={max} step={step} value={value} disabled={disabled}
-    thumbAlignment="edge" onValueChange={onChange} onValueCommitted={onCommit}>
-    <SliderPrimitive.Control className="flex h-5 w-full touch-none items-center select-none data-disabled:opacity-50">
-      <SliderPrimitive.Track className="relative h-1 w-full overflow-hidden rounded-full bg-muted">
-        <SliderPrimitive.Indicator className="h-full bg-primary" />
-      </SliderPrimitive.Track>
-      <SliderPrimitive.Thumb className="relative block size-3 rounded-full border border-ring bg-background ring-ring/50 after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden"
-        getAriaLabel={() => label} getAriaValueText={(_, numeric) => valueText(numeric)} />
-    </SliderPrimitive.Control>
-  </SliderPrimitive.Root>;
+  const id = useId();
+  return <>
+    <span id={id} className="sr-only">{label}</span>
+    <Slider className="[&>[data-orientation=horizontal]]:h-5" aria-labelledby={id} min={0} max={max} step={step} value={[value]} disabled={disabled}
+      format={format} locale="zh-CN"
+      onValueChange={(next) => onChange(typeof next === "number" ? next : next[0])}
+      onValueCommitted={(next) => onCommit?.(typeof next === "number" ? next : next[0])} />
+  </>;
 }
 
 export function Progress({ className = "", allowSnap = true }: { className?: string; allowSnap?: boolean }) {
@@ -76,14 +80,15 @@ export function Progress({ className = "", allowSnap = true }: { className?: str
   const { timeFormat, progressTooltipShow, progressLyricShow, progressAdjustLyric: snap } = usePreferences();
   const { traditional, punctuation } = useLyricPreferences();
   const lyrics = useTrackLyrics(current, progressTooltipShow && progressLyricShow || allowSnap && snap);
-  const [preview, setPreview] = useState<number>();
+  const [preview, setPreview] = useState<{ fraction: number; anchorOffset: number }>();
   const [draft, setDraft] = useState<number>();
   const time = Math.min(draft ?? position, duration);
   const remaining = `-${formatTime(duration - time)}`;
   const lyricLines = useFilteredLyrics(lyrics);
   const transform = useLyricText(traditional, punctuation);
   const offset = useLyricClockOffset(current, outputLatency);
-  const previewLine = preview === undefined ? undefined : lyricLines[findLyricIndex(lyricLines, duration * preview * 1000 + offset)];
+  const previewTime = preview ? duration * preview.fraction : undefined;
+  const previewLine = previewTime === undefined ? undefined : lyricLines[findLyricIndex(lyricLines, previewTime * 1000 + offset)];
 
   function commit(value: number) {
     setDraft(undefined);
@@ -102,21 +107,29 @@ export function Progress({ className = "", allowSnap = true }: { className?: str
   }
 
   return (
-    <div className={`flex min-w-0 items-center gap-2 text-[11px] tabular-nums text-muted-foreground ${className}`}>
+    <div className={cn("flex min-w-0 items-center gap-2 text-xs tabular-nums text-muted-foreground", className)}>
       <span>{timeFormat === "remaining-total" ? remaining : formatTime(time)}</span>
-      <div className="relative flex min-w-0 flex-1 items-center"
-        onPointerMove={(event) => {
-          if (!progressTooltipShow || !duration || event.pointerType === "touch") return;
-          const bounds = event.currentTarget.getBoundingClientRect();
-          if (bounds.width) setPreview(Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)));
-        }}
-        onPointerLeave={() => setPreview(undefined)}>
-        <ControlSlider label="播放进度" value={time} max={duration || 1} step={0.01} disabled={!duration} valueText={formatTime} onChange={setDraft} onCommit={commit} />
-        {progressTooltipShow && preview !== undefined && <span className="pointer-events-none absolute bottom-full z-20 mb-1 max-w-[min(30vw,12rem)] -translate-x-1/2 truncate rounded-md border bg-popover px-2 py-1 text-center text-xs text-popover-foreground shadow-sm" style={{ left: `${preview * 100}%` }}>
-          {formatTime(preview * duration)}{progressLyricShow && previewLine?.text && ` · ${transform(previewLine.text)}`}
-        </span>}
-        {range && duration > 0 && <span className="pointer-events-none absolute h-1 rounded-full bg-primary/35" style={{ left: `${range.start / duration * 100}%`, width: `${(range.end - range.start) / duration * 100}%` }} />}
-      </div>
+      <Tooltip open={progressTooltipShow && !!duration && !!preview} onOpenChange={(open, details) => {
+        if (!open && details.reason === "escape-key") setPreview(undefined);
+      }}>
+        <TooltipTrigger render={<div />} closeOnClick={false} className="relative flex min-w-0 flex-1 items-center"
+          onPointerMove={(event) => {
+            if (!progressTooltipShow || !duration || event.pointerType === "touch") return;
+            const { left, width } = event.currentTarget.getBoundingClientRect();
+            if (!width) return;
+            const x = Math.min(width, Math.max(0, event.clientX - left));
+            setPreview({ fraction: x / width, anchorOffset: x - width / 2 });
+          }}
+          onPointerLeave={() => setPreview(undefined)}>
+          <ControlSlider label="播放进度" value={time} max={duration || 1} step={0.01} disabled={!duration} format={{ style: "unit", unit: "second", maximumFractionDigits: 0 }} onChange={setDraft} onCommit={commit} />
+          {range && duration > 0 && <span className="pointer-events-none absolute h-1 rounded-full bg-primary/35" style={{ left: `${range.start / duration * 100}%`, width: `${(range.end - range.start) / duration * 100}%` }} />}
+        </TooltipTrigger>
+        <TooltipContent role="tooltip" className="pointer-events-none" alignOffset={preview?.anchorOffset}>
+          <span className="max-w-[min(30vw,12rem)] truncate">
+            {previewTime === undefined ? null : formatTime(previewTime)}{progressLyricShow && previewLine?.text && ` · ${transform(previewLine.text)}`}
+          </span>
+        </TooltipContent>
+      </Tooltip>
       <span>{timeFormat === "current-remaining" ? remaining : formatTime(duration)}</span>
     </div>
   );
@@ -130,7 +143,7 @@ export function Volume() {
         {muted || volume === 0 ? <VolumeX /> : <Volume2 />}
       </Button>
       <div className="w-16"><ControlSlider label="音量" value={muted ? 0 : volume} max={1} step={0.01}
-        valueText={(value) => `${Math.round(value * 100)}%`}
+        format={{ style: "percent" }}
         onChange={(value) => { setVolume(value); if (muted) setMuted(false); }} /></div>
     </div>
   );
@@ -142,30 +155,33 @@ export function QueueSheet() {
   return (
     <Sheet>
       <SheetTrigger data-queue-open aria-label="播放队列" title="播放队列" render={<Button variant="ghost" size="icon" className="relative" />}><ListMusic />
-        {showPlaylistCount && queue.length > 0 && <span aria-hidden="true" className="absolute -right-1 -top-1 rounded-full bg-muted px-1 text-[9px] tabular-nums">{queue.length > 99 ? "99+" : queue.length}</span>}
+        {showPlaylistCount && queue.length > 0 && <Badge aria-hidden="true" variant="secondary" className="absolute -right-2 -top-1">{queue.length > 99 ? "99+" : queue.length}</Badge>}
       </SheetTrigger>
-      <SheetContent className="w-[min(94vw,420px)] sm:max-w-none">
+      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-md">
         <SheetHeader className="pr-12">
-          <SheetTitle className="text-xl tracking-tight">播放队列</SheetTitle>
+          <SheetTitle>播放队列</SheetTitle>
           <SheetDescription>{queue.length} 首歌曲</SheetDescription>
         </SheetHeader>
-        <div className="flex items-center justify-end px-4">
-          <Button variant="outline" disabled={!queue.length} onClick={clearQueue}>清空队列</Button>
+        <div className="flex justify-end px-4">
+          <Button variant="outline" size="sm" disabled={!queue.length} onClick={clearQueue}>清空队列</Button>
         </div>
-        {queue.length ? <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-4">
-          {queue.map((track, itemIndex) => <li key={`${track.source ?? ""}:${track.id}:${itemIndex}`} className={`group flex min-w-0 items-center gap-1 rounded-lg pr-1 hover:bg-muted ${itemIndex === index ? "bg-primary/10" : ""}`}>
-            <button type="button" className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left focus-visible:outline-primary" aria-current={itemIndex === index ? "true" : undefined} onClick={() => { void playAt(itemIndex); }}>
-              <Artwork track={track} className="w-10" />
-              <span className="min-w-0">
-                <span className={`block truncate font-medium ${itemIndex === index ? "text-primary" : ""}`}>{track.title}</span>
-                <span className="block truncate text-xs text-muted-foreground">{artistNames(track)}</span>
-              </span>
-            </button>
-            <Button size="icon-sm" variant="ghost" disabled={itemIndex === 0} aria-label={`上移 ${track.title}`} onClick={() => move(itemIndex, itemIndex - 1)}><ArrowUp /></Button>
-            <Button size="icon-sm" variant="ghost" disabled={itemIndex === queue.length - 1} aria-label={`下移 ${track.title}`} onClick={() => move(itemIndex, itemIndex + 1)}><ArrowDown /></Button>
-            <Button size="icon-sm" variant="ghost" aria-label={`移除 ${track.title}`} onClick={() => { void removeAt(itemIndex); }}><X /></Button>
-          </li>)}
-        </ol> : <p className="px-4 text-sm text-muted-foreground">队列为空</p>}
+        {queue.length ? <ScrollArea className="min-h-0 flex-1">
+          <ol className="flex flex-col gap-1 px-4 pb-4">
+            {queue.map((track, itemIndex) => <li key={`${track.source ?? ""}:${track.id}:${itemIndex}`} className="flex min-w-0 items-center gap-1">
+              <Button variant={itemIndex === index ? "secondary" : "ghost"} className="h-auto min-w-0 flex-1 justify-start py-2 text-left"
+                aria-current={itemIndex === index ? "true" : undefined} onClick={() => { void playAt(itemIndex); }}>
+                <Artwork track={track} className="size-9" />
+                <span className="grid min-w-0">
+                  <span className="truncate">{track.title}</span>
+                  <span className="truncate text-xs text-muted-foreground">{artistNames(track)}</span>
+                </span>
+              </Button>
+              <Button size="icon-sm" variant="ghost" disabled={itemIndex === 0} aria-label={`上移 ${track.title}`} onClick={() => move(itemIndex, itemIndex - 1)}><ArrowUp /></Button>
+              <Button size="icon-sm" variant="ghost" disabled={itemIndex === queue.length - 1} aria-label={`下移 ${track.title}`} onClick={() => move(itemIndex, itemIndex + 1)}><ArrowDown /></Button>
+              <Button size="icon-sm" variant="ghost" aria-label={`移除 ${track.title}`} onClick={() => { void removeAt(itemIndex); }}><X /></Button>
+            </li>)}
+          </ol>
+        </ScrollArea> : <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>队列为空</EmptyTitle></EmptyHeader></Empty>}
       </SheetContent>
     </Sheet>
   );

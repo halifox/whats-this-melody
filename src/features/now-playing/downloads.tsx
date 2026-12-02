@@ -1,8 +1,10 @@
-import { useState } from "react";
-import { Download } from "lucide-react";
+import { useId, useState } from "react";
+import { CircleAlert, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { PlayerTrack } from "@/features/player/engine/player";
@@ -52,6 +54,7 @@ export function DownloadTracksButton({ tracks, compact = false, open, onOpenChan
   onOpenChange?: (open: boolean) => void;
   hideTrigger?: boolean;
 }) {
+  const id = useId();
   const { disableAiAudio } = usePreferences();
   const qualities = disableAiAudio ? songLevels.filter(({ value }) => !isAiEnhancedQuality(value)) : songLevels;
   const [requestedQuality, setQuality] = useState<SongLevel>("exhigh");
@@ -80,21 +83,27 @@ export function DownloadTracksButton({ tracks, compact = false, open, onOpenChan
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {!hideTrigger && <DialogTrigger aria-label="下载歌曲" title="下载歌曲" disabled={!tracks.length} render={<Button variant="outline" size={compact ? "icon" : "default"} />}><Download />{!compact && "下载"}</DialogTrigger>}
+      {!hideTrigger && <DialogTrigger aria-label="下载歌曲" title="下载歌曲" disabled={!tracks.length} render={<Button variant="outline" size={compact ? "icon" : "default"} />}><Download data-icon={compact ? undefined : "inline-start"} />{!compact && "下载"}</DialogTrigger>}
       <DialogContent>
         <DialogHeader><DialogTitle>下载歌曲</DialogTitle><DialogDescription>共 {tracks.length} 首歌曲，文件将由浏览器保存。</DialogDescription></DialogHeader>
-        <div className="space-y-4 py-2">
-          {tracks.some((track) => !track.source || track.source === "netease") && <div className="flex items-center justify-between gap-4">
-            <span className="text-sm">下载音质</span>
+        <FieldGroup className="gap-4">
+          {tracks.some((track) => !track.source || track.source === "netease") && <Field orientation="horizontal" data-disabled={running}>
+            <FieldLabel htmlFor={`${id}-quality`}>下载音质</FieldLabel>
             <Select value={quality} items={qualities} onValueChange={(value) => { if (value) setQuality(value); }} disabled={running}>
-              <SelectTrigger aria-label="下载音质"><SelectValue /></SelectTrigger>
+              <SelectTrigger id={`${id}-quality`} aria-label="下载音质"><SelectValue /></SelectTrigger>
               <SelectContent><SelectGroup>{qualities.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectGroup></SelectContent>
             </Select>
-          </div>}
-          <Label className="flex items-center justify-between gap-4">同时下载歌词 <Switch checked={lyrics} onCheckedChange={setLyrics} disabled={running} /></Label>
-          {feedback && <p role={failed ? "alert" : "status"} className={`max-h-40 overflow-y-auto whitespace-pre-line text-sm ${failed ? "text-destructive" : "text-muted-foreground"}`}>{feedback}</p>}
-        </div>
-        <DialogFooter><Button disabled={running || !tracks.length} onClick={() => { void download(); }}>{running ? "下载中…" : "开始下载"}</Button></DialogFooter>
+          </Field>}
+          <Field orientation="horizontal" data-disabled={running}>
+            <FieldLabel htmlFor={`${id}-lyrics`}>同时下载歌词</FieldLabel>
+            <Switch id={`${id}-lyrics`} checked={lyrics} onCheckedChange={setLyrics} disabled={running} />
+          </Field>
+        </FieldGroup>
+        {feedback && <Alert variant={failed ? "destructive" : "default"} role={failed ? "alert" : "status"}>
+          {failed && <CircleAlert />}
+          <AlertDescription className="max-h-40 overflow-y-auto whitespace-pre-line">{feedback}</AlertDescription>
+        </Alert>}
+        <DialogFooter><Button disabled={running || !tracks.length} onClick={() => { void download(); }}>{running && <Spinner data-icon="inline-start" />}{running ? "下载中…" : "开始下载"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

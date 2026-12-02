@@ -1,8 +1,11 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Pencil, Trash2 } from "lucide-react"
+import { CircleAlert, Pencil, Trash2 } from "lucide-react"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { CatalogState, CatalogTracks, Cover } from "@/features/catalog/catalog-content"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { useLibrary } from "./library-context"
@@ -37,32 +40,41 @@ export function LocalPlaylistPage({ id }: { id: string }) {
     showNotice("已从本地歌单移除")
   }
 
-  return <section className="flex flex-col gap-5">
-    <header className="flex flex-wrap items-end gap-5">
-      <Cover url={playlist.tracks[0]?.cover} className="size-28 rounded-xl object-cover sm:size-44" />
-      <div className="min-w-0 space-y-2">
-        <h1 className="break-words text-3xl font-semibold">{playlist.name}</h1>
-        <p className="text-sm text-muted-foreground">本地歌单 · {playlist.tracks.length} 首</p>
-        {playlist.description && <p className="whitespace-pre-wrap break-words">{playlist.description}</p>}
-        <div className="flex flex-wrap gap-2 pt-2">
-          <Button variant="outline" onClick={() => setDialog("edit")}><Pencil />编辑歌单</Button>
-          <Button variant="outline" onClick={() => { setError(""); setDialog("delete") }}><Trash2 />删除歌单</Button>
-          {playlist.tracks.length > 1 && <PlaylistSortButton tracks={playlist.tracks} playlistId={id} onSave={(order) => replaceLocalPlaylistTracks(id, order)} />}
-        </div>
+  return <section className="flex flex-col gap-6">
+    <Card>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
+        <CardContent className="row-span-2 pr-0">
+          <Cover url={playlist.tracks[0]?.cover} className="size-24 rounded-md sm:size-36" />
+        </CardContent>
+        <CardHeader className="self-end pl-0">
+          <CardTitle><h1 className="wrap-break-word">{playlist.name}</h1></CardTitle>
+          <CardDescription>本地歌单 · {playlist.tracks.length} 首</CardDescription>
+        </CardHeader>
+        {playlist.description && <CardContent className="self-start pl-0">
+          <p className="whitespace-pre-wrap wrap-break-word text-muted-foreground">{playlist.description}</p>
+        </CardContent>}
       </div>
-    </header>
+      <CardFooter className="flex-wrap gap-2">
+        <Button variant="outline" onClick={() => setDialog("edit")}><Pencil data-icon="inline-start" />编辑歌单</Button>
+        <Button variant="outline" onClick={() => { setError(""); setDialog("delete") }}><Trash2 data-icon="inline-start" />删除歌单</Button>
+        {playlist.tracks.length > 1 && <PlaylistSortButton tracks={playlist.tracks} playlistId={id} onSave={(order) => replaceLocalPlaylistTracks(id, order)} />}
+      </CardFooter>
+    </Card>
     <CatalogState empty={!playlist.tracks.length}>
       <CatalogTracks tracks={playlist.tracks} filterable onRemoveFromPlaylist={removeTracks} />
     </CatalogState>
-    {dialog && <Dialog open onOpenChange={(open) => { if (!open) setDialog(null) }}><DialogContent>
-      {dialog === "edit" ? <LocalPlaylistForm playlist={playlist} close={() => setDialog(null)} /> : <>
-        <DialogHeader><DialogTitle>删除本地歌单</DialogTitle><DialogDescription>确认删除「{playlist.name}」？</DialogDescription></DialogHeader>
-        {error && <p role="alert">{error}</p>}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setDialog(null)}>取消</Button>
-          <Button variant="destructive" onClick={remove}>删除</Button>
-        </DialogFooter>
-      </>}
-    </DialogContent></Dialog>}
+    {dialog === "edit" && <Dialog open onOpenChange={(open) => { if (!open) setDialog(null) }}>
+      <DialogContent><LocalPlaylistForm playlist={playlist} close={() => setDialog(null)} /></DialogContent>
+    </Dialog>}
+    {dialog === "delete" && <AlertDialog open onOpenChange={(open) => { if (!open) setDialog(null) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader><AlertDialogTitle>删除本地歌单</AlertDialogTitle><AlertDialogDescription>确认删除「{playlist.name}」？</AlertDialogDescription></AlertDialogHeader>
+        {error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={remove}>删除</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>}
   </section>
 }

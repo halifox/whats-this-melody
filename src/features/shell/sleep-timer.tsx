@@ -5,10 +5,11 @@ import { persist } from 'zustand/middleware'
 import { Timer } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { usePlayer } from '@/features/player/player-context'
 import { localJsonStorage } from '@/lib/local-storage'
 
@@ -95,7 +96,7 @@ export function SleepTimer() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button size="sm" variant={active ? 'secondary' : 'ghost'} title="定时关闭" aria-label={countdown ? `定时关闭 ${countdown}` : '定时关闭'} />}>
-        <Timer />{active && <span className="hidden tabular-nums sm:inline">{countdown}</span>}
+        <Timer data-icon="inline-start" />{active && <span className="hidden tabular-nums sm:inline">{countdown}</span>}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -103,25 +104,27 @@ export function SleepTimer() {
           <DialogDescription>在设定时间后暂停音乐。</DialogDescription>
         </DialogHeader>
         {active ? (
-          <div className="space-y-4">
+          <>
             <p className="text-2xl font-semibold tabular-nums">{countdown}</p>
-            <Button variant="outline" onClick={cancel}>取消定时</Button>
-          </div>
+            <DialogFooter><Button variant="outline" onClick={cancel}>取消定时</Button></DialogFooter>
+          </>
         ) : (
           <form noValidate className="flex flex-col gap-4" onSubmit={(event) => {
             event.preventDefault()
             void form.handleSubmit()
           }}>
-            <FieldGroup className="gap-4">
+            <FieldGroup>
               <form.Field name="minutes" listeners={{ onChange: ({ value }) => useSleepTimer.setState({ minutes: value }) }}>
                 {(field) => {
                   const invalid = field.state.meta.isTouched && !field.state.meta.isValid
                   return (
                     <Field data-invalid={invalid}>
-                      <div className="flex flex-wrap gap-2 pb-2" aria-label="定时时长预设">
-                        {presets.map((preset) => <Button key={preset} type="button" size="sm" variant={field.state.value === preset ? 'default' : 'outline'} onClick={() => field.handleChange(preset)}>{preset} 分钟</Button>)}
-                      </div>
-                      <div className="flex items-center justify-between gap-3">
+                      <ToggleGroup aria-label="定时时长预设" variant="outline" size="sm" className="flex-wrap"
+                        value={field.state.value === null ? [] : [String(field.state.value)]}
+                        onValueChange={([value]) => { if (value) field.handleChange(Number(value)) }}>
+                        {presets.map((preset) => <ToggleGroupItem key={preset} value={String(preset)}>{preset} 分钟</ToggleGroupItem>)}
+                      </ToggleGroup>
+                      <Field orientation="horizontal">
                         <FieldLabel htmlFor={lengthId}>时长（分钟）</FieldLabel>
                         <Input
                           id={lengthId}
@@ -137,7 +140,7 @@ export function SleepTimer() {
                           aria-invalid={invalid}
                           aria-describedby={invalid ? lengthId + '-error' : undefined}
                         />
-                      </div>
+                      </Field>
                       {invalid && <FieldError id={lengthId + '-error'} errors={field.state.meta.errors} />}
                     </Field>
                   )
@@ -145,14 +148,14 @@ export function SleepTimer() {
               </form.Field>
               <form.Field name="finishTrack" listeners={{ onChange: ({ value }) => useSleepTimer.setState({ finishTrack: value }) }}>
                 {(field) => (
-                  <Field orientation="horizontal" className="justify-between rounded-lg border p-3">
+                  <Field orientation="horizontal" className="justify-between">
                     <FieldLabel htmlFor={finishId}>播放完当前歌曲再暂停</FieldLabel>
                     <Switch id={finishId} name={field.name} checked={field.state.value} onCheckedChange={field.handleChange} onBlur={field.handleBlur} />
                   </Field>
                 )}
               </form.Field>
             </FieldGroup>
-            <Button type="submit" className="self-start">开始定时</Button>
+            <DialogFooter><Button type="submit">开始定时</Button></DialogFooter>
           </form>
         )}
       </DialogContent>

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
 import { Textarea } from "@/components/ui/textarea"
 import { useLibrary } from "./library-context"
 import { saveLocalPlaylist, useLocalPlaylists, type LocalPlaylist } from "./local-playlists"
@@ -69,13 +70,17 @@ export function LocalPlaylistForm({ playlist, close }: { playlist?: LocalPlaylis
 export function LocalPlaylistSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const playlists = useLocalPlaylists()
   const [open, setOpen] = useState(false)
-  return <div className="grid gap-1">
-    <Button variant="ghost" size="sm" className="justify-start" onClick={() => setOpen(true)}><Plus />新建本地歌单</Button>
-    {playlists.map((playlist) => <Link className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted" key={playlist.id}
-      href={`/playlist?id=${playlist.id}`} onClick={onNavigate}>
-      <ListMusic className="size-4 shrink-0" />
-      <span className="truncate">{playlist.name}</span>
-    </Link>)}
-    {open && <Dialog open onOpenChange={setOpen}><DialogContent><LocalPlaylistForm close={() => setOpen(false)} /></DialogContent></Dialog>}
-  </div>
+  return <>
+    <SidebarMenuItem>
+      <SidebarMenuButton onClick={() => setOpen(true)} tooltip="新建本地歌单">
+        <Plus /><span>新建本地歌单</span>
+      </SidebarMenuButton>
+      {open && <Dialog open onOpenChange={setOpen}><DialogContent><LocalPlaylistForm close={() => setOpen(false)} /></DialogContent></Dialog>}
+    </SidebarMenuItem>
+    {playlists.map((playlist) => <SidebarMenuItem key={playlist.id}>
+      <SidebarMenuButton render={<Link href={`/playlist?id=${playlist.id}`} onClick={onNavigate} />} tooltip={playlist.name}>
+        <ListMusic /><span>{playlist.name}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>)}
+  </>
 }

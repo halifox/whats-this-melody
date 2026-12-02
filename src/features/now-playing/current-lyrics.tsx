@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, type CSSProperties } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { LyricPreferences } from "./lyric-preferences";
 import { useLyricText } from "./lyric-text";
 import { findLyricIndex, type LyricLine } from "./lyrics";
@@ -38,7 +40,7 @@ export function CurrentLyrics({ lines, time, settings, seek, countDownShow, offs
   };
   return <div ref={viewport} style={style} className="relative max-h-[45dvh] min-h-36 overflow-y-auto overscroll-contain lg:max-h-[65dvh]" aria-label="同步歌词" aria-describedby={id}>
     {countDown && <div aria-hidden="true" className="flex gap-1.5 px-3 py-3">
-      {[1, 2, 3, 4].map((beat) => <span key={beat} className={`size-1.5 rounded-full ${Math.ceil(remaining / 1000) >= beat ? "bg-primary" : "bg-muted"}`} />)}
+      {[1, 2, 3, 4].map((beat) => <span key={beat} className={cn("size-1.5 rounded-full", Math.ceil(remaining / 1000) >= beat ? "bg-primary" : "bg-muted")} />)}
     </div>}
     <p id={id} className="sr-only">选择任一歌词行跳转到对应时间。</p>
     <ol className="grid pb-16" style={{ rowGap: settings.lineSpacing }}>
@@ -50,12 +52,12 @@ export function CurrentLyrics({ lines, time, settings, seek, countDownShow, offs
         ];
         if (settings.swap) secondary.reverse();
         return <li key={`${line.start}:${index}`}>
-          <button type="button" ref={current ? activeLine : undefined} aria-current={current ? "true" : undefined}
+          <Button variant={current ? "secondary" : "ghost"} ref={current ? activeLine : undefined} aria-current={current ? "true" : undefined}
             aria-label={[transform(line.text) || "间奏", ...secondary.flatMap(({ text }) => text ? [transform(text)] : [])].join(" ")}
-            className={`block w-full rounded-lg px-2 py-2 hover:bg-muted/50 hover:blur-none focus-visible:blur-none focus-visible:outline-primary ${settings.animation === "fade" ? "transition-all duration-500" : "transition-colors"} ${current ? "text-foreground" : "text-muted-foreground/80"} ${settings.blur && active >= 0 && Math.abs(index - active) > 1 ? "blur-[1px]" : ""}`}
+            className={cn("block h-auto w-full whitespace-normal py-2", settings.animation === "fade" && "motion-safe:transition-all motion-safe:duration-500", settings.blur && active >= 0 && Math.abs(index - active) > 1 && "blur-[1px] hover:blur-none focus-visible:blur-none")}
             style={{ textAlign: settings.align } as CSSProperties}
             onClick={() => seek(Math.max(0, (line.start - offset) / 1000))}>
-            <span className="block whitespace-pre-wrap leading-tight tracking-tight" style={primaryStyle}>
+            <span className="block whitespace-pre-wrap leading-snug" style={primaryStyle}>
               {current && settings.words && line.words
                 ? line.words.map((word, wordIndex) => {
                   const progress = Math.min(1, Math.max(0, (time - word.start) / Math.max(1, word.end - word.start)));
@@ -72,7 +74,7 @@ export function CurrentLyrics({ lines, time, settings, seek, countDownShow, offs
                 : transform(line.text) || "♪"}
             </span>
             {secondary.map(({ key, text, size }) => text && <span key={key} className="mt-1 block whitespace-pre-line leading-relaxed text-muted-foreground" style={{ fontSize: `clamp(.75rem, 2.8vw, ${size}px)` }}>{transform(text)}</span>)}
-          </button>
+          </Button>
         </li>;
       })}
     </ol>

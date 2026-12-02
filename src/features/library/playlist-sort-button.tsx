@@ -1,7 +1,10 @@
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { ArrowDown, ArrowUp } from "lucide-react"
+import { ArrowDown, ArrowDownUp, ArrowUp, CircleAlert } from "lucide-react"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Spinner } from "@/components/ui/spinner"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { PlayerTrack } from "@/features/player/engine/player"
@@ -43,18 +46,37 @@ export function PlaylistSortButton({ tracks, playlistId, onSave }: {
   }
 
   return <>
-    <Button variant="outline" size="sm" disabled={tracks.length < 2} onClick={() => { mutation.reset(); setOrdered(tracks) }}>编辑排序</Button>
+    <Button variant="outline" size="sm" disabled={tracks.length < 2} onClick={() => { mutation.reset(); setOrdered(tracks) }}><ArrowDownUp data-icon="inline-start" />编辑排序</Button>
     {ordered && <Dialog open onOpenChange={(open) => { if (!open) setOrdered(null) }}><DialogContent>
       <DialogHeader><DialogTitle>编辑歌曲顺序</DialogTitle></DialogHeader>
-      <ol className="max-h-[55vh] divide-y overflow-auto">
-        {ordered.map((track, index) => <li key={track.id} className="flex items-center gap-1 py-1">
-          <span className="min-w-0 flex-1 truncate">{index + 1}. {track.title}</span>
-          <Button variant="ghost" size="icon-sm" aria-label={`向上移动 ${track.title}`} disabled={index === 0} onClick={() => shift(index, -1)}><ArrowUp /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label={`向下移动 ${track.title}`} disabled={index === ordered.length - 1} onClick={() => shift(index, 1)}><ArrowDown /></Button>
-        </li>)}
-      </ol>
-      {mutation.error && <p role="alert">{mutation.error.message}</p>}
-      <DialogFooter><Button disabled={mutation.isPending} onClick={() => mutation.mutate(ordered)}>保存顺序</Button></DialogFooter>
+      <div className="max-h-[55dvh] overflow-y-auto">
+        <Table className="table-fixed">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-10" aria-label="顺序">#</TableHead>
+              <TableHead>歌曲</TableHead>
+              <TableHead className="w-24 text-right">移动</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {ordered.map((track, index) => <TableRow key={`${track.source}:${track.id}`}>
+              <TableCell className="tabular-nums">{index + 1}</TableCell>
+              <TableCell className="truncate" title={track.title}>{track.title}</TableCell>
+              <TableCell className="text-right">
+                <Button variant="ghost" size="icon-sm" aria-label={`向上移动 ${track.title}`} disabled={index === 0} onClick={() => shift(index, -1)}><ArrowUp /></Button>
+                <Button variant="ghost" size="icon-sm" aria-label={`向下移动 ${track.title}`} disabled={index === ordered.length - 1} onClick={() => shift(index, 1)}><ArrowDown /></Button>
+              </TableCell>
+            </TableRow>)}
+          </TableBody>
+        </Table>
+      </div>
+      {mutation.error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{mutation.error.message}</AlertDescription></Alert>}
+      <DialogFooter>
+        <Button variant="outline" onClick={() => setOrdered(null)}>取消</Button>
+        <Button disabled={mutation.isPending} onClick={() => mutation.mutate(ordered)}>
+          {mutation.isPending && <Spinner data-icon="inline-start" />}保存顺序
+        </Button>
+      </DialogFooter>
     </DialogContent></Dialog>}
   </>
 }

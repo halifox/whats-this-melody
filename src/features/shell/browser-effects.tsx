@@ -22,11 +22,17 @@ export function BrowserEffects() {
   }, [theme])
 
   useLayoutEffect(() => {
-    const style = document.documentElement.style
-    if (accent) style.setProperty('--music-accent', accent)
-    else style.removeProperty('--music-accent')
-    if (fontFamily) style.setProperty('--music-font', JSON.stringify(fontFamily))
-    else style.removeProperty('--music-font')
+    const root = document.documentElement
+    const { style } = root
+    for (const token of ['--primary', '--ring', '--sidebar-primary', '--sidebar-ring']) {
+      if (accent) style.setProperty(token, accent)
+      else style.removeProperty(token)
+    }
+    style.removeProperty('--font-sans')
+    if (fontFamily) {
+      const defaultFont = getComputedStyle(root).getPropertyValue('--font-sans').trim()
+      style.setProperty('--font-sans', `${JSON.stringify(fontFamily)}, ${defaultFont || 'sans-serif'}`)
+    }
   }, [accent, fontFamily])
 
   const handleKey = useEffectEvent((event: KeyboardEvent) => {

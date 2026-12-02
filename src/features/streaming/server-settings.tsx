@@ -2,14 +2,20 @@ import { useId, useState } from "react"
 import { useForm } from "@tanstack/react-form"
 import { z } from "zod"
 import { useMutation } from "@tanstack/react-query"
-import { Cloud, CloudOff, Pencil, Plus, Trash2 } from "lucide-react"
+import { AlertCircle, Cloud, CloudOff, Pencil, Plus, Trash2 } from "lucide-react"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item"
+import { Separator } from "@/components/ui/separator"
+import { Spinner } from "@/components/ui/spinner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -22,7 +28,7 @@ import {
 import type { ServerDraft } from "./servers"
 
 export function ServerError({ error }: { error: Error | null }) {
-  return error ? <p role="alert" className="text-sm text-destructive">{error.message}</p> : null
+  return error ? <Alert variant="destructive"><AlertCircle /><AlertDescription>{error.message}</AlertDescription></Alert> : null
 }
 
 const serverSchema = z.object({
@@ -124,12 +130,13 @@ export function ServerEditor({ server, select, close }: {
             ))}
           </FieldGroup>
           <ServerError error={save.error} />
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="outline" disabled={save.isPending} onClick={close}>取消</Button>
             <Button type="submit" disabled={save.isPending}>
+              {save.isPending && <Spinner data-icon="inline-start" />}
               {save.isPending ? "正在验证…" : select ? "保存并连接" : "保存"}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -147,44 +154,47 @@ export function StreamingServerSettings() {
   } })
 
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-semibold">流媒体服务</h2>
-          <FieldLabel htmlFor={switchId} className="mt-1 text-muted-foreground">在侧栏显示流媒体</FieldLabel>
-        </div>
-        <Switch id={switchId} checked={enabled} onCheckedChange={setStreamingEnabled} />
-      </div>
-      <div className="flex items-center justify-between gap-3">
+    <Card>
+      <CardHeader>
+        <CardTitle><h2>流媒体服务</h2></CardTitle>
+        <CardAction><Button type="button" variant="outline" onClick={() => setEditor("new")}><Plus data-icon="inline-start" />添加服务器</Button></CardAction>
+      </CardHeader>
+      <CardContent className="flex min-w-0 flex-col gap-4">
+        <FieldGroup>
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor={switchId}>在侧栏显示流媒体</FieldLabel>
+            <Switch id={switchId} checked={enabled} onCheckedChange={setStreamingEnabled} />
+          </Field>
+        </FieldGroup>
+        <Separator />
         <h3 className="text-sm font-medium">服务器管理</h3>
-        <Button type="button" variant="outline" onClick={() => setEditor("new")}><Plus /> 添加服务器</Button>
-      </div>
-      <ServerError error={connection.error} />
-      {servers.length ? (
-        <ul className="divide-y rounded-lg border">
-          {servers.map((server) => {
-            const active = activeServerId === server.id
-            return (
-              <li key={server.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium">{server.name}</span>
-                    <Badge variant={active ? "default" : "secondary"}>{active ? "已连接" : serverLabels[server.type]}</Badge>
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{server.url}</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  <Button type="button" variant="ghost" size="sm" disabled={connection.isPending} onClick={() => connection.mutate(active ? null : server)}>
-                    {active ? <CloudOff /> : <Cloud />}{active ? "断开" : "连接"}
-                  </Button>
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`编辑 ${server.name}`} onClick={() => setEditor(server)}><Pencil /></Button>
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`移除 ${server.name}`} onClick={() => setRemoving(server)}><Trash2 /></Button>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      ) : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">尚未添加服务器。</p>}
+        <ServerError error={connection.error} />
+        {servers.length ? (
+          <ItemGroup role="list" className="gap-2">
+            {servers.map((server) => {
+              const active = activeServerId === server.id
+              return (
+                <Item key={server.id} role="listitem" variant="outline" size="sm" className="flex-wrap">
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="min-w-0">
+                      <span className="truncate">{server.name}</span>
+                      <Badge variant={active ? "default" : "secondary"}>{active ? "已连接" : serverLabels[server.type]}</Badge>
+                    </ItemTitle>
+                    <ItemDescription className="block truncate">{server.url}</ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="flex-wrap">
+                    <Button type="button" variant="ghost" size="sm" disabled={connection.isPending} onClick={() => connection.mutate(active ? null : server)}>
+                      {active ? <CloudOff data-icon="inline-start" /> : <Cloud data-icon="inline-start" />}{active ? "断开" : "连接"}
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`编辑 ${server.name}`} onClick={() => setEditor(server)}><Pencil /></Button>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`移除 ${server.name}`} onClick={() => setRemoving(server)}><Trash2 /></Button>
+                  </ItemActions>
+                </Item>
+              )
+            })}
+          </ItemGroup>
+        ) : <Empty><EmptyHeader><EmptyTitle>尚未添加服务器。</EmptyTitle></EmptyHeader></Empty>}
+      </CardContent>
       {editor && <ServerEditor server={editor === "new" ? undefined : editor} select={false} close={() => setEditor(undefined)} />}
       <AlertDialog open={Boolean(removing)} onOpenChange={(open) => { if (!open) setRemoving(undefined) }}>
         <AlertDialogContent>
@@ -202,6 +212,6 @@ export function StreamingServerSettings() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </Card>
   )
 }

@@ -1,8 +1,11 @@
 import { Search } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Link from "next/link"
 import { usePathname, useSearchParams } from 'next/navigation'
 import { parseAsString, useQueryState } from 'nuqs'
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 
 import { settingTabs } from './settings-tabs'
@@ -23,6 +26,8 @@ export function SettingsSearch() {
   const [focused, setFocused] = useState(false)
   const [repeat, setRepeat] = useState(0)
   const field = useRef<HTMLInputElement>(null)
+  const triggerId = useId()
+  const popup = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
   const params = useSearchParams()
   const query = params.toString()
@@ -38,7 +43,7 @@ export function SettingsSearch() {
       const root = document.querySelector('#main-content')
       const rows = [...(root?.querySelectorAll<HTMLElement>('[data-setting-name]') ?? [])]
       const row = rows.find((item) => item.dataset.settingName === focus)
-      const label = [...(root?.querySelectorAll<HTMLElement>('label, h2, h3, summary, a, span') ?? [])]
+      const label = [...(root?.querySelectorAll<HTMLElement>('label, h2, h3, summary, a, span, [data-slot=card-title]') ?? [])]
         .find((item) => item.textContent?.trim() === focus)
       const target = row ?? label
       if (!target) return
@@ -53,35 +58,68 @@ export function SettingsSearch() {
     return () => window.cancelAnimationFrame(animation)
   }, [focus, query, repeat])
 
-  return <div className="relative w-full sm:max-w-64" onBlur={(event) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
-  }} onKeyDown={(event) => {
-    if (event.key === 'Escape') {
-      event.stopPropagation()
-      setFocused(false)
-      field.current?.blur()
-    }
-  }}>
-    <InputGroup className="bg-card">
-      <InputGroupAddon><Search aria-hidden="true" className="size-4" /></InputGroupAddon>
-      <InputGroupInput ref={field} type="search" aria-label="搜索设置" autoComplete="off" placeholder="搜索设置" value={search}
-        onFocus={() => setFocused(true)} onChange={(event) => setSearch(event.currentTarget.value)} />
-    </InputGroup>
-    {focused && typed && <div className="absolute z-10 mt-2 max-h-[38dvh] w-full min-w-0 overflow-auto rounded-xl border bg-popover p-2 shadow-lg" aria-label="设置搜索结果">
-      {results.length ? results.map(({ section, group, title }) => {
-        const path = `/settings/${section}`
-        const targetQuery = new URLSearchParams({ focus: title }).toString()
-        return <Link key={`${section}-${title}`} href={`${path}?${targetQuery}`}
-          className="flex flex-col rounded-lg px-2 py-2 text-sm outline-none hover:bg-accent focus-visible:bg-accent"
-          onClick={() => { setFocused(false); setSearch('') }}
-          onNavigate={(event) => {
-            if (pathname !== path || query !== targetQuery) return
-            event.preventDefault()
-            setRepeat((value) => value + 1)
-          }}>
-          <span className="font-medium">{title}</span><span className="text-xs text-muted-foreground">{group}</span>
-        </Link>
-      }) : <p className="p-2 text-sm text-muted-foreground" role="status">未找到相关设置</p>}
-    </div>}
-  </div>
+  return (
+    <Popover open={focused && Boolean(typed)} triggerId={triggerId} onOpenChange={(open, details) => {
+      if (details.reason !== 'trigger-press') setFocused(open)
+    }}>
+      <PopoverTrigger id={triggerId} nativeButton={false} tabIndex={-1} render={<InputGroup role="group" />}
+        className="w-full sm:max-w-64"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget) && !popup.current?.contains(event.relatedTarget)) setFocused(false)
+        }}>
+          <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+          <InputGroupInput ref={field} type="search" aria-label="搜索设置" autoComplete="off" placeholder="搜索设置" value={search}
+            onFocus={() => setFocused(true)}
+            onClick={() => setFocused(true)}
+            onChange={(event) => { setSearch(event.currentTarget.value); setFocused(true) }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && focused) {
+                event.stopPropagation()
+                setFocused(false)
+              }
+              if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
+                const firstResult = popup.current?.querySelector('a')
+                if (!firstResult || !focused) return
+                event.preventDefault()
+                firstResult.focus()
+              }
+            }} />
+      </PopoverTrigger>
+      <PopoverContent ref={popup} align="start" initialFocus={false}
+        finalFocus={false}
+        className="max-h-[38dvh] w-(--anchor-width) overflow-auto"
+        aria-label="设置搜索结果"
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return
+          event.stopPropagation()
+          field.current?.focus()
+          setFocused(false)
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== field.current) setFocused(false)
+        }}>
+        {results.length ? (
+          <ItemGroup>
+            {results.map(({ section, group, title }) => {
+              const path = `/settings/${section}`
+              const targetQuery = new URLSearchParams({ focus: title }).toString()
+              return (
+                <Item key={`${section}-${title}`} size="sm" render={<Link href={`${path}?${targetQuery}`}
+                  onClick={() => { setFocused(false); setSearch('') }}
+                  onNavigate={(event) => {
+                    if (pathname !== path || query !== targetQuery) return
+                    event.preventDefault()
+                    setRepeat((value) => value + 1)
+                  }} />}>
+                  <ItemContent><ItemTitle>{title}</ItemTitle><ItemDescription>{group}</ItemDescription></ItemContent>
+                </Item>
+              )
+            })}
+          </ItemGroup>
+        ) : (
+          <Empty role="status"><EmptyHeader><EmptyTitle>未找到相关设置</EmptyTitle></EmptyHeader></Empty>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
 }

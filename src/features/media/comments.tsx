@@ -4,7 +4,12 @@ import { parseAsString, useQueryStates, createParser } from "nuqs"
 import { useState } from "react"
 import { redirect } from "next/navigation"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { HeartHandshake, Play, ThumbsUp } from "lucide-react"
+import { HeartHandshake, Play, ThumbsUp, UserRound } from "lucide-react"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLibrary } from "@/features/library/library-context"
@@ -123,58 +128,63 @@ function AccountCommentPanel({ id, type, video = false }: CommentPanelProps) {
   }
 
   function list(items: Comment[]) {
-    return <ul className="divide-y">{items.filter(visibleComment).map((comment) => (
-      <li key={comment.commentId} className="flex gap-3 py-4">
-        {comment.user?.avatarUrl && <img className="size-9 rounded-full" src={secureMediaUrl(comment.user.avatarUrl)} alt="" loading="lazy" />}
-        <div className="min-w-0 flex-1">
+    return <ItemGroup role="list" className="gap-2">{items.filter(visibleComment).map((comment) => (
+      <Item key={comment.commentId} role="listitem" variant="outline" className="items-start">
+        <ItemMedia>
+          <Avatar>
+            {comment.user?.avatarUrl && <AvatarImage src={secureMediaUrl(comment.user.avatarUrl)} alt="" />}
+            <AvatarFallback><UserRound aria-hidden /></AvatarFallback>
+          </Avatar>
+        </ItemMedia>
+        <ItemContent className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <strong className="font-medium">{comment.user?.nickname || "网易云音乐用户"}</strong>
+            <ItemTitle>{comment.user?.nickname || "网易云音乐用户"}</ItemTitle>
             <span className="text-xs text-muted-foreground">{comment.timeStr || (comment.time && new Date(comment.time).toLocaleDateString("zh-CN"))}</span>
             {comment.ipLocation?.location && <span className="text-xs text-muted-foreground">{comment.ipLocation.location}</span>}
           </div>
-          <p className="mt-1 whitespace-pre-wrap break-words text-sm">{comment.content || "评论已删除"}</p>
+          <p className="whitespace-pre-wrap wrap-break-word text-sm">{comment.content || "评论已删除"}</p>
           {comment.beReplied?.map((parent) => (
-            <blockquote key={parent.beRepliedCommentId} className="my-2 rounded-md bg-muted px-3 py-2 text-sm break-words">
-              <span className="font-medium">{parent.user?.nickname}</span>{" "}{parent.content || "原评论已删除"}
+            <blockquote key={parent.beRepliedCommentId} className="ps-3 text-sm wrap-break-word">
+              <ItemDescription className="line-clamp-none"><strong>{parent.user?.nickname}</strong>{" "}{parent.content || "原评论已删除"}</ItemDescription>
             </blockquote>
           ))}
-          <div className="mt-2 flex flex-wrap items-center gap-1">
+          <ItemActions className="flex-wrap">
             <Button size="sm" variant={comment.liked ? "secondary" : "ghost"} aria-pressed={!!comment.liked} aria-label={comment.liked ? "取消点赞" : "点赞"}
               disabled={like.isPending} onClick={() => actionIfLoggedIn((cookie) => like.mutate({ comment, cookie }))}>
-              <ThumbsUp />{comment.likedCount || 0}
+              <ThumbsUp data-icon="inline-start" />{comment.likedCount || 0}
             </Button>
-            {canHug && <Button size="sm" variant="ghost" disabled={hug.isPending} aria-label="抱一抱" onClick={() => actionIfLoggedIn((cookie) => hug.mutate({ comment, cookie }))}>
+            {canHug && <Button size="icon-sm" variant="ghost" disabled={hug.isPending} aria-label="抱一抱" onClick={() => actionIfLoggedIn((cookie) => hug.mutate({ comment, cookie }))}>
               <HeartHandshake />
             </Button>}
-          </div>
-        </div>
-      </li>
-    ))}</ul>
+          </ItemActions>
+        </ItemContent>
+      </Item>
+    ))}</ItemGroup>
   }
 
   const items = [...new Map((comments.data?.pages.flatMap((page) => page.comments ?? []) ?? []).map((item) => [item.commentId, item])).values()]
   const total = comments.data?.pages[0]?.totalCount
   return (
-    <section className="grid gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">评论 {total !== undefined && <span className="text-sm font-normal text-muted-foreground">{total.toLocaleString("zh-CN")}</span>}</h2>
+    <Card>
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+        <CardTitle><h2 className="flex items-center gap-2">评论 {total !== undefined && <Badge variant="secondary">{total.toLocaleString("zh-CN")}</Badge>}</h2></CardTitle>
         <Tabs value={String(sort)} onValueChange={(value) => setSort(Number(value) as CommentSort)}>
-          <TabsList aria-label="评论排序">
+          <TabsList variant="line" aria-label="评论排序">
             {!video && <TabsTrigger value="1">推荐</TabsTrigger>}
             <TabsTrigger value="2">最热</TabsTrigger>
             <TabsTrigger value="3">最新</TabsTrigger>
           </TabsList>
         </Tabs>
-      </div>
-      <MediaStatus error={like.error || hug.error} />
-      {hugMessage && <p role="status" className="text-sm text-muted-foreground">{hugMessage}</p>}
-      {sort === 3 && !video && hot.data?.hotComments?.some(visibleComment) && <div><h3 className="font-medium">热门评论</h3>{list(hot.data.hotComments)}</div>}
-      <div>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <MediaStatus error={like.error || hug.error} />
+        {hugMessage && <Alert role="status"><AlertDescription>{hugMessage}</AlertDescription></Alert>}
+        {sort === 3 && !video && hot.data?.hotComments?.some(visibleComment) && <section className="grid gap-2"><h3 className="font-medium">热门评论</h3>{list(hot.data.hotComments)}</section>}
         <MediaStatus pending={comments.isPending} error={comments.error} retry={() => { void (comments.isFetchNextPageError ? comments.fetchNextPage() : comments.refetch()) }} empty={!items.some(visibleComment) ? "暂无评论" : undefined} />
         {!!items.length && list(items)}
-        {comments.hasNextPage && !comments.isFetchNextPageError && <Button variant="outline" disabled={comments.isFetching} onClick={() => { void comments.fetchNextPage() }}>加载更多</Button>}
-      </div>
-    </section>
+        {comments.hasNextPage && !comments.isFetchNextPageError && <Button className="justify-self-start" variant="outline" disabled={comments.isFetching} onClick={() => { void comments.fetchNextPage() }}>加载更多</Button>}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -203,14 +213,16 @@ export function CommentPage() {
   if (!id) redirect("/403")
   return (
     <div className="grid gap-7">
-      <header className="flex flex-wrap items-center gap-4">
-        {track.data?.cover && <img className="size-20 rounded-xl object-cover" alt="" src={track.data.cover} />}
-        <div className="grid gap-1">
-          <h1 className="text-3xl font-semibold">{track.data?.title || `${resourceTitles[type]}评论`}</h1>
-          {track.data && <p className="text-sm text-muted-foreground">{track.data.artists.map((artist) => artist.name).join(" / ")}</p>}
-        </div>
-        {track.data && <Button size="sm" onClick={() => track.data && player.play(track.data)}><Play />播放</Button>}
-      </header>
+      <Card>
+        <CardHeader className="flex flex-wrap items-center gap-4">
+          {track.data?.cover && <img className="size-20 object-cover" alt="" src={track.data.cover} />}
+          <div className="grid min-w-0 flex-1 gap-1">
+            <h1 className="text-2xl font-semibold wrap-break-word">{track.data?.title || `${resourceTitles[type]}评论`}</h1>
+            {track.data && <CardDescription>{track.data.artists.map((artist) => artist.name).join(" / ")}</CardDescription>}
+          </div>
+          {track.data && <CardAction><Button size="sm" onClick={() => track.data && player.play(track.data)}><Play data-icon="inline-start" />播放</Button></CardAction>}
+        </CardHeader>
+      </Card>
       <CommentPanel key={`${type}:${id}`} id={id} type={type} />
     </div>
   )

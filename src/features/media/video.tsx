@@ -5,10 +5,13 @@ import { useRef, useState } from "react"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
-import { MessageCircle } from "lucide-react"
+import { AlertCircle, MessageCircle } from "lucide-react"
+import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { usePlayer } from "@/features/player/player-context"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { secureMediaUrl } from "@/lib/netease"
@@ -98,20 +101,20 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
   return (
     <div className="grid gap-6">
       <MediaStatus pending={detail.isPending} error={detail.error} retry={() => { void detail.refetch() }} />
-      {metadata && <>
-        <header className="grid gap-2">
+      {metadata && <Card>
+        <CardHeader>
           <h1 className="text-3xl font-semibold break-words">{name}</h1>
-          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground">
+          <CardDescription className="flex flex-wrap gap-x-4 gap-y-2">
             {metadata.artists?.length
               ? metadata.artists.map((artist) => <Link key={artist.id} className="hover:text-foreground hover:underline" href={`/artist?id=${artist.id}`}>{artist.name}</Link>)
               : (metadata.artistName || metadata.creator?.nickname)}
             {metadata.publishTime && <time>{typeof metadata.publishTime === "number" ? new Date(metadata.publishTime).toLocaleDateString("zh-CN") : metadata.publishTime}</time>}
             {numbers.map(([value, label]) => typeof value === "number" && <span key={label}>{value.toLocaleString("zh-CN")} {label}</span>)}
-          </div>
-        </header>
-        <section className="grid gap-3" aria-label="视频播放">
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3" aria-label="视频播放">
           {stream.data && (
-            <video key={stream.data} ref={ref} controls playsInline className="aspect-video max-h-[70vh] w-full rounded-xl bg-black"
+            <video key={stream.data} ref={ref} controls playsInline className="aspect-video max-h-[70vh] w-full bg-muted"
               aria-label={name} src={stream.data} poster={secureMediaUrl(metadata.cover || metadata.coverUrl)}
               onPlay={() => player.pause()}
               onError={() => setFailedUrl(stream.data)}
@@ -124,35 +127,47 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
             />
           )}
           <MediaStatus pending={stream.isPending} error={stream.error} retry={() => { void stream.refetch() }} />
-          {stream.data && failedUrl === stream.data && <div className="flex flex-wrap items-center gap-3 text-sm text-destructive" role="alert">
-            视频播放失败
-            <Button size="sm" variant="outline" onClick={() => {
+          {stream.data && failedUrl === stream.data && <Alert variant="destructive">
+            <AlertCircle />
+            <AlertTitle>视频播放失败</AlertTitle>
+            <AlertAction><Button size="sm" variant="outline" onClick={() => {
               setFailedUrl(undefined)
               ref.current?.load()
               void stream.refetch()
-            }}>重新加载</Button>
-          </div>}
-          <div className="flex flex-wrap items-center gap-3">
-            {resolution && resolutions.length > 1 && <Select value={String(resolution)} onValueChange={(value) => {
-              if (!value) return
-              if (ref.current) {
-                restore.current = { position: ref.current.currentTime, play: !ref.current.paused }
-              }
-              setFailedUrl(undefined)
-              setSelected(Number(value))
-            }}>
-              <SelectTrigger aria-label="视频清晰度"><SelectValue>{resolution}p</SelectValue></SelectTrigger>
-              <SelectContent>{resolutions.map((item) => <SelectItem value={String(item)} key={item}>{item}p</SelectItem>)}</SelectContent>
-            </Select>}
-            <Button nativeButton={false} render={<Link href={`/comment?${new URLSearchParams({ id, type: String(commentsType) })}`} />} variant="outline" size="sm"><MessageCircle />全部评论</Button>
-          </div>
+            }}>重新加载</Button></AlertAction>
+          </Alert>}
           {(metadata.description || metadata.desc) && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{metadata.description || metadata.desc}</p>}
           {!!tags.length && <div className="flex flex-wrap gap-2">{tags.map((tag) => {
             const name = typeof tag === "string" ? tag : tag.name
             return <Badge key={name} variant="secondary">{name}</Badge>
           })}</div>}
-        </section>
-      </>}
+        </CardContent>
+        <CardFooter className="flex-wrap gap-3">
+          {resolution && resolutions.length > 1 && (
+            <FieldGroup className="w-24">
+              <Field>
+                <FieldLabel className="sr-only" htmlFor="video-resolution">视频清晰度</FieldLabel>
+                <Select value={String(resolution)} onValueChange={(value) => {
+                  if (!value) return
+                  if (ref.current) {
+                    restore.current = { position: ref.current.currentTime, play: !ref.current.paused }
+                  }
+                  setFailedUrl(undefined)
+                  setSelected(Number(value))
+                }}>
+                  <SelectTrigger id="video-resolution"><SelectValue>{resolution}p</SelectValue></SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>{resolutions.map((item) => <SelectItem value={String(item)} key={item}>{item}p</SelectItem>)}</SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+            </FieldGroup>
+          )}
+          <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/comment?${new URLSearchParams({ id, type: String(commentsType) })}`}>
+            <MessageCircle data-icon="inline-start" />全部评论
+          </Link>
+        </CardFooter>
+      </Card>}
       <CommentPanel id={id} type={commentsType} video />
     </div>
   )

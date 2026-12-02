@@ -5,13 +5,19 @@ import { useForm } from "@tanstack/react-form"
 import { z } from "zod"
 import Link from "next/link"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Heart, ListMusic, RefreshCw, Trash2 } from "lucide-react"
+import { CircleAlert, Heart, ListMusic, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
+import { Progress, ProgressLabel } from "@/components/ui/progress"
+import { Spinner } from "@/components/ui/spinner"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Progress } from "@base-ui/react/progress"
-import { CatalogState, CatalogTabs, CatalogTracks, Cover } from "@/features/catalog/catalog-content"
+import { ArtistAvatar, CatalogState, CatalogTabs, CatalogTracks, Cover } from "@/features/catalog/catalog-content"
 import { usePlayer } from "@/features/player/player-context"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { SongActions } from "@/features/song-actions"
@@ -30,14 +36,22 @@ import {
 function LibraryAccess({ title, publicOnly, children }: { title: string; publicOnly?: boolean; children: ReactNode }) {
   const { profile, mode, isRestoring, openLogin } = useLibrary()
 
-  return <section className="space-y-5">
+  return <section className="flex flex-col gap-6">
     <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
     {isRestoring ? <CatalogState pending>{null}</CatalogState> : profile && (publicOnly || mode !== "uid") ? children : (
-      <div className="grid justify-items-center gap-3 rounded-lg border border-dashed py-8 text-center">
-        <ListMusic className="size-6 text-muted-foreground" />
-        <p>{mode === "uid" ? "使用完整账号登录后即可查看" : "登录后即可查看"}</p>
-        <Button onClick={() => openLogin()}>{mode === "uid" ? "使用网易云音乐账号登录" : "登录"}</Button>
-      </div>
+      <Card>
+        <CardContent>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><ListMusic /></EmptyMedia>
+              <EmptyTitle>{mode === "uid" ? "使用完整账号登录后即可查看" : "登录后即可查看"}</EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button onClick={() => openLogin()}>{mode === "uid" ? "使用网易云音乐账号登录" : "登录"}</Button>
+            </EmptyContent>
+          </Empty>
+        </CardContent>
+      </Card>
     )}
   </section>
 }
@@ -61,18 +75,28 @@ export function LibraryPage({ kind }: { kind: LibraryKind }) {
 
   return <LibraryAccess title="我的收藏" publicOnly={kind === "playlists"}>
     <CatalogTabs root="/like" tabs={tabs} />
-    {kind === "playlists" && <div className="flex flex-wrap items-center gap-2">
-      <Button variant={owned ? "secondary" : "ghost"} aria-pressed={owned} onClick={() => setOwned(true)}>我创建的</Button>
-      <Button variant={owned ? "ghost" : "secondary"} aria-pressed={!owned} onClick={() => setOwned(false)}>我收藏的</Button>
+    {kind === "playlists" && <div className="flex flex-wrap items-center justify-between gap-2">
+      <ToggleGroup aria-label="歌单归属" variant="outline" value={[owned ? "owned" : "saved"]}
+        onValueChange={([value]) => { if (value) setOwned(value === "owned") }}>
+        <ToggleGroupItem value="owned">我创建的</ToggleGroupItem>
+        <ToggleGroupItem value="saved">我收藏的</ToggleGroupItem>
+      </ToggleGroup>
       {canManageLibrary && <CreatePlaylistButton />}
     </div>}
     <CatalogState pending={collection.isPending} error={collection.error} empty={entries.length === 0} retry={collection.refetch}>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         {entries.map((item) => <li key={item.id} className="min-w-0">
-          <Link href={itemUrl(kind, item)} className="group block rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
-            <Cover url={item.image} className={kind === "artists" ? "aspect-square rounded-full" : kind === "videos" ? "aspect-video rounded-lg" : "aspect-square rounded-lg"} />
-            <span className="mt-2 block truncate text-sm font-medium group-hover:underline" title={item.name}>{item.name}</span>
-            {item.detail && <span className="block truncate text-xs text-muted-foreground">{item.detail}</span>}
+          <Link href={itemUrl(kind, item)} className="group block h-full rounded-md focus-visible:outline-2 focus-visible:outline-ring">
+            <Card size="sm" className="h-full">
+              <CardContent>
+                {kind === "artists" ? <ArtistAvatar url={item.image} className="mx-auto size-20" />
+                  : <Cover url={item.image} className={kind === "videos" ? "aspect-video rounded-md" : "aspect-square rounded-md"} />}
+              </CardContent>
+              <CardHeader>
+                <CardTitle className="truncate group-hover:underline" title={item.name}>{item.name}</CardTitle>
+                {item.detail && <CardDescription className="truncate">{item.detail}</CardDescription>}
+              </CardHeader>
+            </Card>
           </Link>
         </li>)}
       </ul>
@@ -108,16 +132,24 @@ function LibrarySongRowActions({ track, onRemove, onMatch, onDislike }: {
 }
 
 function LibrarySongList({ tracks = [], pending, error, refresh, commands, onRemove, onMatch, onDislike }: SongListProps) {
-  return <>
-    <div className="flex flex-wrap items-center gap-2">
-      {refresh && <Button aria-label="刷新" variant="outline" size="icon-sm" onClick={() => void refresh()}><RefreshCw /></Button>}
-      {commands}
-    </div>
-    <CatalogState pending={pending} error={error} empty={tracks.length === 0} retry={refresh}>
-      <CatalogTracks tracks={tracks} filterable onRemoveFromPlaylist={onRemove}
-        trackActions={(track) => <LibrarySongRowActions track={track} onRemove={onRemove} onMatch={onMatch} onDislike={onDislike} />} />
-    </CatalogState>
-  </>
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>歌曲</CardTitle>
+        <CardDescription>{tracks.length} 首</CardDescription>
+        {(commands || refresh) && <div className="flex flex-wrap items-center gap-2">
+          {commands}
+          {refresh && <Button aria-label="刷新" variant="outline" size="icon-sm" onClick={() => void refresh()}><RefreshCw /></Button>}
+        </div>}
+      </CardHeader>
+      <CardContent>
+        <CatalogState pending={pending} error={error} empty={tracks.length === 0} retry={refresh}>
+          <CatalogTracks tracks={tracks} filterable onRemoveFromPlaylist={onRemove}
+            trackActions={(track) => <LibrarySongRowActions track={track} onRemove={onRemove} onMatch={onMatch} onDislike={onDislike} />} />
+        </CatalogState>
+      </CardContent>
+    </Card>
+  )
 }
 
 function dailyDate() {
@@ -249,13 +281,17 @@ function CloudMatchDialog({ track, close, onMatched }: { track: PlayerTrack; clo
               const pending = saving || submitting
               return <Field data-invalid={invalid} data-disabled={pending}>
                 <FieldLabel htmlFor="match-target">网易云歌曲 ID</FieldLabel>
-                <div className="flex gap-2">
-                  <Input id="match-target" name={field.name} aria-invalid={invalid}
+                <InputGroup>
+                  <InputGroupInput id="match-target" name={field.name} aria-invalid={invalid}
                     aria-describedby={invalid ? "match-target-error" : undefined} inputMode="numeric" value={field.state.value}
                     disabled={pending} onBlur={field.handleBlur}
                     onChange={(event) => { field.handleChange(event.target.value.trim()); setMatch(null) }} required />
-                  <Button type="submit" variant="outline" disabled={pending}>验证</Button>
-                </div>
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton type="submit" disabled={pending}>
+                      {submitting && <Spinner data-icon="inline-start" />}验证
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                </InputGroup>
                 <FieldError id="match-target-error" errors={field.state.meta.errors}>{error}</FieldError>
               </Field>
             }}
@@ -263,10 +299,12 @@ function CloudMatchDialog({ track, close, onMatched }: { track: PlayerTrack; clo
         </form.Subscribe>
       </FieldGroup>
     </form>
-    {match && <p>{match.title} · {match.artists.map(({ name }) => name).join(" / ")}</p>}
+    {match && <Alert><AlertDescription>{match.title} · {match.artists.map(({ name }) => name).join(" / ")}</AlertDescription></Alert>}
     <DialogFooter>
       <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(submitting) => <Button disabled={!match || saving || submitting} onClick={() => void save()}>确认纠正</Button>}
+        {(submitting) => <Button disabled={!match || saving || submitting} onClick={() => void save()}>
+          {saving && <Spinner data-icon="inline-start" />}确认纠正
+        </Button>}
       </form.Subscribe>
     </DialogFooter>
   </DialogContent></Dialog>
@@ -303,26 +341,32 @@ export function CloudPage() {
   })
 
   return <LibraryAccess title="我的云盘">
-    {cloud.data && <Progress.Root
-      value={cloud.data.maxSize ? cloud.data.size / cloud.data.maxSize * 100 : 0}
-      className="flex max-w-sm flex-col gap-2 text-sm text-muted-foreground"
-    >
-      <Progress.Label>{cloud.data.count || cloud.data.tracks.length} 首 · {(cloud.data.size / gibibyte).toFixed(2)} GB / {(cloud.data.maxSize / gibibyte).toFixed(0)} GB</Progress.Label>
-      <Progress.Track className="h-2 overflow-hidden rounded-full bg-muted"><Progress.Indicator className="h-full rounded-full bg-primary" /></Progress.Track>
-    </Progress.Root>}
+    {cloud.data && <Card>
+      <CardHeader>
+        <CardTitle>存储空间</CardTitle>
+        <CardDescription>{cloud.data.count || cloud.data.tracks.length} 首歌曲</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Progress value={cloud.data.maxSize ? cloud.data.size / cloud.data.maxSize * 100 : 0}>
+          <ProgressLabel>{(cloud.data.size / gibibyte).toFixed(2)} GB / {(cloud.data.maxSize / gibibyte).toFixed(0)} GB</ProgressLabel>
+        </Progress>
+      </CardContent>
+    </Card>}
     <LibrarySongList tracks={cloud.data?.tracks} error={cloud.error} pending={cloud.isPending} refresh={cloud.refetch}
       onMatch={setMatching} onRemove={(tracks) => { remove.reset(); setRemoving(tracks) }} />
     {matching && <CloudMatchDialog track={matching} close={() => setMatching(null)} onMatched={() => void cloud.refetch()} />}
-    {removing && <Dialog open onOpenChange={(open) => { if (!open) setRemoving(null) }}><DialogContent>
-      <DialogHeader>
-        <DialogTitle>从云盘删除</DialogTitle>
-        <DialogDescription>{removing.length > 1 ? `确认删除这 ${removing.length} 首歌曲？` : `确认删除「${removing[0]?.title}」？`}</DialogDescription>
-      </DialogHeader>
-      {remove.error && <p role="alert">{remove.error.message}</p>}
-      <DialogFooter>
-        <Button variant="outline" onClick={() => setRemoving(null)}>取消</Button>
-        <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(removing)}><Trash2 />删除</Button>
-      </DialogFooter>
-    </DialogContent></Dialog>}
+    {removing && <AlertDialog open onOpenChange={(open) => { if (!open) setRemoving(null) }}><AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>从云盘删除</AlertDialogTitle>
+        <AlertDialogDescription>{removing.length > 1 ? `确认删除这 ${removing.length} 首歌曲？` : `确认删除「${removing[0]?.title}」？`}</AlertDialogDescription>
+      </AlertDialogHeader>
+      {remove.error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{remove.error.message}</AlertDescription></Alert>}
+      <AlertDialogFooter>
+        <AlertDialogCancel>取消</AlertDialogCancel>
+        <AlertDialogAction variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(removing)}>
+          {remove.isPending && <Spinner data-icon="inline-start" />}删除
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent></AlertDialog>}
   </LibraryAccess>
 }

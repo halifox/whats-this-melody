@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NuqsAdapter } from 'nuqs/adapters/next/app'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { FirstRunDialog } from '@/features/first-run'
 import { LibraryProvider } from '@/features/library/library-provider'
@@ -60,11 +61,11 @@ export default function MusicApp({ children }: { children: ReactNode }) {
   }))
 
   // Audio and stored preferences are local to this browser and must agree on the first render.
-  if (!mounted) return <main className="music-page" data-padded><LoadingPage /></main>
+  if (!mounted) return <main className="mx-auto max-w-screen-2xl px-4 py-6 lg:px-8"><LoadingPage /></main>
 
   return <QueryClientProvider client={queryClient}>
     <TooltipProvider>
-      <NuqsAdapter><PlaybackApp>{children}</PlaybackApp></NuqsAdapter>
+      <Toaster><NuqsAdapter><PlaybackApp>{children}</PlaybackApp></NuqsAdapter></Toaster>
     </TooltipProvider>
   </QueryClientProvider>
 }

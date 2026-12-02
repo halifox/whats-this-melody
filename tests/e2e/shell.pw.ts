@@ -55,10 +55,35 @@ test('sleep timer survives navigation and reload and can be cancelled', async ({
 test('mobile navigation reaches settings and dismisses the drawer', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
-  await page.getByRole('button', { name: '打开导航' }).click()
+  const trigger = page.getByRole('button', { name: '打开导航' })
+  await trigger.click()
   await page.getByRole('dialog').getByRole('link', { name: '设置' }).click()
   await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await trigger.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+})
+
+test('search suggestions preserve the clear button in keyboard order', async ({ page }) => {
+  await mountNeteaseFixture(page, ({ path }) => path.endsWith('/search/suggest/keyword')
+    ? { code: 200, result: { allMatch: [{ keyword: '验收建议' }] } }
+    : { code: 200 })
+  await page.goto('/')
+  await page.keyboard.press('/')
+  const search = page.getByRole('textbox', { name: '搜索音乐' })
+  await search.fill('验收')
+  const suggestion = page.getByRole('button', { name: '验收建议' })
+  await expect(suggestion).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '清空搜索' })).toBeFocused()
+  await search.press('ArrowDown')
+  await expect(suggestion).toBeFocused()
+  await suggestion.press('Enter')
+  await expect(page).toHaveURL(/\/search\/songs\?keyword=/)
 })
 
 for (const width of [390, 1440]) {

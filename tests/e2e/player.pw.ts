@@ -134,6 +134,29 @@ test('plays the original media URL with a legacy FFmpeg preference', async ({ pa
   await expect.poll(() => elapsedTime(page)).toBeGreaterThan(0.25)
 })
 
+test('shows the seek preview and accepts clicks above the visible track', async ({ page }) => {
+  await prepare(page)
+  await page.goto('/')
+  await searchForTrack(page)
+  await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
+
+  const player = page.getByRole('contentinfo', { name: '播放器' })
+  const slider = player.getByRole('slider', { name: '播放进度' })
+  await expect(slider).toBeEnabled()
+  const progress = player.getByRole('group', { name: '播放进度' })
+  const control = progress.locator('[data-orientation=horizontal]').first()
+  const bounds = await control.boundingBox()
+  if (!bounds) throw new Error('The seek control has no visible bounding box')
+  expect(bounds.height).toBeGreaterThanOrEqual(20)
+
+  const x = bounds.x + bounds.width * 0.65
+  const y = bounds.y + 2
+  await page.mouse.move(x, y)
+  await expect(page.getByRole('tooltip')).toHaveText(/^\d+:\d{2}$/)
+  await page.mouse.click(x, y)
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(toneDuration * 0.6)
+})
+
 test('fits the search results and player into a mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await prepare(page)

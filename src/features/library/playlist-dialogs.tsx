@@ -1,9 +1,14 @@
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { useState } from "react"
 import { useForm } from "@tanstack/react-form"
+import { CircleAlert, ListMusic, Plus } from "lucide-react"
 import { z } from "zod"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { PlayerTrack } from "@/features/player/engine/player"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
+import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -51,6 +56,7 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
     }).then(({ data }) => data),
     enabled: !!playlist, staleTime: 60 * 60 * 1000,
   })
+  const tagOptions = categories.data?.sub?.map(({ name }) => ({ label: name, value: name })) ?? []
   const [error, setError] = useState("")
   const [createdId, setCreatedId] = useState<string | null>(null)
   const title = playlist ? "编辑歌单" : "新建歌单"
@@ -135,7 +141,7 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
           <form.Field name="tags">
             {(field) => <Field>
               <FieldLabel htmlFor="library-playlist-tags">标签</FieldLabel>
-              <Select name={field.name} multiple value={field.state.value} onValueChange={(value) => {
+              <Select items={tagOptions} name={field.name} multiple value={field.state.value} onValueChange={(value) => {
                 if (playlistTagSelectionSchema.safeParse(value).success) field.handleChange(value)
                 else showNotice("最多只能选择 3 个标签")
               }}>
@@ -144,7 +150,7 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
                     {field.state.value.length ? field.state.value.join("、") : undefined}
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent alignItemWithTrigger={false}>
                   {Object.entries(categories.data?.categories ?? {}).map(([id, label]) => (
                     <SelectGroup key={id}>
                       <SelectLabel>{label}</SelectLabel>
@@ -161,17 +167,19 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
         </>}
         {(!playlist || playlist.privacy === 10) && <form.Field name="isPrivate">
           {(field) => <Field orientation="horizontal" data-disabled={!!createdId}>
-            <FieldLabel htmlFor="library-playlist-private">设为隐私歌单</FieldLabel>
             <Switch id="library-playlist-private" name={field.name} checked={field.state.value}
               onBlur={field.handleBlur} onCheckedChange={field.handleChange} disabled={!!createdId} />
+            <FieldLabel htmlFor="library-playlist-private">设为隐私歌单</FieldLabel>
           </Field>}
         </form.Field>}
         {error && <FieldError>{error}</FieldError>}
       </FieldGroup>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={close}>取消</Button>
-        <form.Subscribe selector={(state) => state.isSubmitting || !playlistSchema.shape.name.safeParse(state.values.name).success}>
-          {(disabled) => <Button type="submit" disabled={disabled}>{createdId ? "重试添加歌曲" : "保存"}</Button>}
+        <form.Subscribe selector={(state) => ({ submitting: state.isSubmitting, name: state.values.name })}>
+          {({ submitting, name }) => <Button type="submit" disabled={submitting || !playlistSchema.shape.name.safeParse(name).success}>
+            {submitting && <Spinner data-icon="inline-start" />}{createdId ? "重试添加歌曲" : "保存"}
+          </Button>}
         </form.Subscribe>
       </DialogFooter>
     </form>
@@ -217,13 +225,28 @@ export function AddToPlaylistDialog({ tracks, close }: { tracks: readonly Player
             <DialogTitle>添加到歌单</DialogTitle>
             <DialogDescription>已选择 {tracks.length} 首歌曲</DialogDescription>
           </DialogHeader>
-          {collection.isPending && <p role="status">正在加载歌单…</p>}
-          {collection.error && <p role="alert">{collection.error.message}</p>}
-          {error && <p role="alert" className="text-destructive">{error}</p>}
-          <div className="grid max-h-80 gap-1 overflow-y-auto">
-            {own.map((item) => <Button key={item.id} variant="ghost" className="w-full justify-start truncate" disabled={pending} onClick={() => void choose(item.id)}>{item.name}</Button>)}
-          </div>
-          <DialogFooter><Button variant="outline" disabled={pending} onClick={() => setCreating(true)}>新建歌单</Button></DialogFooter>
+          {collection.isPending && <div className="flex items-center gap-2 text-muted-foreground" role="status"><Spinner />正在加载歌单…</div>}
+          {(collection.error || error) && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error || collection.error?.message}</AlertDescription></Alert>}
+          {!collection.isPending && !collection.error && own.length === 0 && <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><ListMusic /></EmptyMedia>
+              <EmptyTitle>暂无可添加的歌单</EmptyTitle>
+            </EmptyHeader>
+          </Empty>}
+          {own.length > 0 && <ItemGroup className="max-h-72 gap-2 overflow-y-auto">
+            {own.map((item) => <Item key={item.id} variant="outline" size="sm" role="listitem" className="flex-nowrap">
+              <ItemMedia variant="icon"><ListMusic /></ItemMedia>
+              <ItemContent className="min-w-0">
+                <ItemTitle className="max-w-full truncate" title={item.name}>{item.name}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                <Button size="sm" variant="ghost" aria-label={item.name} disabled={pending} onClick={() => void choose(item.id)}>添加</Button>
+              </ItemActions>
+            </Item>)}
+          </ItemGroup>}
+          <DialogFooter><Button variant="outline" disabled={pending} onClick={() => setCreating(true)}>
+            <Plus data-icon="inline-start" />新建歌单
+          </Button></DialogFooter>
         </>}
       </DialogContent>
     </Dialog>

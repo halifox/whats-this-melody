@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useContext, useState } from "react"
-import { Album, AudioLines, Clipboard, Download, Heart, Info, Link2, ListEnd, ListPlus, ListStart, MessageCircle, MoreHorizontal, Play, Search, Trash2, User, Video } from "lucide-react"
+import { Album, AudioLines, Clipboard, CloudUpload, Download, Heart, Info, Link2, ListEnd, ListPlus, ListStart, MessageCircle, MoreHorizontal, Play, Search, ThumbsDown, Trash2, User, Video } from "lucide-react"
 import { useRouter } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -53,7 +54,7 @@ function CloudImportMenuItem({ track }: { track: PlayerTrack }) {
     if (!requireAccount()) return
     const account = getActiveAccount()
     if (account) mutation.mutate({ cookie: account.cookie, accountId: account.profile.id })
-  }}><ListPlus />导入至云盘</DropdownMenuItem>
+  }}><CloudUpload />导入至云盘</DropdownMenuItem>
 }
 
 export function SongActions({
@@ -104,16 +105,25 @@ export function SongActions({
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" />} aria-label={`${track.title} 的操作`}>
           <MoreHorizontal />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="truncate" title={track.title}>{track.title}</DropdownMenuLabel>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem onClick={() => { void player.play(track) }}><Play />播放</DropdownMenuItem>
             <DropdownMenuItem onClick={() => { player.playNext(track); updateFeedback("已安排为下一首") }}><ListStart />下一首播放</DropdownMenuItem>
             <DropdownMenuItem onClick={() => { player.enqueue(track); updateFeedback("已加入播放队列") }}><ListEnd />加入播放队列</DropdownMenuItem>
-            {song && library && <DropdownMenuItem onClick={() => { void run(() => library.toggleSongLike(track.id)) }}><Heart />{library.likedSongIds.has(track.id) ? "取消喜欢" : "喜欢歌曲"}</DropdownMenuItem>}
-            {addToPlaylist && <DropdownMenuItem onClick={() => { void run(() => addToPlaylist([track])) }}><ListPlus />添加到歌单</DropdownMenuItem>}
-            {onRemoveFromPlaylist && <DropdownMenuItem variant="destructive" onClick={() => { void run(() => onRemoveFromPlaylist([track])) }}><Trash2 />从当前列表移除</DropdownMenuItem>}
-            {onDislike && <DropdownMenuItem onClick={() => { void run(() => onDislike(track)) }}><Heart />不感兴趣</DropdownMenuItem>}
           </DropdownMenuGroup>
+          {((song && library) || addToPlaylist || onRemoveFromPlaylist || onDislike) && <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              {song && library && <DropdownMenuItem onClick={() => { void run(() => library.toggleSongLike(track.id)) }}><Heart />{library.likedSongIds.has(track.id) ? "取消喜欢" : "喜欢歌曲"}</DropdownMenuItem>}
+              {addToPlaylist && <DropdownMenuItem onClick={() => { void run(() => addToPlaylist([track])) }}><ListPlus />添加到歌单</DropdownMenuItem>}
+              {onRemoveFromPlaylist && <DropdownMenuItem variant="destructive" onClick={() => { void run(() => onRemoveFromPlaylist([track])) }}><Trash2 />从当前列表移除</DropdownMenuItem>}
+              {onDislike && <DropdownMenuItem onClick={() => { void run(() => onDislike(track)) }}><ThumbsDown />不感兴趣</DropdownMenuItem>}
+            </DropdownMenuGroup>
+          </>}
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             {artists.length === 1 && <DropdownMenuItem onClick={() => goTo("/artist/songs", { id: artists[0].id })}><User />查看歌手</DropdownMenuItem>}
@@ -139,7 +149,7 @@ export function SongActions({
             {catalogTrack && <DropdownMenuItem onClick={() => { void copy(trackShareUrl(track, getPreferences().shareUrlFormat), "已复制分享链接") }}><Link2 />复制分享链接</DropdownMenuItem>}
             {(catalogTrack || track.url) && <DropdownMenuItem onClick={() => setDownloadOpen(true)}><Download />下载歌曲</DropdownMenuItem>}
             {song && !onMatchCloudTrack && (onImportToCloud
-              ? <DropdownMenuItem onClick={() => { void run(() => onImportToCloud(track)) }}><ListPlus />导入至云盘</DropdownMenuItem>
+              ? <DropdownMenuItem onClick={() => { void run(() => onImportToCloud(track)) }}><CloudUpload />导入至云盘</DropdownMenuItem>
               : library?.canManageLibrary && <CloudImportMenuItem track={track} />)}
             {onMatchCloudTrack && <DropdownMenuItem onClick={() => { void run(() => onMatchCloudTrack(track)) }}><AudioLines />纠正云盘歌曲</DropdownMenuItem>}
           </DropdownMenuGroup>
