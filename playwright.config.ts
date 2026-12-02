@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { FIRST_RUN_STORAGE_KEY, FIRST_RUN_VERSION } from './src/features/first-run/acceptance'
 
 const baseURL = 'http://127.0.0.1:4179'
 
@@ -8,6 +9,13 @@ export default defineConfig({
   use: {
     baseURL,
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+    storageState: {
+      cookies: [],
+      origins: [{
+        origin: baseURL,
+        localStorage: [{ name: FIRST_RUN_STORAGE_KEY, value: FIRST_RUN_VERSION }],
+      }],
+    },
     trace: 'retain-on-failure',
   },
   webServer: {

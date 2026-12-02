@@ -71,7 +71,7 @@ pnpm build
 PLAYWRIGHT_CHANNEL=chrome pnpm exec playwright test
 ```
 
-也可执行 `pnpm exec playwright install chromium` 后运行 `pnpm exec playwright test`。浏览器测试会启动独立的 Vite 实例，在 HTTP 请求层提供固定的搜索结果、音源地址和测试音频，并由浏览器实际解码和播放。验证真实服务时，按本地启动步骤连接 API，搜索有权限的曲目并确认可播放。
+也可执行 `pnpm exec playwright install chromium` 后运行 `pnpm exec playwright test`。浏览器测试会启动独立的 Vite 实例，在 HTTP 请求层提供固定的搜索结果、音源地址和测试音频，并由浏览器实际解码和播放。首次启动测试从空白浏览器状态开始，其他场景预先确认首次使用说明。验证真实服务时，按本地启动步骤连接 API，搜索有权限的曲目并确认可播放。
 
 ## 对照上游
 
