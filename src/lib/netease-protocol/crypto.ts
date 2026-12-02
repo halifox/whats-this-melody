@@ -1,6 +1,7 @@
 // Wire formats adapted from NeteaseCloudMusicApiEnhanced 4.40.1 util/crypto.js.
 import { ecb } from '@noble/ciphers/aes.js';
 import { concatBytes, hexToBytes } from '@noble/ciphers/utils.js';
+import { z } from 'zod';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
@@ -9,11 +10,12 @@ const xeapiKey = hexToBytes('ab1d5a430f6bb04a3f01e81ddd72bd916d5ce591248ac128714
 const signingKey = 'mUHCwVNWJbunMqAHf5MImuirT6plvs6VSFW62MGHstFQxhBGdEoIhLItH3djc4+FB/OKty3+lL2rGeoFBpVe5g==';
 const maxGunzipBytes = 32 * 1024 * 1024;
 
-export interface XeapiPublicKey {
-  publicKey: string;
-  sk: string;
-  version: string | number;
-}
+const xeapiPublicKeySchema = z.object({
+  publicKey: z.string(),
+  sk: z.string().min(1),
+  version: z.union([z.string(), z.number()]),
+});
+export type XeapiPublicKey = z.infer<typeof xeapiPublicKeySchema>;
 
 function encodeBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -37,12 +39,11 @@ export async function signKeyExchange(timestamp: string | number, nonce: string)
 }
 
 export function decodeXeapiPublicKey(ciphertext: string): XeapiPublicKey {
-  const key = JSON.parse(decoder.decode(ecb(xeapiKey).decrypt(decodeBase64(ciphertext))));
-  if (!key || typeof key.publicKey !== 'string' || decodeBase64(key.publicKey).length !== 32 ||
-      typeof key.sk !== 'string' || !key.sk || !['number', 'string'].includes(typeof key.version)) {
+  const key = xeapiPublicKeySchema.safeParse(JSON.parse(decoder.decode(ecb(xeapiKey).decrypt(decodeBase64(ciphertext)))));
+  if (!key.success || decodeBase64(key.data.publicKey).length !== 32) {
     throw new Error('Invalid XEAPI public key response');
   }
-  return key;
+  return key.data;
 }
 
 async function gunzip(bytes: Uint8Array): Promise<string> {

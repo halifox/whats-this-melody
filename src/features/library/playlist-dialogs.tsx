@@ -1,5 +1,7 @@
 import { neteaseAxios as axios } from "@/lib/browser-http"
-import { useState, type FormEvent } from "react"
+import { useState } from "react"
+import { useForm } from "@tanstack/react-form"
+import { z } from "zod"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { Button } from "@/components/ui/button"
@@ -26,14 +28,20 @@ function asError(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
 }
 
+const playlistSchema = z.object({
+  name: z.string().trim().min(1, "请输入歌单名称"),
+  description: z.string(),
+  tags: z.array(z.string()),
+  isPrivate: z.boolean(),
+})
+
+const playlistTagSelectionSchema = playlistSchema.shape.tags.max(3)
+
 export function PlaylistForm({ playlist, close, afterCreate }: {
   playlist?: PlaylistValues; close: () => void; afterCreate?: (id: string, cookie: string) => Promise<void>
 }) {
   const { profile, showNotice, getActiveAccount } = useLibrary()
   const queryClient = useQueryClient()
-  const [name, setName] = useState(playlist?.name ?? "")
-  const [description, setDescription] = useState(playlist?.description ?? "")
-  const [tags, setTags] = useState(playlist?.tags ?? [])
   const categories = useQuery({
     queryKey: ["netease", "library-playlist-tags"],
     queryFn: ({ signal }) => axios.get<{
@@ -43,106 +51,128 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
     }).then(({ data }) => data),
     enabled: !!playlist, staleTime: 60 * 60 * 1000,
   })
-  const [isPrivate, setPrivate] = useState(playlist?.privacy === 10)
-  const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const [createdId, setCreatedId] = useState<string | null>(null)
   const title = playlist ? "编辑歌单" : "新建歌单"
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    const account = getActiveAccount()
-    if (!account || !name.trim() || pending) return
-    setPending(true)
-    setError("")
-    try {
-      if (playlist) {
-        await axios.get("/playlist/update", {
-          params: {
-            id: playlist.id, cookie: account.cookie, name: name.trim(), desc: description,
-            tags: tags.join(";"), timestamp: Date.now(),
-          },
-          netease: { checkCode: "library" },
-        })
-        if (playlist.privacy === 10 && !isPrivate) {
-          await axios.get("/playlist/privacy", {
-            params: { id: playlist.id, cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" },
-          })
-        }
-      } else {
-        let id = createdId
-        if (!id) {
-          const { data: result } = await axios.get<{ id?: number; playlist?: { id: number } }>("/playlist/create", {
+  const form = useForm({
+    defaultValues: {
+      name: playlist?.name ?? "",
+      description: playlist?.description ?? "",
+      tags: playlist?.tags ?? [],
+      isPrivate: playlist?.privacy === 10,
+    },
+    validators: { onSubmit: playlistSchema },
+    onSubmit: async ({ value: { name, description, tags, isPrivate } }) => {
+      const account = getActiveAccount()
+      if (!account) return
+      setError("")
+      try {
+        if (playlist) {
+          await axios.get("/playlist/update", {
             params: {
-              name: name.trim(), cookie: account.cookie, privacy: isPrivate ? 10 : undefined, type: "NORMAL",
-              timestamp: Date.now(),
+              id: playlist.id, cookie: account.cookie, name: name.trim(), desc: description,
+              tags: tags.join(";"), timestamp: Date.now(),
             },
             netease: { checkCode: "library" },
           })
-          id = String(result.playlist?.id ?? result.id ?? "")
-          if (!id) throw new Error("服务未返回新歌单 ID")
-          setCreatedId(id)
+          if (playlist.privacy === 10 && !isPrivate) {
+            await axios.get("/playlist/privacy", {
+              params: { id: playlist.id, cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" },
+            })
+          }
+        } else {
+          let id = createdId
+          if (!id) {
+            const { data: result } = await axios.get<{ id?: number; playlist?: { id: number } }>("/playlist/create", {
+              params: {
+                name: name.trim(), cookie: account.cookie, privacy: isPrivate ? 10 : undefined, type: "NORMAL",
+                timestamp: Date.now(),
+              },
+              netease: { checkCode: "library" },
+            })
+            id = String(result.playlist?.id ?? result.id ?? "")
+            if (!id) throw new Error("服务未返回新歌单 ID")
+            setCreatedId(id)
+          }
+          await afterCreate?.(id, account.cookie)
         }
-        await afterCreate?.(id, account.cookie)
+        close()
+        showNotice(playlist ? "已更新歌单" : "已创建歌单")
+      } catch (reason) {
+        setError(asError(reason, "保存歌单失败"))
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
+        if (playlist) void queryClient.invalidateQueries({ queryKey: ["playlist", playlist.id] })
       }
-      close()
-      showNotice(playlist ? "已更新歌单" : "已创建歌单")
-    } catch (reason) {
-      setError(asError(reason, "保存歌单失败"))
-    } finally {
-      void queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
-      if (playlist) void queryClient.invalidateQueries({ queryKey: ["playlist", playlist.id] })
-      setPending(false)
-    }
-  }
+    },
+  })
 
   return (
-    <form className="grid gap-3" onSubmit={(event) => void submit(event)}>
+    <form className="grid gap-3" onSubmit={(event) => {
+      event.preventDefault()
+      if (!form.state.isSubmitting) void form.handleSubmit()
+    }}>
       <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
       <FieldGroup className="gap-3">
-        <Field>
-          <FieldLabel htmlFor="library-playlist-name">歌单名称</FieldLabel>
-          <Input id="library-playlist-name" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} required disabled={!!createdId || playlist?.nameLocked} />
-        </Field>
+        <form.Field name="name">
+          {(field) => <Field data-invalid={!field.state.meta.isValid} data-disabled={!!createdId || playlist?.nameLocked}>
+            <FieldLabel htmlFor="library-playlist-name">歌单名称</FieldLabel>
+            <Input id="library-playlist-name" name={field.name} maxLength={40} value={field.state.value}
+              onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.target.value)}
+              aria-invalid={!field.state.meta.isValid} required disabled={!!createdId || playlist?.nameLocked} />
+            <FieldError errors={field.state.meta.errors} />
+          </Field>}
+        </form.Field>
         {playlist && <>
-          <Field>
-            <FieldLabel htmlFor="library-playlist-desc">歌单简介</FieldLabel>
-            <Textarea id="library-playlist-desc" maxLength={800} value={description} onChange={(event) => setDescription(event.target.value)} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="library-playlist-tags">标签</FieldLabel>
-        <Select multiple value={tags} onValueChange={(value) => {
-          if (value.length <= 3) setTags(value)
-          else showNotice("最多只能选择 3 个标签")
-        }}>
-          <SelectTrigger id="library-playlist-tags" className="w-full">
-            <SelectValue placeholder={categories.isLoading ? "正在加载标签…" : "请选择歌单标签"}>
-              {tags.length ? tags.join("、") : undefined}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {Object.entries(categories.data?.categories ?? {}).map(([id, label]) => (
-              <SelectGroup key={id}>
-                <SelectLabel>{label}</SelectLabel>
-                {categories.data?.sub?.filter((item) => String(item.category) === id).map((item) => (
-                  <SelectItem key={item.name} value={item.name}>{item.name}</SelectItem>
-                ))}
-              </SelectGroup>
-            ))}
-          </SelectContent>
-        </Select>
-            {categories.error && <FieldDescription>标签加载失败，现有标签将保留。</FieldDescription>}
-          </Field>
+          <form.Field name="description">
+            {(field) => <Field>
+              <FieldLabel htmlFor="library-playlist-desc">歌单简介</FieldLabel>
+              <Textarea id="library-playlist-desc" name={field.name} maxLength={800} value={field.state.value}
+                onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.target.value)} />
+            </Field>}
+          </form.Field>
+          <form.Field name="tags">
+            {(field) => <Field>
+              <FieldLabel htmlFor="library-playlist-tags">标签</FieldLabel>
+              <Select name={field.name} multiple value={field.state.value} onValueChange={(value) => {
+                if (playlistTagSelectionSchema.safeParse(value).success) field.handleChange(value)
+                else showNotice("最多只能选择 3 个标签")
+              }}>
+                <SelectTrigger id="library-playlist-tags" className="w-full" onBlur={field.handleBlur}>
+                  <SelectValue placeholder={categories.isLoading ? "正在加载标签…" : "请选择歌单标签"}>
+                    {field.state.value.length ? field.state.value.join("、") : undefined}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(categories.data?.categories ?? {}).map(([id, label]) => (
+                    <SelectGroup key={id}>
+                      <SelectLabel>{label}</SelectLabel>
+                      {categories.data?.sub?.filter((item) => String(item.category) === id).map((item) => (
+                        <SelectItem key={item.name} value={item.name}>{item.name}</SelectItem>
+                      ))}
+                    </SelectGroup>
+                  ))}
+                </SelectContent>
+              </Select>
+              {categories.error && <FieldDescription>标签加载失败，现有标签将保留。</FieldDescription>}
+            </Field>}
+          </form.Field>
         </>}
-        {(!playlist || playlist.privacy === 10) && <Field orientation="horizontal">
-          <FieldLabel htmlFor="library-playlist-private">设为隐私歌单</FieldLabel>
-          <Switch id="library-playlist-private" checked={isPrivate} onCheckedChange={setPrivate} disabled={!!createdId} />
-        </Field>}
+        {(!playlist || playlist.privacy === 10) && <form.Field name="isPrivate">
+          {(field) => <Field orientation="horizontal" data-disabled={!!createdId}>
+            <FieldLabel htmlFor="library-playlist-private">设为隐私歌单</FieldLabel>
+            <Switch id="library-playlist-private" name={field.name} checked={field.state.value}
+              onBlur={field.handleBlur} onCheckedChange={field.handleChange} disabled={!!createdId} />
+          </Field>}
+        </form.Field>}
         {error && <FieldError>{error}</FieldError>}
       </FieldGroup>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={close}>取消</Button>
-        <Button type="submit" disabled={pending || !name.trim()}>{createdId ? "重试添加歌曲" : "保存"}</Button>
+        <form.Subscribe selector={(state) => state.isSubmitting || !playlistSchema.shape.name.safeParse(state.values.name).success}>
+          {(disabled) => <Button type="submit" disabled={disabled}>{createdId ? "重试添加歌曲" : "保存"}</Button>}
+        </form.Subscribe>
       </DialogFooter>
     </form>
   )

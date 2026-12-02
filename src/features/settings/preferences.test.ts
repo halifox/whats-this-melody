@@ -21,3 +21,27 @@ describe('browser preferences', () => {
     expect(localStorage.getItem('music.preferences')).toBeNull()
   })
 })
+
+it('reads existing plain JSON from another tab and defaults only invalid fields', () => {
+  const key = 'music.preferences'
+  localStorage.setItem(key, JSON.stringify({
+    theme: 'dark',
+    songLevel: 'jysurround',
+    audioEngine: 'ffmpeg',
+    lastfm: { username: 'listener', enabled: 'invalid' },
+    playlistPageElements: { tags: false },
+    sidebarHidden: 'invalid',
+  }))
+  window.dispatchEvent(new StorageEvent('storage', { key }))
+  expect(getPreferences()).toMatchObject({
+    theme: 'dark',
+    songLevel: 'vivid',
+    lastfm: { username: 'listener', enabled: false },
+    playlistPageElements: { tags: false, creator: true, time: true, description: true },
+    sidebarHidden: [],
+  })
+  expect(getPreferences()).not.toHaveProperty('audioEngine')
+  localStorage.clear()
+  window.dispatchEvent(new StorageEvent('storage'))
+  expect(getPreferences()).toMatchObject({ theme: 'system', songLevel: 'exhigh' })
+})

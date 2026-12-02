@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
+import { useEffect, useState } from 'react'
+import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { lastfmAxios as axios } from '@/lib/browser-http'
 import { disconnectLastfm, LastfmError, lastfmUrl, signLastfmParams } from './lastfm'
@@ -12,37 +14,62 @@ function changeLastfm(patch: Partial<Preferences['lastfm']>) {
   updatePreferences({ lastfm: { ...getPreferences().lastfm, ...patch } })
 }
 
+const credentialsSchema = z.object({
+  apiKey: z.string().min(1, '请输入 API Key'),
+  apiSecret: z.string().min(1, '请输入 API Secret'),
+})
+const credentialFields = [
+  { name: 'apiKey', id: 'lastfm-api-key', label: 'API Key', type: 'text' },
+  { name: 'apiSecret', id: 'lastfm-api-secret', label: 'API Secret', type: 'password', autoComplete: 'off' },
+] as const
+
 export function LastfmSettings() {
   const { lastfm } = usePreferences()
-  const [token, setToken] = useState('')
-  const [pending, setPending] = useState(false)
+  const [authorizationRequest, setAuthorizationRequest] = useState<{
+    token: string
+    credentials: z.infer<typeof credentialsSchema>
+  }>()
   const [message, setMessage] = useState('')
+  const token = authorizationRequest &&
+    authorizationRequest.credentials.apiKey === lastfm.apiKey &&
+    authorizationRequest.credentials.apiSecret === lastfm.apiSecret ? authorizationRequest.token : ''
   const authorization = new URL('https://www.last.fm/api/auth/')
   authorization.search = new URLSearchParams({ api_key: lastfm.apiKey, token }).toString()
 
-  async function connect() {
-    setPending(true)
+  const form = useForm({
+    defaultValues: { apiKey: lastfm.apiKey, apiSecret: lastfm.apiSecret },
+    validators: { onSubmit: credentialsSchema },
+    onSubmit: ({ value }) => connect(value),
+  })
+  const pending = useStore(form.store, (state) => state.isSubmitting)
+
+  useEffect(() => {
+    if (form.state.values.apiKey !== lastfm.apiKey || form.state.values.apiSecret !== lastfm.apiSecret) {
+      form.reset({ apiKey: lastfm.apiKey, apiSecret: lastfm.apiSecret })
+    }
+  }, [form, lastfm.apiKey, lastfm.apiSecret])
+
+  async function connect(credentials: z.infer<typeof credentialsSchema>) {
+    if (lastfm.sessionKey) return
     setMessage('')
     try {
       if (!token) {
         const { data } = await axios.get<{ token: string }>(lastfmUrl, {
-          params: signLastfmParams(lastfm, 'auth.getToken', {}),
+          params: signLastfmParams(credentials, 'auth.getToken', {}),
         })
-        setToken(data.token)
+        setAuthorizationRequest({ token: data.token, credentials })
       } else {
         const { data: { session } } = await axios.get<{ session: { key: string; name: string } }>(lastfmUrl, {
-          params: signLastfmParams(lastfm, 'auth.getSession', { token }),
+          params: signLastfmParams(credentials, 'auth.getSession', { token }),
         })
         changeLastfm({ sessionKey: session.key, username: session.name })
-        setToken('')
+        setAuthorizationRequest(undefined)
         setMessage(`已连接 ${session.name}`)
       }
     } catch (error) {
       setMessage(error instanceof LastfmError && [14, 15].includes(error.code)
         ? '请先在 Last.fm 页面完成授权。'
         : error instanceof Error ? error.message : '无法连接 Last.fm')
-    } finally {
-      setPending(false)
     }
   }
 
@@ -52,17 +79,51 @@ export function LastfmSettings() {
       <Switch id="lastfm-enabled" checked={lastfm.enabled} onCheckedChange={(enabled) => changeLastfm({ enabled })} />
     </Field>
     {lastfm.enabled && <>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field><FieldLabel htmlFor="lastfm-api-key">API Key</FieldLabel><Input id="lastfm-api-key" value={lastfm.apiKey} disabled={pending || Boolean(lastfm.sessionKey)} spellCheck={false} onChange={(event) => { setToken(''); changeLastfm({ apiKey: event.currentTarget.value.trim() }) }} /></Field>
-        <Field><FieldLabel htmlFor="lastfm-api-secret">API Secret</FieldLabel><Input id="lastfm-api-secret" value={lastfm.apiSecret} disabled={pending || Boolean(lastfm.sessionKey)} type="password" autoComplete="off" spellCheck={false} onChange={(event) => { setToken(''); changeLastfm({ apiSecret: event.currentTarget.value.trim() }) }} /></Field>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {lastfm.sessionKey ? <><span className="text-sm">{lastfm.username}</span><Button type="button" variant="outline" onClick={() => { disconnectLastfm(); setMessage('已断开连接') }}>断开连接</Button></> : <>
-          {token && <Button render={<a href={authorization.toString()} target="_blank" rel="noopener noreferrer" />} nativeButton={false}>在 Last.fm 授权</Button>}
-          <Button type="button" variant={token ? 'outline' : 'default'} disabled={pending || !lastfm.apiKey || !lastfm.apiSecret} onClick={() => void connect()}>{pending ? '正在连接…' : token ? '授权完成，连接账号' : '准备授权'}</Button>
-          {!token && <a className="text-sm text-primary underline underline-offset-4" href="https://www.last.fm/api/account/create" target="_blank" rel="noopener noreferrer">创建 Last.fm 应用</a>}
-        </>}
-      </div>
+      <form onSubmit={(event) => {
+        event.preventDefault()
+        if (!form.state.isSubmitting) void form.handleSubmit()
+      }}>
+        <FieldGroup className="gap-4">
+          <FieldGroup className="grid gap-4 sm:grid-cols-2">
+            {credentialFields.map(({ name, id, label, ...inputProps }) => (
+              <form.Field key={name} name={name} listeners={{ onChange: ({ value }) => {
+                setAuthorizationRequest(undefined)
+                changeLastfm({ [name]: value })
+              } }}>
+                {(field) => {
+                  const invalid = field.state.meta.isTouched && !field.state.meta.isValid
+                  const disabled = pending || Boolean(lastfm.sessionKey)
+                  return (
+                    <Field data-invalid={invalid} data-disabled={disabled}>
+                      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                      <Input
+                        {...inputProps}
+                        id={id}
+                        name={field.name}
+                        value={field.state.value}
+                        disabled={disabled}
+                        spellCheck={false}
+                        onChange={(event) => field.handleChange(event.currentTarget.value.trim())}
+                        onBlur={field.handleBlur}
+                        aria-invalid={invalid}
+                        aria-describedby={invalid ? id + '-error' : undefined}
+                      />
+                      {invalid && <FieldError id={id + '-error'} errors={field.state.meta.errors} />}
+                    </Field>
+                  )
+                }}
+              </form.Field>
+            ))}
+          </FieldGroup>
+          <div className="flex flex-wrap items-center gap-2">
+            {lastfm.sessionKey ? <><span className="text-sm">{lastfm.username}</span><Button type="button" variant="outline" onClick={() => { disconnectLastfm(); setMessage('已断开连接') }}>断开连接</Button></> : <>
+              {token && <Button render={<a href={authorization.toString()} target="_blank" rel="noopener noreferrer" />} nativeButton={false}>在 Last.fm 授权</Button>}
+              <Button type="submit" variant={token ? 'outline' : 'default'} disabled={pending || !lastfm.apiKey || !lastfm.apiSecret}>{pending ? '正在连接…' : token ? '授权完成，连接账号' : '准备授权'}</Button>
+              {!token && <a className="text-sm text-primary underline underline-offset-4" href="https://www.last.fm/api/account/create" target="_blank" rel="noopener noreferrer">创建 Last.fm 应用</a>}
+            </>}
+          </div>
+        </FieldGroup>
+      </form>
       {message && <p className="text-sm text-muted-foreground" role="status">{message}</p>}
       <Field orientation="horizontal" className="justify-between gap-3 pt-2"><FieldLabel htmlFor="lastfm-now-playing">同步正在播放状态</FieldLabel><Switch id="lastfm-now-playing" checked={lastfm.nowPlayingEnabled} onCheckedChange={(nowPlayingEnabled) => changeLastfm({ nowPlayingEnabled })} /></Field>
       <Field orientation="horizontal" className="justify-between gap-3"><FieldLabel htmlFor="lastfm-scrobble">记录播放历史（Scrobble）</FieldLabel><Switch id="lastfm-scrobble" checked={lastfm.scrobbleEnabled} onCheckedChange={(scrobbleEnabled) => changeLastfm({ scrobbleEnabled })} /></Field>

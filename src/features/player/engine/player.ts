@@ -1,21 +1,9 @@
+import { z } from "zod";
+import { createStore } from "zustand/vanilla";
 import { defaultEqualizer, normalizeEqualizer, type Equalizer } from "./browser-audio";
+import { playerTrackSchema, type PlayerTrack } from "./player-track";
 
-export interface PlayerTrack {
-  id: string;
-  title: string;
-  artists: { id?: string; name: string }[];
-  aliases?: string[];
-  album?: { id?: string; name: string };
-  cover?: string;
-  duration?: number;
-  source?: string;
-  url?: string;
-  mvId?: string;
-  playlistId?: string;
-  commentId?: string;
-  commentType?: number;
-  replayGain?: { track?: number; album?: number };
-}
+export type { PlayerTrack } from "./player-track";
 
 type Status = "idle" | "loading" | "paused" | "playing" | "error";
 type Repeat = "off" | "all" | "one";
@@ -130,6 +118,23 @@ const djTerms = ["DJ", "抖音", "0.9", "0.8", "网红", "车载", "热歌", "�
 
 const storageKey = "music.playback.v1";
 
+const playbackSchema = z.object({
+  queue: z.array(playerTrackSchema),
+  history: z.array(playerTrackSchema),
+  index: z.number().catch(-1),
+  originalOrder: z.array(z.number()).optional().catch(undefined),
+  position: z.number().catch(0),
+  volume: z.number().catch(1),
+  muted: z.boolean().catch(false),
+  rate: z.number().catch(1),
+  repeat: z.enum(["off", "all", "one"]).catch("off"),
+  shuffle: z.boolean().catch(false),
+  equalizer: z.object({
+    enabled: z.boolean().catch(false),
+    gains: z.array(z.number().catch(0)),
+  }).optional().catch(undefined),
+});
+
 function persistentTrack(track: PlayerTrack) {
   return !track.url?.startsWith("blob:") && track.source !== "local";
 }
@@ -152,8 +157,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   storage?: Pick<Storage, "getItem" | "setItem">;
   preferences?: () => PlayerPreferences;
 }) {
-  const listeners = new Set<() => void>();
-  let state: Snapshot = {
+  let initial: Snapshot = {
     queue: [],
     index: -1,
     current: undefined,
@@ -178,13 +182,13 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   };
   let originalQueue: readonly PlayerTrack[] | undefined;
   try {
-    const saved = JSON.parse(storage?.getItem(storageKey) ?? "null") as
-      (Snapshot & { originalOrder?: number[] }) | null;
-    if (saved && Array.isArray(saved.queue) && Array.isArray(saved.history)) {
+    const stored = playbackSchema.safeParse(JSON.parse(storage?.getItem(storageKey) ?? "null"));
+    if (stored.success) {
+      const saved = stored.data;
       const queue = saved.queue.map(storedTrack);
       const current = queue[saved.index];
-      state = {
-        ...state,
+      initial = {
+        ...initial,
         queue,
         current,
         index: current ? saved.index : -1,
@@ -195,28 +199,30 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
           ? bounded(saved.position, 0, current.duration || Infinity, 0)
           : 0,
         volume: bounded(saved.volume, 0, 1, 1),
-        muted: saved.muted === true,
+        muted: saved.muted,
         rate: bounded(saved.rate, 0.25, 4, 1),
-        repeat: saved.repeat === "all" || saved.repeat === "one" ? saved.repeat : "off",
-        shuffle: saved.shuffle === true,
-        equalizer: Array.isArray(saved.equalizer?.gains) ? normalizeEqualizer(saved.equalizer) : state.equalizer,
+        repeat: saved.repeat,
+        shuffle: saved.shuffle,
+        equalizer: saved.equalizer ? normalizeEqualizer(saved.equalizer) : initial.equalizer,
       };
-      if (state.shuffle) {
+      if (initial.shuffle) {
         const indices = saved.originalOrder;
-        originalQueue = Array.isArray(indices) && indices.length === state.queue.length &&
-            new Set(indices).size === state.queue.length && indices.every((index) => state.queue[index])
-          ? indices.map((index) => state.queue[index])
-          : state.queue;
+        originalQueue = Array.isArray(indices) && indices.length === initial.queue.length &&
+            new Set(indices).size === initial.queue.length && indices.every((index) => initial.queue[index])
+          ? indices.map((index) => initial.queue[index])
+          : initial.queue;
       }
     }
   } catch {
     // Storage may be disabled or unavailable.
   }
 
-  audio.volume = state.volume;
-  audio.muted = state.muted;
-  audio.playbackRate = state.rate;
-  audio.setEqualizer?.(state.equalizer);
+  const { getState, setState, subscribe } = createStore(() => initial);
+
+  audio.volume = initial.volume;
+  audio.muted = initial.muted;
+  audio.playbackRate = initial.rate;
+  audio.setEqualizer?.(initial.equalizer);
   audio.setLatencyHint?.(preferences().audioLatencyHint ?? "interactive");
 
   let abort: AbortController | undefined;
@@ -242,11 +248,11 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
 
   let lastSave = 0;
 
-  function save() {
+  function save(snapshot = getState()) {
     if (!storage) return;
-    const { history, volume, muted, rate, repeat, shuffle, equalizer } = state;
-    const { current, position } = normalPlayback ?? state;
-    const queue = (normalPlayback ?? state).queue.filter(persistentTrack);
+    const { history, volume, muted, rate, repeat, shuffle, equalizer } = snapshot;
+    const { current, position } = normalPlayback ?? snapshot;
+    const queue = (normalPlayback ?? snapshot).queue.filter(persistentTrack);
     const index = current ? queue.indexOf(current) : -1;
     const original = normalPlayback ? normalPlayback.original : originalQueue;
     const originalOrder = original ? originalIndices(queue, original) : undefined;
@@ -263,9 +269,9 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   }
 
   function update(patch: Partial<Snapshot>, clockTick = false) {
-    state = { ...state, ...patch };
-    if (!clockTick || Date.now() - lastSave >= 5000) save();
-    listeners.forEach((listener) => listener());
+    const next = { ...getState(), ...patch };
+    if (!clockTick || Date.now() - lastSave >= 5000) save(next);
+    setState(next, true);
   }
 
   function discardPrefetch() {
@@ -300,18 +306,18 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     discardPrefetch();
     shouldPlay = false;
     detachSource();
-    const current = state.current;
+    const current = getState().current;
     const index = current ? queue.indexOf(current) : -1;
     update({
       queue, index, current: queue[index], status: "error", error: "播放队列没有符合筛选条件的歌曲",
-      duration: index < 0 ? 0 : state.duration, position: index < 0 ? 0 : state.position,
+      duration: index < 0 ? 0 : getState().duration, position: index < 0 ? 0 : getState().position,
       equalizerActive: false, outputLatency: 0,
     });
   }
 
   function upcomingTrack() {
-    if (!state.current || state.status !== "playing" || state.pauseAfterTrack) return undefined;
-    const { current, queue, index, mode, repeat } = state;
+    const { current, queue, index, mode, repeat, status, pauseAfterTrack } = getState();
+    if (!current || status !== "playing" || pauseAfterTrack) return undefined;
     if (mode !== "fm" && repeat === "one" && !shouldSkip(current)) return undefined;
     return queue[eligibleIndex(queue, index + 1, 1, repeat === "all" && mode !== "fm")];
   }
@@ -319,7 +325,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   function prefetch() {
     if (!preferences().prefetchNext) return;
     const track = upcomingTrack();
-    if (!track || track === state.current || directURL(track) || track.source === "streaming") {
+    if (!track || track === getState().current || directURL(track) || track.source === "streaming") {
       discardPrefetch();
       return;
     }
@@ -344,7 +350,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   }
 
   async function select(index: number, {
-    queue = state.queue,
+    queue = getState().queue,
     autoplay = true,
     start = 0,
     recovery = false,
@@ -378,10 +384,10 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     detachSource();
     update({
       queue, index, current, status: "loading", error: undefined, equalizerActive: false, outputLatency: 0,
-      playbackId: retainSession || (recovery && sameTrack(state.current, current))
-        ? state.playbackId
-        : state.playbackId + 1,
-      position: start, range: current === state.current ? state.range : undefined, duration: current.duration ?? 0,
+      playbackId: retainSession || (recovery && sameTrack(getState().current, current))
+        ? getState().playbackId
+        : getState().playbackId + 1,
+      position: start, range: current === getState().current ? getState().range : undefined, duration: current.duration ?? 0,
     });
 
     try {
@@ -392,7 +398,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
       if (!url) throw new Error("没有可用的播放地址");
       audio.src = url;
       applyReplayGain(current);
-      if (state.position) audio.currentTime = state.position;
+      if (getState().position) audio.currentTime = getState().position;
       if (shouldPlay) await startAudio(token);
       else update({
         status: "paused",
@@ -407,7 +413,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   function play(track: PlayerTrack, list?: readonly PlayerTrack[]) {
     if (normalPlayback) {
       const saved = normalPlayback;
-      if (state.mode === "heartbeat" && !list && sameTrack(state.current, track)) {
+      if (getState().mode === "heartbeat" && !list && sameTrack(getState().current, track)) {
         exitHeartbeat();
         return resume();
       }
@@ -420,7 +426,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   }
 
   function playFrom(track: PlayerTrack, list?: readonly PlayerTrack[]) {
-    let queue = list ? [...list] : state.queue;
+    let queue = list ? [...list] : getState().queue;
     let index = queue.indexOf(track);
     if (index < 0) index = queue.findIndex((item) => sameTrack(item, track));
     if (index < 0) {
@@ -428,13 +434,13 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
       queue = [...queue, track];
       if (!list && originalQueue) originalQueue = [...originalQueue, track];
     }
-    if (list && state.shuffle && state.mode === "normal") {
+    if (list && getState().shuffle && getState().mode === "normal") {
       originalQueue = queue;
       const current = shuffledQueue(queue, index);
       queue = current.queue;
       index = current.index;
     }
-    if (sameTrack(state.current, track) && !shouldSkip(track)) {
+    if (sameTrack(getState().current, track) && !shouldSkip(track)) {
       update({ queue, index, current: queue[index] });
       prefetch();
       return resume();
@@ -459,15 +465,15 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     try {
       if (fadeDuration()) audio.fadeTo?.(0, 0);
       await audio.play();
-      if (token === request && attempt === playbackAttempt && shouldPlay && state.current) {
+      const { current, history: previousHistory } = getState();
+      if (token === request && attempt === playbackAttempt && shouldPlay && current) {
         audio.fadeTo?.(1, fadeDuration());
-        const current = state.current;
-        const history = sameTrack(state.history[0], current)
-          ? state.history
-          : [current, ...state.history.filter((track) => !sameTrack(track, current))].slice(0, 200);
+        const history = sameTrack(previousHistory[0], current)
+          ? previousHistory
+          : [current, ...previousHistory.filter((track) => !sameTrack(track, current))].slice(0, 200);
         const duration = Number.isFinite(audio.duration) && audio.duration > 0
           ? audio.duration
-          : state.duration;
+          : getState().duration;
         update({
           status: "playing", history, duration,
           equalizerActive: audio.equalizerActive?.() ?? false,
@@ -486,17 +492,17 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   }
 
   async function fail(message: string, mediaError = false) {
-    const { current, index, queue } = state;
+    const { current, index, queue } = getState();
     if (!current) return;
 
     if (shouldPlay && mediaError && !retriedMedia && !directURL(current)) {
       retriedMedia = true;
-      return select(index, { queue, start: state.position, recovery: true });
+      return select(index, { queue, start: getState().position, recovery: true });
     }
 
     failedTracks.add(current);
     if (shouldPlay && failedTracks.size < 3) {
-      const next = eligibleIndex(queue, index + 1, 1, state.repeat === "all" && state.mode !== "fm", failedTracks);
+      const next = eligibleIndex(queue, index + 1, 1, getState().repeat === "all" && getState().mode !== "fm", failedTracks);
       if (next >= 0) {
         retriedMedia = false;
         return select(next, { queue, recovery: true });
@@ -509,7 +515,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   }
 
   audio.addEventListener("error", () => {
-    if (audio.src && state.current && state.status !== "error" && audio.error?.code !== 1) {
+    if (audio.src && getState().current && getState().status !== "error" && audio.error?.code !== 1) {
       void fail("浏览器无法读取音频，请检查网络或播放来源", audio.error?.code !== 4);
     }
   });
@@ -518,47 +524,48 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     shouldPlay = false;
     playbackAttempt += 1;
     const token = request;
-    if (state.status === "playing" && !audio.paused && audio.fadeTo && fadeDuration()) {
+    if (getState().status === "playing" && !audio.paused && audio.fadeTo && fadeDuration()) {
       audio.fadeTo(0, fadeDuration(), () => {
         if (token === request && !shouldPlay) audio.pause();
       });
     } else {
       audio.pause();
     }
-    if (state.current && (state.status !== "loading" || audio.src)) update({ status: "paused" });
+    if (getState().current && (getState().status !== "loading" || audio.src)) update({ status: "paused" });
   }
 
   function resume() {
-    if (state.status === "playing" && !audio.paused) return;
+    if (getState().status === "playing" && !audio.paused) return;
     shouldPlay = true;
-    if (state.status === "loading") return;
-    if (!state.current) return select(0);
-    if (!audio.src || state.status === "error") {
-      return select(state.index, { start: state.position, retainSession: state.playbackId > 0 });
+    if (getState().status === "loading") return;
+    if (!getState().current) return select(0);
+    if (!audio.src || getState().status === "error") {
+      return select(getState().index, { start: getState().position, retainSession: getState().playbackId > 0 });
     }
-    if (state.duration && state.position >= state.duration) seek(0);
+    if (getState().duration && getState().position >= getState().duration) seek(0);
     return startAudio();
   }
 
   function seek(seconds: number) {
-    if (!state.current || !Number.isFinite(seconds)) return;
-    const position = Math.max(0, state.duration ? Math.min(seconds, state.duration) : seconds);
-    if (position === state.position) return;
+    if (!getState().current || !Number.isFinite(seconds)) return;
+    const position = Math.max(0, getState().duration ? Math.min(seconds, getState().duration) : seconds);
+    if (position === getState().position) return;
     if (audio.src) audio.currentTime = position;
-    update({ position, seekRevision: state.seekRevision + 1 });
+    update({ position, seekRevision: getState().seekRevision + 1 });
   }
 
   function syncTime() {
-    if (!state.current || !audio.src) return;
-    const looped = state.range && audio.currentTime >= state.range.end;
-    if (looped && state.range) audio.currentTime = state.range.start;
+    const { current, range, seekRevision } = getState();
+    if (!current || !audio.src) return;
+    const looped = range && audio.currentTime >= range.end;
+    if (looped) audio.currentTime = range.start;
     update({
-      seekRevision: state.seekRevision + (looped ? 1 : 0),
+      seekRevision: seekRevision + (looped ? 1 : 0),
       position: audio.currentTime,
       outputLatency: audio.getOutputLatency?.() ?? 0,
       duration: Number.isFinite(audio.duration) && audio.duration > 0
         ? audio.duration
-        : (state.current.duration ?? 0),
+        : (current.duration ?? 0),
     }, true);
   }
 
@@ -567,23 +574,24 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   audio.addEventListener("loadedmetadata", syncTime);
 
   function playNext(track: PlayerTrack) {
-    if (sameTrack(state.current, track)) return;
+    const { current, queue, index } = getState();
+    if (sameTrack(current, track)) return;
     if (originalQueue) {
-      const index = state.current ? originalQueue.indexOf(state.current) : -1;
-      originalQueue = insertNext(originalQueue, index, track).queue;
+      const originalIndex = current ? originalQueue.indexOf(current) : -1;
+      originalQueue = insertNext(originalQueue, originalIndex, track).queue;
     }
-    update(insertNext(state.queue, state.index, track));
+    update(insertNext(queue, index, track));
     prefetch();
   }
 
   function enqueue(tracks: PlayerTrack | readonly PlayerTrack[]) {
     const additions: readonly PlayerTrack[] = Array.isArray(tracks) ? tracks : [tracks as PlayerTrack];
-    const queue = [...state.queue];
+    const queue = [...getState().queue];
     for (const track of additions) {
       if (!queue.some((item) => sameTrack(item, track))) queue.push(track);
     }
-    if (queue.length !== state.queue.length) {
-      if (originalQueue) originalQueue = [...originalQueue, ...queue.slice(state.queue.length)];
+    if (queue.length !== getState().queue.length) {
+      if (originalQueue) originalQueue = [...originalQueue, ...queue.slice(getState().queue.length)];
       update({ queue });
       prefetch();
     }
@@ -591,7 +599,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
 
   function clearQueue() {
     request += 1;
-    originalQueue = state.shuffle && state.mode === "normal" ? [] : undefined;
+    originalQueue = getState().shuffle && getState().mode === "normal" ? [] : undefined;
     abort?.abort();
     discardPrefetch();
     shouldPlay = false;
@@ -600,19 +608,19 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   }
 
   function removeAt(index: number) {
-    const removed = state.queue[index];
+    const removed = getState().queue[index];
     if (!removed) return;
     if (originalQueue) {
       const originalIndex = originalQueue.indexOf(removed);
       originalQueue = originalQueue.filter((_, index) => index !== originalIndex);
     }
-    const queue = state.queue.filter((_, i) => i !== index);
+    const queue = getState().queue.filter((_, i) => i !== index);
     if (!queue.length) {
       clearQueue();
       return;
     }
-    if (state.index === index) return select(Math.min(index, queue.length - 1), { queue, autoplay: shouldPlay });
-    update({ queue, index: state.index > index ? state.index - 1 : state.index });
+    if (getState().index === index) return select(Math.min(index, queue.length - 1), { queue, autoplay: shouldPlay });
+    update({ queue, index: getState().index > index ? getState().index - 1 : getState().index });
     prefetch();
   }
 
@@ -628,8 +636,8 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
         range: selectedChanged ? undefined : normalPlayback.range,
       };
     }
-    const remaining = withoutTracks(state, matches);
-    if (remaining.queue.length === state.queue.length) {
+    const remaining = withoutTracks(getState(), matches);
+    if (remaining.queue.length === getState().queue.length) {
       save();
       return;
     }
@@ -638,7 +646,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
       clearQueue();
       return;
     }
-    if (remaining.current !== state.current) {
+    if (remaining.current !== getState().current) {
       return select(remaining.index, { queue: remaining.queue, autoplay: shouldPlay });
     }
     update(remaining);
@@ -646,11 +654,11 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   }
 
   function move(from: number, to: number) {
-    if (!state.queue[from] || !state.queue[to] || from === to) return;
-    const queue = [...state.queue];
+    if (!getState().queue[from] || !getState().queue[to] || from === to) return;
+    const queue = [...getState().queue];
     const [track] = queue.splice(from, 1);
     queue.splice(to, 0, track);
-    const active = state.index;
+    const active = getState().index;
     const index = active === from ? to
       : from < active && to >= active ? active - 1
       : from > active && to <= active ? active + 1
@@ -661,7 +669,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
 
   function saveNormalQueue() {
     if (normalPlayback) return;
-    const { current, index, position, queue, range } = state;
+    const { current, index, position, queue, range } = getState();
     normalPlayback = { current, index, position, queue, range, playing: shouldPlay, original: originalQueue };
     originalQueue = undefined;
   }
@@ -674,7 +682,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
 
   function playHeartbeat(track: PlayerTrack, recommendations: readonly PlayerTrack[]) {
     saveNormalQueue();
-    const active = state.current && sameTrack(state.current, track) ? state.current : undefined;
+    const active = getState().current && sameTrack(getState().current, track) ? getState().current : undefined;
     const queue = [active ?? track, ...recommendations.filter((entry) => !sameTrack(entry, track))];
     if (active) {
       update({ mode: "heartbeat", queue, index: 0 });
@@ -691,7 +699,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     normalPlayback = undefined;
     originalQueue = saved.original;
     if (saved.current) {
-      if (state.mode === "heartbeat" && sameTrack(state.current, saved.current)) {
+      if (getState().mode === "heartbeat" && sameTrack(getState().current, saved.current)) {
         update({ mode: "normal", queue: saved.queue, index: saved.index, current: saved.current });
         prefetch();
         return;
@@ -707,11 +715,11 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   }
 
   function exitFm() {
-    if (state.mode === "fm") return restoreNormalQueue();
+    if (getState().mode === "fm") return restoreNormalQueue();
   }
 
   function exitHeartbeat() {
-    if (state.mode === "heartbeat") return restoreNormalQueue();
+    if (getState().mode === "heartbeat") return restoreNormalQueue();
   }
 
   async function continueFm() {
@@ -731,20 +739,20 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
       }
     } finally {
       fmRefreshing = false;
-      if (token === request && state.status !== "error") pause();
+      if (token === request && getState().status !== "error") pause();
     }
   }
 
   function step(direction: 1 | -1, ended = false) {
-    const { index, queue, repeat } = state;
+    const { index, queue, repeat, current, pauseAfterTrack, mode } = getState();
     if (!queue.length) return;
-    if (ended && state.pauseAfterTrack) {
+    if (ended && pauseAfterTrack) {
       update({ pauseAfterTrack: false });
       pause();
       return;
     }
-    const fm = state.mode === "fm";
-    if (!fm && ended && repeat === "one" && state.current && !shouldSkip(state.current)) return select(index);
+    const fm = mode === "fm";
+    if (!fm && ended && repeat === "one" && current && !shouldSkip(current)) return select(index);
     const adjacent = index === -1 ? (direction === 1 ? 0 : queue.length - 1) : index + direction;
     const next = eligibleIndex(queue, adjacent, direction, !fm && (!ended || repeat !== "off"));
     if (next >= 0) return select(next);
@@ -754,9 +762,10 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   }
 
   audio.addEventListener("ended", () => {
-    if (state.status !== "playing" && state.status !== "paused") return;
-    if (state.range && !state.pauseAfterTrack) {
-      seek(state.range.start);
+    const { status, range, pauseAfterTrack } = getState();
+    if (status !== "playing" && status !== "paused") return;
+    if (range && !pauseAfterTrack) {
+      seek(range.start);
       void resume();
       return;
     }
@@ -764,13 +773,13 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   });
 
   return {
-    getSnapshot: () => state,
-    save,
+    getSnapshot: getState,
+    save: () => save(),
     configure(resolver: typeof resolveURL, nextPreferences: typeof preferences) {
       if (resolveURL !== resolver || !nextPreferences().prefetchNext) discardPrefetch();
       resolveURL = resolver;
       preferences = nextPreferences;
-      applyReplayGain(state.current);
+      applyReplayGain(getState().current);
       audio.setLatencyHint?.(preferences().audioLatencyHint ?? "interactive");
       prefetch();
     },
@@ -782,19 +791,19 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
       shouldPlay = false;
       detachSource();
       audio.releaseResources?.();
-      if (state.current) update({ status: "paused", equalizerActive: false, outputLatency: 0 });
+      if (getState().current) update({ status: "paused", equalizerActive: false, outputLatency: 0 });
     },
     setEqualizer(options: Equalizer) {
       const equalizer = normalizeEqualizer(options);
       audio.setEqualizer?.(equalizer);
       update({ equalizer, equalizerActive: audio.equalizerActive?.() ?? false });
       if (equalizer.enabled && audio.canApplyEqualizer?.() === false) {
-        return select(state.index, { autoplay: shouldPlay, start: state.position, retainSession: true });
+        return select(getState().index, { autoplay: shouldPlay, start: getState().position, retainSession: true });
       }
     },
     getSpectrumData: () => audio.getSpectrumData?.(),
     setVolume(value: number) {
-      const volume = bounded(value, 0, 1, state.volume);
+      const volume = bounded(value, 0, 1, getState().volume);
       audio.volume = volume;
       update({ volume });
     },
@@ -803,11 +812,12 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
       update({ muted });
     },
     setRate(value: number) {
-      const rate = bounded(value, 0.25, 4, state.rate);
+      const rate = bounded(value, 0.25, 4, getState().rate);
       audio.playbackRate = rate;
       update({ rate });
     },
     setShuffle(shuffle: boolean) {
+      const state = getState();
       if (state.shuffle === shuffle) return;
       if (normalPlayback) {
         if (shuffle) {
@@ -834,20 +844,17 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     setRange(range: Snapshot["range"]) {
       if (!range) update({ range });
       else if (Number.isFinite(range.start) && Number.isFinite(range.end) &&
-        range.start >= 0 && range.start < range.end && range.end <= state.duration) update({ range });
+        range.start >= 0 && range.start < range.end && range.end <= getState().duration) update({ range });
     },
     setPauseAfterTrack(pauseAfterTrack: boolean) {
       update({ pauseAfterTrack });
       prefetch();
     },
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
+    subscribe,
     play,
     playAt(index: number) {
-      const track = state.queue[index];
-      if (track) return index === state.index && !shouldSkip(track) ? resume() : select(index);
+      const track = getState().queue[index];
+      if (track) return index === getState().index && !shouldSkip(track) ? resume() : select(index);
     },
     playFm,
     exitFm,
@@ -873,7 +880,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     move,
     reload() {
       discardPrefetch();
-      return select(state.index, { autoplay: shouldPlay, start: state.position, retainSession: true });
+      return select(getState().index, { autoplay: shouldPlay, start: getState().position, retainSession: true });
     },
   };
 }

@@ -1,3 +1,6 @@
+import { parseLrcLike, parseYrc as parseAmllYrc, stringifyLrc, type LyricLine as AmllLine } from "@applemusic-like-lyrics/lyric";
+import { TTMLParser } from "@applemusic-like-lyrics/ttml";
+
 export interface LyricWord {
   start: number;
   end: number;
@@ -23,32 +26,47 @@ export interface LyricResponse {
   nolyric?: boolean;
 }
 
+const lyricMarker = "\uE000";
+const lrcTag = /\[\d+:\d{1,2}(?:[.:]\d{1,3})?\]/g;
+
 export function parseLrc(content = ""): LyricLine[] {
+  if (typeof content !== "string") return [];
   const offset = Number(content.match(/\[offset:([+-]?\d+)\]/i)?.[1] ?? 0);
+  // Use the row index as AMLL's text so timed blanks and literal lyric text survive.
+  const rows = content.split(/\r?\n/).flatMap((row) => {
+    const tags = row.match(lrcTag);
+    if (!tags) return [];
+    const text = row.replace(lrcTag, "").trim();
+    return tags.map((tag) => ({ tag, text }));
+  });
+  const plain = rows.map(({ tag }, index) => `${tag.replace(/^\[0+(?=\d)/, "[")}${index}`).join("\n");
+  const timed = parseLrcLike(plain, { mode: "plain" }).lines.map((line) => ({
+    start: Math.max(0, line.startTime + offset),
+    index: Number(line.words[0].word),
+  })).sort((left, right) => left.start - right.start || left.index - right.index);
   const lines = new Map<number, LyricLine>();
-  for (const row of content.split(/\r?\n/)) {
-    const tags = Array.from(row.matchAll(/\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\]/g));
-    const text = row.replace(/\[\d+:\d{1,2}(?:[.:]\d{1,3})?\]/g, "").trim();
-    if (!tags.length) continue;
-    for (const [, minutes, seconds, fraction = ""] of tags) {
-      const start = Math.max(0, (Number(minutes) * 60 + Number(seconds)) * 1000 + Number(fraction.padEnd(3, "0")) + offset);
-      const previous = lines.get(start);
-      lines.set(start, { start, text: [previous?.text, text].filter(Boolean).join("\n") });
-    }
+  for (const { start, index } of timed) {
+    const { text } = rows[index];
+    const previous = lines.get(start);
+    lines.set(start, { start, text: [previous?.text, text].filter(Boolean).join("\n") });
   }
-  return Array.from(lines.values()).sort((left, right) => left.start - right.start);
+  return Array.from(lines.values());
 }
 
 export function parseYrc(content = ""): LyricLine[] {
-  return content.split(/\r?\n/).flatMap((row) => {
-    const line = row.match(/^\[(\d+),(\d+)\](.*)$/);
-    if (!line) return [];
-    const [, start, , rawWords] = line;
-    const words = Array.from(rawWords.matchAll(/\((\d+),(\d+),\d+\)(.*?)(?=\(\d+,\d+,\d+\)|$)/g),
-      ([, begin, duration, text]) => ({ start: Number(begin), end: Number(begin) + Number(duration), text }),
-    );
-    if (!words.length) return [];
-    return [{ start: Number(start), text: words.map(({ text }) => text).join(""), words }];
+  if (typeof content !== "string") return [];
+  // NetEase also uses nonzero word flags. Nonempty markers preserve blank fragments,
+  // trailing spaces, and literal parentheses through AMLL's background-vocal handling.
+  const normalized = content.split(/\r?\n/).filter((row) => /^\[\d+,\d+\]/.test(row)).map((row) =>
+    row.replace(/\((\d+),(\d+),\d+\)/g, "($1,$2,0)" + lyricMarker) + lyricMarker,
+  ).join("\n");
+  return parseAmllYrc(normalized).filter((line) => line.words.length).map((line) => {
+    const words = line.words.map(({ startTime, endTime, word }, index) => ({
+      start: startTime,
+      end: endTime,
+      text: word.slice(1, index === line.words.length - 1 ? -1 : undefined),
+    }));
+    return { start: line.startTime, text: words.map(({ text }) => text).join(""), words };
   }).sort((left, right) => left.start - right.start);
 }
 
@@ -101,105 +119,137 @@ export function exportLrc(
   lines: readonly LyricLine[],
   options: { translation: boolean; romanization: boolean },
 ) {
-  return lines.flatMap((line) => {
-    const minutes = Math.floor(line.start / 60_000).toString().padStart(2, "0");
-    const seconds = ((line.start % 60_000) / 1000).toFixed(3).padStart(6, "0");
-    const content = [line.text, options.translation && line.translation, options.romanization && line.romanization];
-    return content.flatMap((text) => typeof text === "string"
-      ? text.split("\n").map((part) => `[${minutes}:${seconds}]${part}`)
-      : []);
-  }).join("\n");
+  const rows = lines.flatMap((line) => {
+    const texts = [line.text, options.translation && line.translation, options.romanization && line.romanization];
+    return texts.flatMap((text) => typeof text === "string" ? text.split("\n").map((part): AmllLine => ({
+      startTime: Math.round(line.start),
+      endTime: Math.round(line.start),
+      words: [{ word: lyricMarker + part, startTime: line.start, endTime: line.start }],
+      translatedLyric: "",
+      romanLyric: "",
+      isBG: false,
+      isDuet: false,
+    })) : []);
+  });
+  return stringifyLrc(rows).replace(/^(\[[\d:.]+\])\uE000/gm, "$1");
 }
 
-export function parseTtmlTime(value: string | null) {
-  if (!value) return undefined;
-  if (/^\d+(?:\.\d+)?(?:ms|s)$/.test(value)) return parseFloat(value) * (value.endsWith("ms") ? 1 : 1000);
-  const components = value.split(":");
-  if (components.length > 3 || components.some((part) => !/^\d+(?:\.\d+)?$/.test(part))) return undefined;
-  return components.reduce((seconds, part) => seconds * 60 + Number(part), 0) * 1000;
+const ttmlMetadataNamespace = "http://www.w3.org/ns/ttml#metadata";
+const itunesNamespace = "http://music.apple.com/lyric-ttml-internal";
+const ttmlTime = /^(?:\d+(?:\.\d+)?m?s|(?:\d+(?:\.\d+)?:){0,2}\d+(?:\.\d+)?)$/;
+
+function ttmlSeconds(value: string | null) {
+  if (!value || !ttmlTime.test(value)) return undefined;
+  if (value.endsWith("ms")) return Number(value.slice(0, -2)) / 1000;
+  if (value.endsWith("s")) return Number(value.slice(0, -1));
+  return value.split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0);
 }
 
-function roleOf(element: Element) {
-  return element.getAttribute("ttm:role")
-    ?? element.getAttributeNS("http://www.w3.org/ns/ttml#metadata", "role");
+function ttmlRole(element: Element) {
+  return element.getAttributeNS(ttmlMetadataNamespace, "role") ?? element.getAttribute("ttm:role");
 }
 
-function supplementalRole(element: Element) {
-  const role = roleOf(element);
-  if (role === "x-translation") return "translation";
-  if (role === "x-roman" || role === "x-transliteration") return "romanization";
-  return undefined;
+function normalizeTtmlTiming(element: Element) {
+  const begin = ttmlSeconds(element.getAttribute("begin"));
+  if (begin === undefined) {
+    element.removeAttribute("begin");
+    element.removeAttribute("end");
+    return undefined;
+  }
+  const end = ttmlSeconds(element.getAttribute("end")) ?? begin + (ttmlSeconds(element.getAttribute("dur")) ?? 0);
+  element.setAttribute("begin", `${begin}s`);
+  element.setAttribute("end", `${end}s`);
+  return begin;
 }
 
 export function parseTtml(content: string): LyricLine[] {
-  const document = new DOMParser().parseFromString(content, "application/xml");
-  if (document.querySelector("parsererror")) return [];
-  const supplements = new Map<string, Pick<LyricLine, "translation" | "romanization"> & { romanizedWords?: LyricWord[] }>();
+  if (typeof content !== "string" || typeof DOMParser === "undefined") return [];
+  try {
+    const parser = new DOMParser();
+    const source = parser.parseFromString(content, "application/xml");
+    if (source.querySelector("parsererror") || source.documentElement.localName !== "tt") return [];
 
-  for (const tag of ["translation", "transliteration"] as const) {
-    for (const group of document.getElementsByTagNameNS("*", tag)) {
-      const type = tag === "translation" ? "translation" : "romanization";
-      for (const entry of group.getElementsByTagNameNS("*", "text")) {
-        const key = entry.getAttribute("for");
-        const value = entry.textContent?.trim();
-        if (!key || !value) continue;
-        const previous = supplements.get(key) ?? {};
-        if (previous[type]) continue;
-        const romanizedWords = type === "romanization"
-          ? Array.from(entry.getElementsByTagNameNS("*", "span")).flatMap((span) => {
-            const word = readTtmlWord(span, span.textContent ?? "");
-            return word ? [word] : [];
-          })
-          : previous.romanizedWords;
-        supplements.set(key, { ...previous, [type]: value, romanizedWords });
+    // AMLL requires Apple-style keys and sidecar tag names and explicit word end times.
+    const document = parser.parseFromString("<tt><head><iTunesMetadata/></head><body/></tt>", "application/xml");
+    const body = document.querySelector("body")!;
+    const sidecar = document.querySelector("iTunesMetadata")!;
+    const lineMetadata = new Map<string, { start: number; wordRomanizations: Map<number, string | undefined> }>();
+    const keysBySource = new Map<string, string[]>();
+    for (const original of source.getElementsByTagNameNS("*", "p")) {
+      const paragraph = document.importNode(original, true);
+      const begin = normalizeTtmlTiming(paragraph);
+      if (begin === undefined) continue;
+      const sourceKey = original.getAttributeNS(itunesNamespace, "key") ?? original.getAttribute("itunes:key");
+      const key = `line-${body.childElementCount}`;
+      paragraph.setAttributeNS(itunesNamespace, "itunes:key", key);
+      body.append(paragraph);
+      if (sourceKey) keysBySource.set(sourceKey, [...keysBySource.get(sourceKey) ?? [], key]);
+
+      const wordRomanizations = new Map<number, string | undefined>();
+      for (const span of paragraph.children) {
+        const role = ttmlRole(span);
+        if (role === "x-transliteration") span.setAttributeNS(ttmlMetadataNamespace, "ttm:role", "x-roman");
+        if (role === "x-bg" || role === "x-translation" || role === "x-roman" || role === "x-transliteration") continue;
+        const ruby = Array.from(span.children).find((child) =>
+          child.localName === "rt" || ["x-roman", "x-transliteration"].includes(ttmlRole(child) ?? ""),
+        );
+        const romanization = ruby?.textContent?.trim();
+        ruby?.remove();
+        const start = normalizeTtmlTiming(span);
+        if (start !== undefined) wordRomanizations.set(Math.round(start * 1000), romanization);
+      }
+      lineMetadata.set(key, { start: begin * 1000, wordRomanizations });
+    }
+    for (const tag of ["translation", "transliteration"] as const) {
+      const group = document.createElement(`${tag}s`);
+      const entries = document.createElement(tag);
+      group.append(entries);
+      sidecar.append(group);
+      const keys = new Set<string>();
+      for (const entry of source.getElementsByTagNameNS("*", tag)) {
+        for (const item of entry.getElementsByTagNameNS("*", "text")) {
+          const sourceKey = item.getAttribute("for");
+          if (!sourceKey || !keysBySource.has(sourceKey) || !item.textContent?.trim() || keys.has(sourceKey)) continue;
+          keys.add(sourceKey);
+          for (const key of keysBySource.get(sourceKey) ?? []) {
+            const text = document.createElement("text");
+            text.setAttribute("for", key);
+            text.append(...Array.from(item.childNodes, (node) => document.importNode(node, true)));
+            for (const span of text.getElementsByTagNameNS("*", "span")) normalizeTtmlTiming(span);
+            entries.append(text);
+          }
+        }
       }
     }
+
+    const { lines } = TTMLParser.parse(content, { domParser: { parseFromString: () => document } });
+    return lines.flatMap((line) => {
+      const metadata = line.id && lineMetadata.get(line.id);
+      if (!metadata || !line.text) return [];
+      const { start, wordRomanizations } = metadata;
+      const romanization = line.romanizations?.[0];
+      const translation = line.translations?.[0]?.text;
+      const words = line.words?.filter((word) => wordRomanizations.has(word.startTime)).map((word) => {
+        const roman = wordRomanizations.get(word.startTime)
+          || romanization?.words?.find((entry) => Math.abs(entry.startTime - word.startTime) < 50)?.text;
+        return {
+          start: word.startTime,
+          end: word.endTime,
+          text: word.text + (word.endsWithSpace ? " " : ""),
+          ...(roman ? { romanization: roman } : {}),
+        };
+      });
+      return [{
+        start,
+        text: line.text,
+        words: words?.length ? words : undefined,
+        ...(translation ? { translation } : {}),
+        ...(romanization ? { romanization: romanization.text } : {}),
+      }];
+    }).sort((left, right) => left.start - right.start);
+  } catch {
+    return [];
   }
-
-  return Array.from(document.getElementsByTagNameNS("*", "p")).flatMap((paragraph) => {
-    const start = parseTtmlTime(paragraph.getAttribute("begin"));
-    if (start === undefined) return [];
-    const key = paragraph.getAttribute("itunes:key");
-    const { romanizedWords, ...supplemental } = key ? { ...supplements.get(key) } : {};
-    const words: LyricWord[] = [];
-    let text = "";
-    for (const node of paragraph.childNodes) {
-      if (node.nodeType !== 1) {
-        const raw = node.textContent ?? "";
-        if (!raw.includes("\n") || raw.trim()) text += raw;
-        continue;
-      }
-      const element = node as Element;
-      const content = element.textContent ?? "";
-      const type = supplementalRole(element);
-      if (type) {
-        supplemental[type] = content.trim();
-        continue;
-      }
-      if (roleOf(element) === "x-bg") continue;
-      const romanization = Array.from(element.children).find((child) => supplementalRole(child) === "romanization" || child.localName === "rt");
-      const wordText = romanization
-        ? Array.from(element.childNodes).filter((child) => child !== romanization).map((child) => child.textContent ?? "").join("")
-        : content;
-      const word = readTtmlWord(element, wordText);
-      if (word) {
-        const precedingSpace = text.match(/\s+$/)?.[0];
-        if (precedingSpace && words.length) words[words.length - 1].text += precedingSpace;
-        const romanized = romanization?.textContent?.trim() || romanizedWords?.find((entry) => Math.abs(entry.start - word.start) < 50)?.text;
-        words.push(romanized ? { ...word, romanization: romanized } : word);
-      }
-      text += wordText;
-    }
-    if (!text.trim()) return [];
-    return [{ start, text: text.trim(), words: words.length ? words : undefined, ...supplemental }];
-  }).sort((left, right) => left.start - right.start);
-}
-
-function readTtmlWord(span: Element, text: string): LyricWord | undefined {
-  const start = parseTtmlTime(span.getAttribute("begin"));
-  if (start === undefined) return undefined;
-  const end = parseTtmlTime(span.getAttribute("end")) ?? start + (parseTtmlTime(span.getAttribute("dur")) ?? 0);
-  return { start, end, text };
 }
 
 export function matchesLyricFilter(value: string, keywords: readonly string[], expressions: readonly RegExp[]) {

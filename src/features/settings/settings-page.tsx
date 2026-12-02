@@ -1,15 +1,17 @@
 'use client'
 
+import { useForm } from '@tanstack/react-form'
+import { z } from 'zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, RotateCcw } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import type { ReactNode } from 'react'
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from '@/components/ui/field'
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
@@ -21,6 +23,7 @@ import { PlayerAppearanceSettings } from '@/features/now-playing/player-appearan
 import { resetPlayerAppearance } from '@/features/now-playing/player-appearance-preferences'
 import { usePlayer } from '@/features/player/player-context'
 import { StreamingServerSettings } from '@/features/streaming/server-settings'
+import { ipAddressSchema } from '@/lib/ip-address'
 import { isAiEnhancedQuality } from '@/lib/netease-quality'
 import { DeveloperSettings } from './custom-code'
 import { LastfmSettings } from './lastfm-settings'
@@ -80,7 +83,13 @@ function Confirm({ destructive = false, title, description, action, children }: 
 
 function GeneralSettings() {
   const preferences = usePreferences()
-  const [terms, setTerms] = useState(() => preferences.excludedCommentTerms.join('\n'))
+  const commentRules = useForm({
+    defaultValues: { terms: preferences.excludedCommentTerms.join('\n') },
+    validators: { onSubmit: z.object({ terms: z.string() }) },
+    onSubmit: ({ value }) => {
+      updatePreferences({ excludedCommentTerms: [...new Set(value.terms.split('\n').map((term) => term.trim()).filter(Boolean))] })
+    },
+  })
   return <>
     <Section title="搜索">
       <Toggle title="显示搜索历史" preference="showSearchHistory" />
@@ -93,15 +102,23 @@ function GeneralSettings() {
       <Toggle title="隐藏括号内容" preference="hideBracketedContent" />
       <Choice title="分享链接格式" value={preferences.shareUrlFormat} onChange={(shareUrlFormat) => updatePreferences({ shareUrlFormat })}
         choices={[{ label: '网页版', value: 'web' }, { label: '移动版', value: 'mobile' }]} />
-      <Field className="py-4">
-        <FieldLabel htmlFor="excluded-comment-terms">评论排除规则</FieldLabel>
-        <Textarea id="excluded-comment-terms" placeholder={'每行一个关键词或正则表达式，例如 /关键词/i'} rows={3} value={terms} onChange={(event) => setTerms(event.currentTarget.value)} />
-        <Button size="sm" variant="outline" className="w-fit!" onClick={() => updatePreferences({ excludedCommentTerms: [...new Set(terms.split('\n').map((term) => term.trim()).filter(Boolean))] })}>保存评论规则</Button>
-      </Field>
+      <form className="py-4" onSubmit={(event) => { event.preventDefault(); void commentRules.handleSubmit() }}>
+        <FieldGroup>
+          <commentRules.Field name="terms">
+            {(field) => (
+              <Field>
+                <FieldLabel htmlFor="excluded-comment-terms">评论排除规则</FieldLabel>
+                <Textarea id="excluded-comment-terms" name={field.name} placeholder="每行一个关键词或正则表达式，例如 /关键词/i" rows={3} value={field.state.value} onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.currentTarget.value)} />
+                <Button size="sm" variant="outline" className="w-fit!" type="submit">保存评论规则</Button>
+              </Field>
+            )}
+          </commentRules.Field>
+        </FieldGroup>
+      </form>
     </Section>
     <Section title="重置">
       <Setting title="重置所有设置" description="恢复界面和播放偏好默认值。">
-        <Confirm title="重置所有设置" description="保存的偏好将恢复为默认值。" action={() => { const reload = Boolean(getPreferences().developerMode && getPreferences().customJs); resetPreferences(); resetLyricPreferences(); resetPlayerAppearance(); setTerms(''); if (reload) window.location.reload() }}>重置设置</Confirm>
+        <Confirm title="重置所有设置" description="保存的偏好将恢复为默认值。" action={() => { const reload = Boolean(getPreferences().developerMode && getPreferences().customJs); resetPreferences(); resetLyricPreferences(); resetPlayerAppearance(); commentRules.reset({ terms: '' }); if (reload) window.location.reload() }}>重置设置</Confirm>
       </Setting>
       <Setting title="清除全部数据" description="清除当前浏览器保存的账号、设置和历史记录。">
         <Confirm destructive title="清除全部数据" description="此操作会删除当前站点保存在浏览器中的数据并重新加载页面。" action={() => { localStorage.clear(); sessionStorage.clear(); window.location.reload() }}>清除数据</Confirm>
@@ -245,19 +262,45 @@ function PlaybackSettings() {
   </>
 }
 
+const realIpSchema = z.object({
+  ip: z.string().trim().pipe(z.union([z.literal(''), ipAddressSchema], { error: '请输入有效的 IPv4 或 IPv6 地址' })),
+})
+
 function NetworkSettings() {
   const preferences = usePreferences()
   const queryClient = useQueryClient()
-  const [ip, setIP] = useState(preferences.realIP)
+  const form = useForm({
+    defaultValues: { ip: preferences.realIP },
+    validators: { onSubmit: realIpSchema },
+    onSubmit: ({ value }) => {
+      updatePreferences({ realIP: value.ip.trim() })
+      void queryClient.invalidateQueries()
+    },
+  })
   return <>
     <Section title="联网设置">
       <Toggle title="使用真实 IP 地址" preference="useRealIP" description="将设定的 IP 地址用于网易云接口的地区请求参数。" />
-      {preferences.useRealIP && <form className="space-y-2 py-4" onSubmit={(event) => { event.preventDefault(); updatePreferences({ realIP: ip.trim() }); void queryClient.invalidateQueries() }}>
-        <Field>
-          <FieldLabel htmlFor="real-ip">真实 IP 地址</FieldLabel>
-          <div className="flex gap-2"><Input id="real-ip" value={ip} onChange={(event) => setIP(event.currentTarget.value)} placeholder="留空使用随机地址" spellCheck={false} /><Button type="submit" variant="outline">保存</Button></div>
-        </Field>
-      </form>}
+      {preferences.useRealIP && (
+        <form className="py-4" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+          <FieldGroup>
+            <form.Field name="ip">
+              {(field) => {
+                const invalid = field.state.meta.isTouched && !field.state.meta.isValid
+                return (
+                  <Field data-invalid={invalid}>
+                    <FieldLabel htmlFor="real-ip">真实 IP 地址</FieldLabel>
+                    <div className="flex gap-2">
+                      <Input id="real-ip" name={field.name} value={field.state.value} onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.currentTarget.value)} placeholder="留空使用随机地址" spellCheck={false} aria-invalid={invalid} aria-describedby={invalid ? 'real-ip-error' : undefined} />
+                      <Button type="submit" variant="outline">保存</Button>
+                    </div>
+                    {invalid && <FieldError id="real-ip-error" errors={field.state.meta.errors} />}
+                  </Field>
+                )
+              }}
+            </form.Field>
+          </FieldGroup>
+        </form>
+      )}
       {'mediaSession' in navigator && <Toggle title="开启浏览器媒体会话" preference="mediaSessionEnabled" description="在浏览器和系统媒体控件中显示正在播放的歌曲。" />}
     </Section>
     <Section title="第三方集成"><div className="py-4"><LastfmSettings /></div></Section>

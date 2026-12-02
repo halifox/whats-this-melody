@@ -2,6 +2,7 @@ import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import Link from "next/link"
 import { usePathname, useSearchParams } from 'next/navigation'
+import { parseAsString, useQueryState } from 'nuqs'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 
 import { settingTabs } from './settings-tabs'
@@ -25,7 +26,7 @@ export function SettingsSearch() {
   const pathname = usePathname()
   const params = useSearchParams()
   const query = params.toString()
-  const focus = params.get('focus')
+  const [focus] = useQueryState('focus', parseAsString)
   const typed = search.trim().toLowerCase()
   const results = typed ? settingTabs.flatMap(([section, group]) => indexed[section]
     .filter((title) => `${group} ${title}`.toLowerCase().includes(typed))

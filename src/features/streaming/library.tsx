@@ -1,11 +1,11 @@
 'use client'
 
+import { parseAsString, useQueryState } from "nuqs"
 import { useEffect, useMemo, useState } from "react"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Disc3, ListMusic, ListPlus, Music2, Play, Plus, RefreshCw, Server } from "lucide-react"
 import Link from "next/link"
 import { NavLink } from "@/features/shell/nav-link"
-import { useSearchParams } from "next/navigation"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -311,8 +311,7 @@ function PlaylistDetail({ server, id }: { server: ActiveServer; id: string }) {
 }
 
 export function StreamingPlaylist() {
-  const params = useSearchParams()
-  const id = params.get("id")
+  const [id] = useQueryState("id", parseAsString)
   const { servers, activeServerId } = useStreamingServers()
   const server = servers.find((item) => item.id === activeServerId)
   return (

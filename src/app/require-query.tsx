@@ -1,10 +1,11 @@
 'use client'
 
-import { redirect, useSearchParams } from 'next/navigation'
+import { redirect } from 'next/navigation'
+import { parseAsString, useQueryStates } from 'nuqs'
 import type { ReactNode } from 'react'
 
 export function RequireQuery({ names, children }: { names: string[]; children: ReactNode }) {
-  const query = useSearchParams()
-  if (!names.every((name) => query.get(name)?.trim())) redirect('/403')
+  const [query] = useQueryStates(Object.fromEntries(names.map((name) => [name, parseAsString])))
+  if (!names.every((name) => query[name]?.trim())) redirect('/403')
   return children
 }

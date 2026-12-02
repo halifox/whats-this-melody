@@ -1,10 +1,11 @@
 'use client'
 
+import { parseAsString, useQueryState } from "nuqs"
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
 import { MessageCircleIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import Link from "next/link"
-import { useSearchParams, usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -71,8 +72,7 @@ function formattedDate(timestamp?: number) {
 }
 
 export function AlbumPage() {
-  const params = useSearchParams()
-  const id = params.get("id")
+  const [id] = useQueryState("id", parseAsString)
   const { profile, mode, canManageLibrary } = useLibrary()
   const album = useQuery({
     queryKey: ["netease", "album", id, profile?.id, mode],
@@ -112,8 +112,7 @@ export function AlbumPage() {
 }
 
 export function PlaylistPage() {
-  const params = useSearchParams()
-  const id = params.get("id")
+  const [id] = useQueryState("id", parseAsString)
   const local = useLocalPlaylists()
 
   if (!id) return <CatalogState empty>{null}</CatalogState>
@@ -194,7 +193,7 @@ type ArtistTab = keyof typeof artistTabs
 export function ArtistPage() {
   const params = useSearchParams()
   const pathname = usePathname()
-  const id = params.get("id")
+  const [id] = useQueryState("id", parseAsString)
   const { profile, mode } = useLibrary()
   const segment = pathname.split("/")[2]
   const tab = Object.hasOwn(artistTabs, segment) ? segment as ArtistTab : "songs"

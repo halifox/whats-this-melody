@@ -147,6 +147,13 @@ test("从网络设置启用流媒体并编辑、连接和移除服务器", async
   await addServer(page, navidrome, "待修改的服务器", "Navidrome", false)
   await page.getByRole("button", { name: "编辑 待修改的服务器", exact: true }).click()
   const editor = page.getByRole("dialog", { name: "编辑服务器" })
+  const url = editor.getByLabel("服务器地址")
+  const savedUrl = await url.inputValue()
+  await url.fill("ftp://music.example.com")
+  await editor.getByRole("button", { name: "保存", exact: true }).click()
+  await expect(url).toHaveAttribute("aria-invalid", "true")
+  await expect(editor.getByText("请输入完整的 HTTP 或 HTTPS 服务器地址")).toBeVisible()
+  await url.fill(savedUrl)
   const newName = "已修改的服务器"
   await editor.getByLabel("服务器名称").fill(newName)
   await editor.getByRole("button", { name: "保存", exact: true }).click()

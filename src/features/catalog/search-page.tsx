@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { useContext } from "react"
 import Link from "next/link"
 import { useSearchParams, usePathname } from "next/navigation"
+import { parseAsString, useQueryState } from "nuqs"
 
 import { Button } from "@/components/ui/button"
 import { LibraryContext } from "@/features/library/library-context"
@@ -36,7 +37,8 @@ const tabs = Object.fromEntries(Object.entries(searchTypes).map(([key, { label }
 export function SearchPage() {
   const searchParams = useSearchParams()
   const pathname = usePathname()
-  const keyword = searchParams.get("keyword")?.trim() ?? ""
+  const [rawKeyword] = useQueryState("keyword", parseAsString)
+  const keyword = rawKeyword?.trim() ?? ""
   const segment = pathname.split("/")[2]
   const category = Object.hasOwn(searchTypes, segment) ? segment as Category : "songs"
   const selected = searchTypes[category]

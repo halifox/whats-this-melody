@@ -1,8 +1,9 @@
 'use client'
 
+import { parseAsString, useQueryStates, parseAsStringLiteral } from "nuqs"
 import { useRef, useState } from "react"
 import Link from "next/link"
-import { useSearchParams, redirect } from "next/navigation"
+import { redirect } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { MessageCircle } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -158,8 +159,9 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
 }
 
 export function VideoPage() {
-  const params = useSearchParams()
-  const id = params.get("id")
-  const type = params.get("type") === "video" ? "video" : "mv"
+  const [{ id, type }] = useQueryStates({
+    id: parseAsString,
+    type: parseAsStringLiteral(["mv", "video"]).withDefault("mv"),
+  })
   return id ? <VideoDetail key={`${type}:${id}`} id={id} type={type} /> : redirect("/403")
 }

@@ -1,4 +1,5 @@
 import type { InternalAxiosRequestConfig } from "axios"
+import { z } from "zod"
 
 import { NeteaseRequestError } from "./request-error"
 import type { NeteaseParams, NeteaseRequestInterceptor, NeteaseResponseInterceptor, UpstreamProtocolOptions } from "./routes"
@@ -25,8 +26,33 @@ function updatePlaylist({ id, desc, tags, name }: NeteaseParams) {
   }
 }
 
-const positiveInteger = /^[1-9]\d{0,19}$/
-const nonnegativeInteger = /^(0|[1-9]\d{0,19})$/
+const positiveInteger = z.string().regex(/^[1-9]\d{0,19}$/)
+const nonnegativeInteger = z.string().regex(/^(0|[1-9]\d{0,19})$/)
+const cloudFileSchema = z.object({
+  id: positiveInteger.optional(),
+  md5: z.string().regex(/^[a-f\d]{32}$/i),
+  bitrate: positiveInteger,
+  fileSize: positiveInteger,
+})
+const cloudCheckSchema = z.object({
+  code: z.literal(200),
+  data: z.tuple([z.object({
+    songId: z.union([z.int().transform(String).pipe(positiveInteger), positiveInteger]),
+  })]).rest(z.unknown()).optional().catch(undefined),
+})
+const cloudImportSchema = z.object({
+  songId: positiveInteger,
+  bitrate: positiveInteger,
+  song: z.string().refine((value) => value.trim().length > 0),
+  artist: z.string().optional(),
+  album: z.string().optional(),
+  fileType: z.string().regex(/^[a-z\d]{1,16}$/i),
+})
+const scrobbleDetails = { id: positiveInteger, sourceid: nonnegativeInteger }
+const scrobbleSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("startplay"), ...scrobbleDetails }),
+  z.object({ action: z.literal("play"), ...scrobbleDetails, time: nonnegativeInteger }),
+])
 
 function invalidInput(msg: string) {
   return new NeteaseRequestError(400, { code: 400, msg })
@@ -45,12 +71,11 @@ const changeTracks: NeteaseRequestInterceptor = (config, { op, pid, tracks }) =>
   })
 }
 
-const checkCloudSong: NeteaseRequestInterceptor = (config, { id, md5, bitrate, fileSize }) => {
+const checkCloudSong: NeteaseRequestInterceptor = (config, params) => {
   if (!hasNeteaseSession(config.neteaseProtocol.cookie)) throw new NeteaseRequestError(401, { code: 401, msg: "请先登录网易云音乐" })
-  if ((id !== undefined && !positiveInteger.test(id)) || !md5 || !/^[a-f\d]{32}$/i.test(md5)
-    || !bitrate || !positiveInteger.test(bitrate) || !fileSize || !positiveInteger.test(fileSize)) {
-    throw invalidInput("无效的歌曲文件信息")
-  }
+  const input = cloudFileSchema.safeParse(params)
+  if (!input.success) throw invalidInput("无效的歌曲文件信息")
+  const { id, md5, bitrate, fileSize } = input.data
   config.url = "/api/cloud/upload/check/v2"
   config.neteaseProtocol.preserveResourceIds = true
   config.data = {
@@ -60,22 +85,20 @@ const checkCloudSong: NeteaseRequestInterceptor = (config, { id, md5, bitrate, f
 }
 
 const mapCloudCheckResponse: NeteaseResponseInterceptor = (response) => {
-  const check = response.data as { code?: number; data?: { songId?: unknown }[] } | null
-  if (check?.code !== 200) return
+  const check = cloudCheckSchema.safeParse(response.data)
+  if (!check.success) return
 
-  const songId = check.data?.[0]?.songId
-  const id = typeof songId === "number" && Number.isSafeInteger(songId) ? String(songId) : songId
-  response.data = typeof id === "string" && positiveInteger.test(id)
-    ? { code: 200, data: { songId: id } }
+  const songId = check.data.data?.[0].songId
+  response.data = songId
+    ? { code: 200, data: { songId } }
     : { code: 502, msg: "网易云音乐未返回可导入的歌曲 ID" }
 }
 
-const importCloudSong: NeteaseRequestInterceptor = (config, { songId, bitrate, song, artist, album, fileType }) => {
+const importCloudSong: NeteaseRequestInterceptor = (config, params) => {
   if (!hasNeteaseSession(config.neteaseProtocol.cookie)) throw new NeteaseRequestError(401, { code: 401, msg: "请先登录网易云音乐" })
-  if (!songId || !positiveInteger.test(songId) || !bitrate || !positiveInteger.test(bitrate)
-    || !song?.trim() || !fileType || !/^[a-z\d]{1,16}$/i.test(fileType)) {
-    throw invalidInput("无效的云盘导入信息")
-  }
+  const input = cloudImportSchema.safeParse(params)
+  if (!input.success) throw invalidInput("无效的云盘导入信息")
+  const { songId, bitrate, song, artist, album, fileType } = input.data
   const numericId = Number(songId)
   config.url = "/api/cloud/user/song/import"
   config.data = {
@@ -88,12 +111,10 @@ const importCloudSong: NeteaseRequestInterceptor = (config, { songId, bitrate, s
   }
 }
 
-const scrobble: NeteaseRequestInterceptor = (config, { action, id, sourceid, time }) => {
-  if ((action !== "startplay" && action !== "play") || !id || !positiveInteger.test(id)
-    || !sourceid || !nonnegativeInteger.test(sourceid)
-    || (action === "play" && (!time || !nonnegativeInteger.test(time)))) {
-    throw invalidInput("无效的播放记录")
-  }
+const scrobble: NeteaseRequestInterceptor = (config, params) => {
+  const input = scrobbleSchema.safeParse(params)
+  if (!input.success) throw invalidInput("无效的播放记录")
+  const { action, id, sourceid } = input.data
 
   const log = { id, type: "song", mainsite: "1", mainsiteWeb: "1", content: `id=${sourceid}` }
   config.url = "/api/feedback/weblog"
@@ -101,7 +122,7 @@ const scrobble: NeteaseRequestInterceptor = (config, { action, id, sourceid, tim
     logs: JSON.stringify([{
       action,
       json: action === "play"
-        ? { ...log, download: 0, end: "playend", sourceId: sourceid, time, wifi: 0, source: "list" }
+        ? { ...log, download: 0, end: "playend", sourceId: sourceid, time: input.data.time, wifi: 0, source: "list" }
         : log,
     }]),
   }

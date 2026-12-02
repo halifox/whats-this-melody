@@ -1,6 +1,7 @@
 // Request behavior adapted from NeteaseCloudMusicApiEnhanced 4.40.1 under the MIT license.
 import axios, { AxiosHeaders, type AxiosRequestConfig, type AxiosResponse } from "axios"
 import { md5 } from "js-md5"
+import { z } from "zod"
 
 import { proxyHeaders, routePrefix, upstreamOrigin } from "./bridge"
 import { decodeXeapiBody, decodeXeapiPublicKey, encodeXeapi, signKeyExchange, type XeapiPublicKey } from "./crypto"
@@ -11,6 +12,15 @@ const androidUserAgent = "NeteaseMusic/9.5.61.260802021928(9005061);Dalvik/2.1.0
 const statusAsSuccess = new Set([201, 302, 400, 502, 800, 801, 802, 803])
 const contentType = "application/x-www-form-urlencoded;charset=utf-8"
 const identityTtlMs = 12 * 60 * 60 * 1000
+const relayCookiesSchema = z.array(z.string())
+const keyExchangeSchema = z.object({
+  code: z.literal(200),
+  data: z.object({
+    encryptedData: z.string(),
+    timestamp: z.union([z.string(), z.number()]),
+    signature: z.string(),
+  }),
+})
 
 export type WireBody = ReadableStream<Uint8Array> | null
 
@@ -87,9 +97,11 @@ function decodeCookies(response: AxiosResponse) {
   headers.delete(proxyHeaders.setCookie)
   if (typeof encoded === "string" && encoded) {
     const decoded = atob(encoded.replaceAll("-", "+").replaceAll("_", "/"))
-    const cookies: unknown = JSON.parse(new TextDecoder().decode(Uint8Array.from(decoded, (character) => character.charCodeAt(0))))
-    if (Array.isArray(cookies) && cookies.every((cookie): cookie is string => typeof cookie === "string")) {
-      headers.set("Set-Cookie", cookies)
+    const cookies = relayCookiesSchema.safeParse(JSON.parse(
+      new TextDecoder().decode(Uint8Array.from(decoded, (character) => character.charCodeAt(0))),
+    ))
+    if (cookies.success) {
+      headers.set("Set-Cookie", cookies.data)
     }
   }
   response.headers = headers
@@ -150,15 +162,12 @@ async function retrievePublicKey(id: string, signal: AbortSignal): Promise<Xeapi
       signal,
     },
   )
-  const body = object(await new Response(response.data).json())
-  const key = object(body.data)
-  const keyTime = key.timestamp
-  if (response.status < 200 || response.status >= 300 || body.code !== 200 || typeof key.encryptedData !== "string" ||
-      (typeof keyTime !== "string" && typeof keyTime !== "number") ||
-      key.signature !== await signKeyExchange(keyTime, nonce)) {
+  const body = keyExchangeSchema.safeParse(await new Response(response.data).json()).data
+  if (response.status < 200 || response.status >= 300 || !body ||
+      body.data.signature !== await signKeyExchange(body.data.timestamp, nonce)) {
     throw new Error("无效的网易云音乐协议响应")
   }
-  return decodeXeapiPublicKey(key.encryptedData)
+  return decodeXeapiPublicKey(body.data.encryptedData)
 }
 
 async function loadPublicKey(id: string, signal: AbortSignal): Promise<XeapiPublicKey> {

@@ -1,58 +1,50 @@
-import { useSyncExternalStore } from "react"
-import type { PlayerTrack } from "@/features/player/engine/player"
+import { useStore } from "zustand"
+import { createStore } from "zustand/vanilla"
+import { z } from "zod"
+import { onLocalStorageChange, readLocalJson } from "@/lib/local-storage"
+import { playerTrackSchema, type PlayerTrack } from "@/features/player/engine/player-track"
 
 const storageKey = "music.playlists.local"
-const listeners = new Set<() => void>()
 const empty: readonly LocalPlaylist[] = []
-let lastValue: string | null = null
-let lastPlaylists = empty
 
-export interface LocalPlaylist {
-  id: string
-  name: string
-  description: string
-  tracks: PlayerTrack[]
-  createdAt: number
-  updatedAt: number
+const localPlaylistSchema = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  tracks: z.array(playerTrackSchema.nullable().catch(null)).catch([]).transform((tracks) =>
+    tracks.filter((track) => track !== null)),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+})
+
+export type LocalPlaylist = z.infer<typeof localPlaylistSchema>
+
+function readLocalPlaylists(): readonly LocalPlaylist[] {
+  const saved = z.array(z.unknown()).safeParse(readLocalJson(storageKey))
+  return saved.success ? saved.data.flatMap((entry) => {
+    const result = localPlaylistSchema.safeParse(entry)
+    return result.success ? [result.data] : []
+  }) : empty
 }
 
-export function getLocalPlaylists(): readonly LocalPlaylist[] {
-  try {
-    const stored = globalThis.localStorage.getItem(storageKey)
-    if (stored !== lastValue) {
-      const parsed: unknown = stored == null ? empty : JSON.parse(stored)
-      lastPlaylists = Array.isArray(parsed) ? parsed as LocalPlaylist[] : empty
-      lastValue = stored
-    }
-    return lastPlaylists
-  } catch {
-    return empty
-  }
-}
+const store = createStore(() => empty)
+store.setState(readLocalPlaylists(), true)
+
+onLocalStorageChange(storageKey, () => store.setState(readLocalPlaylists(), true))
+
+export const getLocalPlaylists = store.getState
 
 function commit(playlists: readonly LocalPlaylist[]) {
-  globalThis.localStorage.setItem(storageKey, JSON.stringify(playlists))
-  listeners.forEach((listener) => listener())
-}
-
-function subscribe(listener: () => void) {
-  function onStorage(event: StorageEvent) {
-    if (event.key === storageKey || event.key === null) listener()
-  }
-  listeners.add(listener)
-  window.addEventListener("storage", onStorage)
-  return () => {
-    listeners.delete(listener)
-    window.removeEventListener("storage", onStorage)
-  }
+  localStorage.setItem(storageKey, JSON.stringify(playlists))
+  store.setState(playlists, true)
 }
 
 export function useLocalPlaylists() {
-  return useSyncExternalStore(subscribe, getLocalPlaylists, () => empty)
+  return useStore(store)
 }
 
 export function saveLocalPlaylist({ id, name, description }: { id?: string; name: string; description: string }) {
-  const entries = getLocalPlaylists()
+  const entries = readLocalPlaylists()
   const previous = entries.find((item) => item.id === id)
   const now = Date.now()
   if (id && !previous) throw new Error("找不到该本地歌单")
@@ -73,11 +65,11 @@ export function saveLocalPlaylist({ id, name, description }: { id?: string; name
 }
 
 export function removeLocalPlaylist(id: string) {
-  commit(getLocalPlaylists().filter((playlist) => playlist.id !== id))
+  commit(readLocalPlaylists().filter((playlist) => playlist.id !== id))
 }
 
 export function replaceLocalPlaylistTracks(id: string, tracks: readonly PlayerTrack[]) {
-  const entries = getLocalPlaylists()
+  const entries = readLocalPlaylists()
   if (!entries.some((entry) => entry.id === id)) throw new Error("找不到该本地歌单")
   commit(entries.map((entry) => entry.id === id ? { ...entry, tracks: [...tracks], updatedAt: Date.now() } : entry))
 }

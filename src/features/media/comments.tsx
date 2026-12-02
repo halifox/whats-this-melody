@@ -1,7 +1,8 @@
 'use client'
 
+import { parseAsString, useQueryStates, createParser } from "nuqs"
 import { useState } from "react"
-import { useSearchParams, redirect } from "next/navigation"
+import { redirect } from "next/navigation"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { HeartHandshake, Play, ThumbsUp } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -179,10 +180,13 @@ function AccountCommentPanel({ id, type, video = false }: CommentPanelProps) {
 
 const resourceTitles = ["歌曲", "MV", "歌单", "专辑", "播客节目", "视频", "动态", "播客"]
 
+const commentTypeParser = createParser({ parse: parseCommentType, serialize: String }).withDefault(0)
+
 export function CommentPage() {
-  const params = useSearchParams()
-  const id = params.get("id") || ""
-  const type = parseCommentType(params.get("type"))
+  const [{ id, type }] = useQueryStates({
+    id: parseAsString.withDefault(""),
+    type: commentTypeParser,
+  })
   const player = usePlayer()
   const track = useQuery({
     queryKey: ["comment-track", id, type],

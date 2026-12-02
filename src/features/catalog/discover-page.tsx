@@ -2,7 +2,8 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import Link from "next/link"
-import { useSearchParams, usePathname } from "next/navigation"
+import { usePathname } from "next/navigation"
+import { createParser, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs"
 
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -15,9 +16,14 @@ import { catalogCover, catalogHref } from "./catalog-model"
 const tabs = { playlists: "歌单", toplists: "排行榜", artists: "歌手", new: "最新音乐" }
 const perPage = 50
 
-function setDiscoverFilters(filters: Record<string, string>) {
-  window.history.pushState(null, '', `?${new URLSearchParams(filters)}`)
-}
+const filterHistory = { history: "push", clearOnDefault: false } as const
+const indexParser = createParser({
+  parse: (value) => {
+    const index = Number(value)
+    return Number.isInteger(index) ? index : null
+  },
+  serialize: String,
+}).withDefault(0)
 
 function Filter({
   label,
@@ -54,9 +60,12 @@ function LoadMore({ more, busy, failed, load }: { more: boolean; busy: boolean; 
 }
 
 function DiscoverPlaylists() {
-  const params = useSearchParams()
-  const cat = params.get("cat") || "全部"
-  const highQuality = params.get("hq") === "true"
+  const [{ cat, hq }, setFilters] = useQueryStates({
+    cat: parseAsString.withDefault("全部"),
+    hq: parseAsStringLiteral(["true", "false"]).withDefault("false"),
+  }, filterHistory)
+  const category = cat || "全部"
+  const highQuality = hq === "true"
   const categories = useQuery({
     queryKey: ["netease", "playlist-categories", highQuality],
     queryFn: async ({ signal }) => {
@@ -68,25 +77,25 @@ function DiscoverPlaylists() {
     },
   })
   const lists = useInfiniteQuery({
-    queryKey: ["netease", "discover-playlists", cat, highQuality],
+    queryKey: ["netease", "discover-playlists", category, highQuality],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => axios.get<{ playlists?: (CatalogEntry & { updateTime: number })[]; more?: boolean }>(
       highQuality ? "/top/playlist/highquality" : "/top/playlist",
-      { params: { cat, limit: perPage, ...(highQuality ? { before: pageParam || undefined } : { offset: pageParam }) }, signal, netease: { checkCode: "catalog" } },
+      { params: { cat: category, limit: perPage, ...(highQuality ? { before: pageParam || undefined } : { offset: pageParam }) }, signal, netease: { checkCode: "catalog" } },
     ).then(({ data }) => data),
     getNextPageParam: ({ playlists, more }, _pages, param) => more && playlists?.length
       ? highQuality ? playlists.at(-1)?.updateTime : param + perPage
       : undefined,
   })
   const entries = lists.data?.pages.flatMap((page) => page.playlists ?? []) ?? []
-  const options = [...new Set(["全部", cat, ...categories.data ?? []])].map((item) => ({ value: item, label: item }))
+  const options = [...new Set(["全部", category, ...categories.data ?? []])].map((item) => ({ value: item, label: item }))
 
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <Filter label="歌单分类" options={options} value={cat} onChange={(value) => setDiscoverFilters({ cat: value, hq: String(highQuality) })} />
+        <Filter label="歌单分类" options={options} value={category} onChange={(value) => void setFilters({ cat: value, hq })} />
         <Button variant={highQuality ? "default" : "outline"} aria-pressed={highQuality}
-          onClick={() => setDiscoverFilters({ cat: "全部", hq: String(!highQuality) })}>精品歌单</Button>
+          onClick={() => void setFilters({ cat: "全部", hq: highQuality ? "false" : "true" })}>精品歌单</Button>
       </div>
       <CatalogState pending={lists.isPending} error={lists.isError && !entries.length ? lists.error : null} empty={!entries.length} retry={lists.refetch}>
         <CatalogGrid entries={entries} kind="playlist" />
@@ -159,11 +168,12 @@ const initials = [
 ]
 
 function DiscoverArtists() {
-  const params = useSearchParams()
-  const requestedType = Number(params.get("type") ?? 0)
+  const [{ type: requestedType, initial: requestedInitial }, setFilters] = useQueryStates({
+    type: indexParser,
+    initial: createParser({ parse: (value) => value.toUpperCase(), serialize: String }).withDefault("-1"),
+  }, filterHistory)
   const typeIndex = artistTypes[requestedType] ? requestedType : 0
   const { area, type } = artistTypes[typeIndex]
-  const requestedInitial = params.get("initial")?.toUpperCase()
   const initial = initials.find(({ value }) => value === requestedInitial)?.value ?? "-1"
   const artists = useInfiniteQuery({
     queryKey: ["netease", "discover-artists", area, type, initial],
@@ -181,9 +191,9 @@ function DiscoverArtists() {
       <div className="flex flex-wrap gap-2">
         <Filter label="歌手地区和类型" value={String(typeIndex)}
           options={artistTypes.map(({ label }, index) => ({ label, value: String(index) }))}
-          onChange={(next) => setDiscoverFilters({ initial, type: next })} />
+          onChange={(next) => void setFilters({ initial, type: Number(next) })} />
         <Filter label="歌手首字母" value={initial} options={initials}
-          onChange={(next) => setDiscoverFilters({ initial: next, type: String(typeIndex) })} />
+          onChange={(next) => void setFilters({ initial: next, type: typeIndex })} />
       </div>
       <CatalogState pending={artists.isPending} error={artists.isError && !entries.length ? artists.error : null} empty={!entries.length} retry={artists.refetch}>
         <CatalogGrid entries={entries} kind="artist" />
@@ -202,9 +212,11 @@ const newRegions = [
 ]
 
 function DiscoverNewMusic() {
-  const params = useSearchParams()
-  const songs = params.get("type") === "1"
-  const requestedRegion = Number(params.get("area") ?? 0)
+  const [{ type, area: requestedRegion }, setFilters] = useQueryStates({
+    type: parseAsStringLiteral(["0", "1"]).withDefault("0"),
+    area: indexParser,
+  }, filterHistory)
+  const songs = type === "1"
   const region = newRegions[requestedRegion] ? requestedRegion : 0
   const area = newRegions[region]
   const music = useInfiniteQuery({
@@ -226,10 +238,10 @@ function DiscoverNewMusic() {
       <div className="flex flex-wrap gap-2">
         <Filter label="新音乐类型" value={songs ? "1" : "0"}
           options={[{ value: "0", label: "新碟上架" }, { value: "1", label: "新歌速递" }]}
-          onChange={(type) => setDiscoverFilters({ type, area: String(region) })} />
+          onChange={(type) => void setFilters({ type: type === "1" ? "1" : "0", area: region })} />
         <Filter label="地区" value={String(region)}
           options={newRegions.map(({ name }, index) => ({ value: String(index), label: name }))}
-          onChange={(area) => setDiscoverFilters({ type: songs ? "1" : "0", area })} />
+          onChange={(area) => void setFilters({ type, area: Number(area) })} />
       </div>
       <CatalogState pending={music.isPending} error={music.isError && !pages.length ? music.error : null} empty={!tracks.length && !albums.length} retry={music.refetch}>
         {songs ? <CatalogTracks tracks={tracks} /> : <CatalogGrid entries={albums} kind="album" />}

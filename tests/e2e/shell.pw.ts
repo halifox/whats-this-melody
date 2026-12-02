@@ -29,9 +29,20 @@ test('search, navigation, and theme preference survive normal application transi
 
 test('sleep timer survives navigation and reload and can be cancelled', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: '定时关闭', exact: true }).click()
+  const legacyDeadline = Date.now() + 300_000
+  await page.evaluate((deadline) => localStorage.setItem('music.sleep-timer', JSON.stringify({ minutes: 5, deadline, finishTrack: false })), legacyDeadline)
+  await page.reload()
+  await page.getByRole('button', { name: /定时关闭 [45]:\d+/ }).click()
+  await page.getByRole('button', { name: '取消定时' }).click()
+  const minutes = page.getByRole('spinbutton', { name: '时长（分钟）' })
+  await expect(minutes).toHaveValue('5')
+  await expect(page.getByRole('switch', { name: '播放完当前歌曲再暂停' })).not.toBeChecked()
+  await minutes.fill('121')
+  await page.getByRole('button', { name: '开始定时' }).click()
+  await expect(minutes).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByText('请输入 1 到 120 之间的整数分钟数')).toBeVisible()
   await page.getByRole('button', { name: '20 分钟', exact: true }).click()
-  await expect(page.getByRole('spinbutton', { name: '时长（分钟）' })).toHaveValue('20')
+  await expect(minutes).toHaveValue('20')
   await page.getByRole('button', { name: '开始定时' }).click()
   await expect(page.getByRole('button', { name: /定时关闭 (19:59|20:00)/ })).toBeVisible()
   await page.getByRole('link', { name: '最近播放' }).click()
@@ -122,6 +133,46 @@ test('developer code requires confirmation and is disabled after reloading', asy
   await expect(page.locator('html')).not.toHaveAttribute('data-local-custom-script', 'active')
 })
 
+test('validates network settings and keeps Last.fm credentials across authorization', async ({ page }) => {
+  const methods: string[] = []
+  await page.route('https://ws.audioscrobbler.com/2.0/**', async (route) => {
+    const url = new URL(route.request().url())
+    const method = url.searchParams.get('method')
+    methods.push(method ?? '')
+    expect(url.searchParams.get('api_key')).toBe('test-key')
+    if (method === 'auth.getSession') expect(url.searchParams.get('token')).toBe('fixture-token')
+    await route.fulfill({ json: method === 'auth.getToken' ? { token: 'fixture-token' } : { session: { key: 'fixture-session', name: 'fixture-account' } } })
+  })
+  await page.goto('/settings/network')
+
+  await page.getByRole('switch', { name: '使用真实 IP 地址' }).click()
+  const ip = page.getByRole('textbox', { name: '真实 IP 地址' })
+  await ip.fill('invalid')
+  await ip.press('Enter')
+  await expect(page.getByText('请输入有效的 IPv4 或 IPv6 地址')).toBeVisible()
+  await ip.fill(' 2001:db8::1 ')
+  await ip.press('Enter')
+
+  await page.getByRole('switch', { name: '启用 Last.fm' }).click()
+  await page.getByLabel('API Key').fill(' test-key ')
+  await page.getByLabel('API Secret').fill(' test-secret ')
+  await page.reload()
+  await expect(ip).toHaveValue('2001:db8::1')
+  await expect(page.getByLabel('API Key')).toHaveValue('test-key')
+  await expect(page.getByLabel('API Secret')).toHaveValue('test-secret')
+  await page.getByRole('button', { name: '准备授权' }).click()
+  const authorize = page.getByRole('button', { name: '在 Last.fm 授权' })
+  await expect(authorize).toHaveAttribute('href', /token=fixture-token/)
+  await page.getByRole('button', { name: '授权完成，连接账号' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '已连接 fixture-account' })).toBeVisible()
+  expect(methods).toEqual(['auth.getToken', 'auth.getSession'])
+  await page.reload()
+  await expect(page.getByText('fixture-account', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('API Key')).toBeDisabled()
+  await page.getByRole('button', { name: '断开连接' }).click()
+  await expect(page.getByLabel('API Key')).toBeEnabled()
+})
+
 test('quality preferences remove AI-enhanced levels while retaining Dolby', async ({ page }) => {
   await page.goto('/settings/playback')
   const quality = page.getByRole('combobox', { name: '在线歌曲音质' })
@@ -134,6 +185,40 @@ test('quality preferences remove AI-enhanced levels while retaining Dolby', asyn
   await quality.click()
   await expect(page.getByRole('option', { name: '超清母带' })).toHaveCount(0)
   await expect(page.getByRole('option', { name: '杜比全景声' })).toBeVisible()
+})
+
+test('a submitted search drops the previous query and fragment while preserving browser history', async ({ page }) => {
+  await page.goto('/search/songs?keyword=old&keep=1#fragment')
+  const search = page.getByRole('textbox', { name: '搜索音乐' })
+  await search.fill('夜曲')
+  await search.press('Enter')
+  await expect(page).toHaveURL((url) =>
+    url.pathname === '/search/songs' && url.searchParams.get('keyword') === '夜曲' &&
+    !url.searchParams.has('keep') && !url.hash,
+  )
+  await page.goBack()
+  await expect(page).toHaveURL(/\/search\/songs\?keyword=old&keep=1#fragment$/)
+  await page.goForward()
+  await expect(page).toHaveURL((url) => url.searchParams.get('keyword') === '夜曲')
+})
+
+test('pushes discover filters into browser history while preserving unrelated query parameters', async ({ page }) => {
+  await page.goto('/discover/playlists?cat=%E5%85%A8%E9%83%A8&tag=1&tag=2')
+  const highQuality = page.getByRole('button', { name: '精品歌单' })
+  await expect(highQuality).toHaveAttribute('aria-pressed', 'false')
+  await highQuality.click()
+  await expect(page).toHaveURL((url) =>
+    url.searchParams.get('cat') === '全部' &&
+    url.searchParams.get('hq') === 'true' &&
+    url.searchParams.getAll('tag').join(',') === '1,2',
+  )
+  await page.goBack()
+  await expect(highQuality).toHaveAttribute('aria-pressed', 'false')
+  await expect(page).toHaveURL((url) => !url.searchParams.has('hq'))
+  await page.goForward()
+  await expect(highQuality).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('navigation', { name: '内容分类' }).getByRole('link', { name: '歌手' }).click()
+  await expect(page).toHaveURL(/\/discover\/artists$/)
 })
 
 test('preserves query parameters on legacy route aliases and handles invalid routes', async ({ page }) => {

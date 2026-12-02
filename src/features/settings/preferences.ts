@@ -1,8 +1,15 @@
-import { useSyncExternalStore } from 'react'
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { z } from 'zod'
+import { localJsonStorage, onLocalStorageChange } from '@/lib/local-storage'
 
-export type SongLevel = 'standard' | 'higher' | 'exhigh' | 'lossless' | 'hires' | 'jyeffect' | 'jymaster' | 'sky' | 'vivid' | 'dolby'
-export type HomeSection = 'playlist' | 'radar' | 'artist' | 'video' | 'radio' | 'album'
-export type SidebarItem = 'discover' | 'personal-fm' | 'radio-hot' | 'like' | 'cloud' | 'history' | 'user-playlists' | 'liked-playlists' | 'heartbeat'
+const songLevelSchema = z.enum(['standard', 'higher', 'exhigh', 'lossless', 'hires', 'jyeffect', 'jymaster', 'sky', 'vivid', 'dolby'])
+const homeSectionSchema = z.enum(['playlist', 'radar', 'artist', 'video', 'radio', 'album'])
+const sidebarItemSchema = z.enum(['discover', 'personal-fm', 'radio-hot', 'like', 'cloud', 'history', 'user-playlists', 'liked-playlists', 'heartbeat'])
+
+export type SongLevel = z.infer<typeof songLevelSchema>
+export type HomeSection = z.infer<typeof homeSectionSchema>
+export type SidebarItem = z.infer<typeof sidebarItemSchema>
 
 export const songLevels: { value: SongLevel; label: string }[] = [
   { value: 'standard', label: '标准音质' }, { value: 'higher', label: '较高音质' },
@@ -12,143 +19,95 @@ export const songLevels: { value: SongLevel; label: string }[] = [
   { value: 'vivid', label: '臻音全景声' }, { value: 'dolby', label: '杜比全景声' },
 ]
 
-export interface Preferences {
-  theme: 'system' | 'light' | 'dark'
-  accent: string
-  fontFamily: string
-  sidebarCollapsed: boolean
-  sidebarHidden: SidebarItem[]
-  menuShowCover: boolean
-  playlistMode: 'online' | 'local'
-  routeAnimation: 'none' | 'fade' | 'zoom' | 'slide' | 'up' | 'flow' | 'mask-left' | 'mask-top'
-  showHomeGreeting: boolean
-  homePageSections: { key: HomeSection; visible: boolean }[]
-  playlistPageElements: { tags: boolean; creator: boolean; time: boolean; description: boolean }
-  showSongAlbum: boolean
-  showSongArtist: boolean
-  showSongDuration: boolean
-  showSongOperations: boolean
-  showSongQuality: boolean
-  hideBracketedContent: boolean
-  showSearchHistory: boolean
-  showHotSearch: boolean
-  enableSearchKeyword: boolean
-  searchInputBehavior: 'normal' | 'clear' | 'sync'
-  excludedCommentTerms: string[]
-  shareUrlFormat: 'web' | 'mobile'
-  songLevel: SongLevel
-  audioLatencyHint: 'interactive' | 'playback'
-  audioDelayCompensation: number
-  disableAiAudio: boolean
-  skipDjTracks: boolean
-  uncensorMaskedProfanity: boolean
-  scrobbleSong: boolean
-  scrobbleThresholdRatio: number
-  scrobbleThresholdSeconds: number
-  allowTrial: boolean
-  rememberPosition: boolean
-  prefetchNext: boolean
-  fadeSeconds: number
-  replayGain: 'off' | 'track' | 'album'
-  progressTooltipShow: boolean
-  progressLyricShow: boolean
-  progressAdjustLyric: boolean
-  barLyricShow: boolean
-  showPlayerQuality: boolean
-  showPlaylistCount: boolean
-  countDownShow: boolean
-  timeFormat: 'current-total' | 'remaining-total' | 'current-remaining'
-  playerType: 'cover' | 'record' | 'fullscreen'
-  playerBackgroundType: 'animation' | 'blur' | 'color' | 'none'
-  playerFollowCoverColor: boolean
-  dynamicCover: boolean
-  useRealIP: boolean
-  realIP: string
-  mediaSessionEnabled: boolean
-  developerMode: boolean
-  customCss: string
-  customJs: string
-  lastfm: { enabled: boolean; apiKey: string; apiSecret: string; sessionKey: string; username: string; scrobbleEnabled: boolean; nowPlayingEnabled: boolean }
-}
+const preferenceObject = z.looseObject({}).catch({})
 
-const homeSections: HomeSection[] = ['playlist', 'radar', 'artist', 'video', 'radio', 'album']
-const defaults: Preferences = {
-  theme: 'system', accent: '', fontFamily: '', sidebarCollapsed: false, sidebarHidden: [], menuShowCover: true, playlistMode: 'online',
-  routeAnimation: 'slide', showHomeGreeting: true,
-  homePageSections: homeSections.map((key) => ({ key, visible: true })),
-  playlistPageElements: { tags: true, creator: true, time: true, description: true },
-  showSongAlbum: true, showSongArtist: true, showSongDuration: true, showSongOperations: true, showSongQuality: true,
-  hideBracketedContent: false, showSearchHistory: true, showHotSearch: true, enableSearchKeyword: true,
-  searchInputBehavior: 'normal', excludedCommentTerms: [], shareUrlFormat: 'web',
-  songLevel: 'exhigh', audioLatencyHint: 'interactive', audioDelayCompensation: 0,
-  disableAiAudio: false, skipDjTracks: false, uncensorMaskedProfanity: false,
-  scrobbleSong: false, scrobbleThresholdRatio: 50, scrobbleThresholdSeconds: 240, allowTrial: false, rememberPosition: true, prefetchNext: true, fadeSeconds: 0,
-  replayGain: 'off', progressTooltipShow: true, progressLyricShow: true, progressAdjustLyric: false,
-  barLyricShow: true, showPlayerQuality: true, showPlaylistCount: true, countDownShow: true,
-  timeFormat: 'current-total', playerType: 'cover', playerBackgroundType: 'animation', playerFollowCoverColor: true, dynamicCover: false,
-  useRealIP: false, realIP: '', mediaSessionEnabled: true, developerMode: false, customCss: '', customJs: '',
-  lastfm: { enabled: false, apiKey: '', apiSecret: '', sessionKey: '', username: '', scrobbleEnabled: true, nowPlayingEnabled: true },
-}
+const preferencesSchema = z.object({
+  theme: z.enum(['system', 'light', 'dark']).catch('system'),
+  accent: z.string().catch(''),
+  fontFamily: z.string().catch(''),
+  sidebarCollapsed: z.boolean().catch(false),
+  sidebarHidden: z.array(sidebarItemSchema).catch([]),
+  menuShowCover: z.boolean().catch(true),
+  playlistMode: z.enum(['online', 'local']).catch('online'),
+  routeAnimation: z.enum(['none', 'fade', 'zoom', 'slide', 'up', 'flow', 'mask-left', 'mask-top']).catch('slide'),
+  showHomeGreeting: z.boolean().catch(true),
+  homePageSections: z.array(z.object({ key: homeSectionSchema, visible: z.boolean() }))
+    .catch(homeSectionSchema.options.map((key) => ({ key, visible: true }))),
+  playlistPageElements: preferenceObject.pipe(z.object({
+    tags: z.boolean().catch(true), creator: z.boolean().catch(true),
+    time: z.boolean().catch(true), description: z.boolean().catch(true),
+  })),
+  showSongAlbum: z.boolean().catch(true),
+  showSongArtist: z.boolean().catch(true),
+  showSongDuration: z.boolean().catch(true),
+  showSongOperations: z.boolean().catch(true),
+  showSongQuality: z.boolean().catch(true),
+  hideBracketedContent: z.boolean().catch(false),
+  showSearchHistory: z.boolean().catch(true),
+  showHotSearch: z.boolean().catch(true),
+  enableSearchKeyword: z.boolean().catch(true),
+  searchInputBehavior: z.enum(['normal', 'clear', 'sync']).catch('normal'),
+  excludedCommentTerms: z.array(z.string()).catch([]),
+  shareUrlFormat: z.enum(['web', 'mobile']).catch('web'),
+  songLevel: z.preprocess((value) => value === 'jysurround' ? 'vivid' : value, songLevelSchema.catch('exhigh')),
+  audioLatencyHint: z.enum(['interactive', 'playback']).catch('interactive'),
+  audioDelayCompensation: z.number().catch(0),
+  disableAiAudio: z.boolean().catch(false),
+  skipDjTracks: z.boolean().catch(false),
+  uncensorMaskedProfanity: z.boolean().catch(false),
+  scrobbleSong: z.boolean().catch(false),
+  scrobbleThresholdRatio: z.number().catch(50),
+  scrobbleThresholdSeconds: z.number().catch(240),
+  allowTrial: z.boolean().catch(false),
+  rememberPosition: z.boolean().catch(true),
+  prefetchNext: z.boolean().catch(true),
+  fadeSeconds: z.number().catch(0),
+  replayGain: z.enum(['off', 'track', 'album']).catch('off'),
+  progressTooltipShow: z.boolean().catch(true),
+  progressLyricShow: z.boolean().catch(true),
+  progressAdjustLyric: z.boolean().catch(false),
+  barLyricShow: z.boolean().catch(true),
+  showPlayerQuality: z.boolean().catch(true),
+  showPlaylistCount: z.boolean().catch(true),
+  countDownShow: z.boolean().catch(true),
+  timeFormat: z.enum(['current-total', 'remaining-total', 'current-remaining']).catch('current-total'),
+  playerType: z.enum(['cover', 'record', 'fullscreen']).catch('cover'),
+  playerBackgroundType: z.enum(['animation', 'blur', 'color', 'none']).catch('animation'),
+  playerFollowCoverColor: z.boolean().catch(true),
+  dynamicCover: z.boolean().catch(false),
+  useRealIP: z.boolean().catch(false),
+  realIP: z.string().catch(''),
+  mediaSessionEnabled: z.boolean().catch(true),
+  developerMode: z.boolean().catch(false),
+  customCss: z.string().catch(''),
+  customJs: z.string().catch(''),
+  lastfm: preferenceObject.pipe(z.object({
+    enabled: z.boolean().catch(false), apiKey: z.string().catch(''), apiSecret: z.string().catch(''),
+    sessionKey: z.string().catch(''), username: z.string().catch(''),
+    scrobbleEnabled: z.boolean().catch(true), nowPlayingEnabled: z.boolean().catch(true),
+  })),
+})
 
+export type Preferences = z.infer<typeof preferencesSchema>
+
+const defaults = preferencesSchema.parse({})
 const storageKey = 'music.preferences'
-const listeners = new Set<() => void>()
 
-function readPreferences(): Preferences {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}') as Partial<Omit<Preferences, 'songLevel'>> & {
-      songLevel?: SongLevel | 'jysurround'
-      audioEngine?: unknown
-    }
-    delete saved.audioEngine
-    const { songLevel } = saved
-    return { ...defaults, ...saved, songLevel: songLevel === 'jysurround' ? 'vivid' : songLevel ?? defaults.songLevel, lastfm: { ...defaults.lastfm, ...saved.lastfm } }
-  } catch {
-    return defaults
-  }
-}
+export const usePreferences = create<Preferences>()(persist(() => defaults, {
+  name: storageKey,
+  storage: localJsonStorage(),
+  merge: (saved) => preferencesSchema.safeParse(saved).data ?? defaults,
+}))
 
-let preferences = readPreferences()
-
-export const getPreferences = () => preferences
-
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => { listeners.delete(listener) }
-}
-
-export function usePreferences() {
-  return useSyncExternalStore(subscribe, getPreferences, () => defaults)
-}
-
-function notify() {
-  listeners.forEach((listener) => listener())
-}
+export const getPreferences = usePreferences.getState
 
 export function updatePreferences(patch: Partial<Preferences>) {
-  preferences = { ...preferences, ...patch }
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(preferences))
-  } catch {
-    // The setting remains active in memory when storage is blocked.
-  }
-  notify()
+  usePreferences.setState(patch)
 }
 
 export function resetPreferences() {
-  preferences = defaults
-  try {
-    localStorage.removeItem(storageKey)
-  } catch {
-    // The setting remains active in memory when storage is blocked.
-  }
-  notify()
+  usePreferences.setState(defaults, true)
+  usePreferences.persist.clearStorage()
 }
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (event) => {
-    if (event.key === storageKey || event.key === null) {
-      preferences = readPreferences()
-      notify()
-    }
-  })
-}
+onLocalStorageChange(storageKey, usePreferences.persist.rehydrate)

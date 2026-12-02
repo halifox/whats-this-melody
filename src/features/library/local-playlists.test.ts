@@ -3,7 +3,10 @@
 import { afterEach, expect, test } from "vitest"
 import { getLocalPlaylists, saveLocalPlaylist, removeLocalPlaylist } from "./local-playlists"
 
-afterEach(() => localStorage.clear())
+afterEach(() => {
+  localStorage.clear()
+  window.dispatchEvent(new StorageEvent("storage"))
+})
 
 test("browser playlists retain create, edit and delete locally without a NetEase profile", () => {
   const first = saveLocalPlaylist({ name: "练习歌单", description: "初始简介" })
@@ -17,4 +20,35 @@ test("browser playlists retain create, edit and delete locally without a NetEase
 
   removeLocalPlaylist(first.id)
   expect(getLocalPlaylists()).toEqual([second])
+})
+
+test("loads existing playlists and preserves their track metadata when writing", () => {
+  const key = "music.playlists.local"
+  const track = {
+    id: "9007199254740993",
+    title: "收藏",
+    artists: [{ name: "合奏" }],
+    source: "streaming",
+    streamingArtwork: { id: "cover" },
+  }
+  const playlist = {
+    id: "1",
+    name: "现有歌单",
+    description: "",
+    tracks: [track],
+    createdAt: 1,
+    updatedAt: 1,
+  }
+  localStorage.setItem(key, JSON.stringify([
+    { ...playlist, tracks: [{ id: "broken" }, track, null] },
+    { id: "broken" },
+  ]))
+  window.dispatchEvent(new StorageEvent("storage", { key }))
+  expect(getLocalPlaylists()).toEqual([playlist])
+
+  saveLocalPlaylist({ name: "新歌单", description: "" })
+  expect(JSON.parse(localStorage.getItem(key) ?? "")[0]).toEqual(playlist)
+  localStorage.removeItem(key)
+  window.dispatchEvent(new StorageEvent("storage", { key }))
+  expect(getLocalPlaylists()).toEqual([])
 })

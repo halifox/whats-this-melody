@@ -1,5 +1,6 @@
 import { useId, useState } from "react"
-import type { FormEvent } from "react"
+import { useForm } from "@tanstack/react-form"
+import { z } from "zod"
 import { useMutation } from "@tanstack/react-query"
 import { Cloud, CloudOff, Pencil, Plus, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -9,11 +10,11 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import type { ServerConfig, ServerType } from "./providers"
+import { normalizeServerUrl, type ServerConfig } from "./providers"
 import {
   connectServer, disconnectServer, removeServer, saveServer,
   serverLabels, setStreamingEnabled, useStreamingServers,
@@ -24,29 +25,51 @@ export function ServerError({ error }: { error: Error | null }) {
   return error ? <p role="alert" className="text-sm text-destructive">{error.message}</p> : null
 }
 
+const serverSchema = z.object({
+  type: z.enum(["navidrome", "jellyfin", "emby", "subsonic", "opensubsonic"]),
+  name: z.string().trim().min(1, "请输入服务器名称和用户名"),
+  url: z.string().refine((value) => {
+    try {
+      normalizeServerUrl(value)
+      return true
+    } catch {
+      return false
+    }
+  }, "请输入完整的 HTTP 或 HTTPS 服务器地址"),
+  username: z.string().trim().min(1, "请输入服务器名称和用户名"),
+  password: z.string(),
+})
+
+const serverFields = [
+  { name: "name", label: "服务器名称", type: "text", placeholder: "我的音乐库" },
+  { name: "url", label: "服务器地址", type: "url", placeholder: "https://music.example.com" },
+  { name: "username", label: "用户名", type: "text", autoComplete: "username" },
+  { name: "password", label: "密码", type: "password", autoComplete: "current-password" },
+] as const
+
 export function ServerEditor({ server, select, close }: {
   server?: ServerConfig
   select: boolean
   close: () => void
 }) {
   const prefix = useId()
-  const [type, setType] = useState<ServerType>(server?.type ?? "navidrome")
   const save = useMutation({
     mutationFn: (draft: ServerDraft) => saveServer(draft, server, select),
     onSuccess: close,
   })
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const fields = new FormData(event.currentTarget)
-    save.mutate({
-      type,
-      name: String(fields.get("name") ?? ""),
-      url: String(fields.get("url") ?? ""),
-      username: String(fields.get("username") ?? ""),
-      password: String(fields.get("password") ?? ""),
-    })
+  const defaultValues: ServerDraft = {
+    type: server?.type ?? "navidrome",
+    name: server?.name ?? "",
+    url: server?.url ?? "",
+    username: server?.username ?? "",
+    password: server?.password ?? "",
   }
+  const form = useForm({
+    defaultValues,
+    validators: { onSubmit: serverSchema },
+    onSubmit: ({ value }) => save.mutate(value),
+  })
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) close() }}>
@@ -55,35 +78,50 @@ export function ServerEditor({ server, select, close }: {
           <DialogTitle>{server ? "编辑服务器" : "添加流媒体服务器"}</DialogTitle>
           <DialogDescription>使用你的服务器地址和账号连接音乐库。</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="grid gap-4">
+        <form noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} className="grid gap-4">
           <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor={prefix + "type"}>服务类型</FieldLabel>
-              <Select value={type} onValueChange={(value) => { if (value) setType(value) }}>
-                <SelectTrigger id={prefix + "type"} className="w-full">
-                  <SelectValue>{serverLabels[type]}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(serverLabels).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={prefix + "name"}>服务器名称</FieldLabel>
-              <Input id={prefix + "name"} name="name" required defaultValue={server?.name} placeholder="我的音乐库" />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={prefix + "url"}>服务器地址</FieldLabel>
-              <Input id={prefix + "url"} name="url" type="url" required defaultValue={server?.url} placeholder="https://music.example.com" />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={prefix + "username"}>用户名</FieldLabel>
-              <Input id={prefix + "username"} name="username" required defaultValue={server?.username} autoComplete="username" />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={prefix + "password"}>密码</FieldLabel>
-              <Input id={prefix + "password"} name="password" type="password" defaultValue={server?.password} autoComplete="current-password" />
-            </Field>
+            <form.Field name="type">
+              {(field) => (
+                <Field>
+                  <FieldLabel htmlFor={prefix + "type"}>服务类型</FieldLabel>
+                  <Select name={field.name} value={field.state.value} onValueChange={(value) => { if (value) field.handleChange(value) }}>
+                    <SelectTrigger id={prefix + "type"} className="w-full" onBlur={field.handleBlur}>
+                      <SelectValue>{serverLabels[field.state.value]}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {Object.entries(serverLabels).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+            </form.Field>
+            {serverFields.map(({ name, label, ...inputProps }) => (
+              <form.Field key={name} name={name}>
+                {(field) => {
+                  const invalid = field.state.meta.isTouched && !field.state.meta.isValid
+                  const id = prefix + name
+                  return (
+                    <Field data-invalid={invalid}>
+                      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                      <Input
+                        {...inputProps}
+                        id={id}
+                        name={field.name}
+                        required={name !== "password"}
+                        value={field.state.value}
+                        onChange={(event) => field.handleChange(event.currentTarget.value)}
+                        onBlur={field.handleBlur}
+                        aria-invalid={invalid}
+                        aria-describedby={invalid ? id + "-error" : undefined}
+                      />
+                      {invalid && <FieldError id={id + "-error"} errors={field.state.meta.errors} />}
+                    </Field>
+                  )
+                }}
+              </form.Field>
+            ))}
           </FieldGroup>
           <ServerError error={save.error} />
           <div className="flex justify-end gap-2">

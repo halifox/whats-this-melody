@@ -1,8 +1,9 @@
 'use client'
 
+import { parseAsString, useQueryState, useQueryStates } from "nuqs"
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { useSearchParams, redirect } from "next/navigation"
+import { redirect } from "next/navigation"
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query"
 import { ArrowLeft, AudioLines, CirclePlay, ListPlus, Play, RadioTower } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -107,9 +108,7 @@ export function RadioHotPage() {
 }
 
 export function RadioTypePage() {
-  const params = useSearchParams()
-  const id = params.get("id") || ""
-  const name = params.get("name")
+  const [{ id, name }] = useQueryStates({ id: parseAsString.withDefault(""), name: parseAsString })
   const hot = useInfiniteQuery({
     queryKey: ["radio-category", id, "hot"],
     enabled: !!id,
@@ -257,7 +256,6 @@ function RadioDetail({ id }: { id: string }) {
 }
 
 export function RadioPage() {
-  const params = useSearchParams()
-  const id = params.get("id")
+  const [id] = useQueryState("id", parseAsString)
   return id ? <RadioDetail key={id} id={id} /> : redirect("/403")
 }

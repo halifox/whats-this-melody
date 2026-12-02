@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useForm } from "@tanstack/react-form"
+import { z } from "zod"
 import { useQuery } from "@tanstack/react-query"
 import { QRCodeSVG } from "qrcode.react"
 import { Button } from "@/components/ui/button"
@@ -9,7 +11,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { neteaseAxios as axios } from "@/lib/browser-http"
-import { verifyCookieLogin, verifyUidLogin, type LibrarySession, type LoginMode } from "./library-session"
+import { cookieLoginSchema, uidSchema, verifyCookieLogin, verifyUidLogin, type LibrarySession, type LoginMode } from "./library-session"
 
 type SaveLogin = (session: LibrarySession) => Promise<void>
 
@@ -100,12 +102,13 @@ interface CountryGroup {
   countryList: { zh: string; code: string | number }[]
 }
 
+const phoneError = "请输入有效的手机号和验证码"
+const phoneNumberSchema = z.string().regex(/^\d{5,15}$/, phoneError)
+const captchaSchema = z.string().regex(/^\d{4,8}$/, phoneError)
+
 function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
-  const [phone, setPhone] = useState("")
-  const [ctcode, setCode] = useState("86")
-  const [captcha, setCaptcha] = useState("")
   const [remaining, setRemaining] = useState(0)
-  const [pending, setPending] = useState<"send" | "login" | null>(null)
+  const [sending, setSending] = useState(false)
   const [message, setMessage] = useState("")
   const abortRef = useRef<AbortController | null>(null)
   const { data: countries } = useQuery({
@@ -122,121 +125,175 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
     return () => window.clearTimeout(timeout)
   }, [remaining])
 
-  async function request(action: "send" | "login") {
-    if (pending) return
-    if (!/^\d{5,15}$/.test(phone) || (action === "login" && !/^\d{4,8}$/.test(captcha))) {
-      setMessage("请输入有效的手机号和验证码")
-      return
-    }
+  const form = useForm({
+    defaultValues: { phone: "", ctcode: "86", captcha: "" },
+    onSubmit: async ({ value }) => {
+      const controller = new AbortController()
+      abortRef.current = controller
+      const { signal } = controller
+      try {
+        const { data: verified } = await axios.post<{ code: number; data?: boolean; message?: string }>(
+          "/captcha/verify", new URLSearchParams(value), { signal, netease: { noCookie: true } },
+        )
+        if (verified.code !== 200 || !verified.data) throw new Error(verified.message || "验证码错误")
+        const { data: result } = await axios.post<{ code: number; cookie?: string; message?: string }>(
+          "/login/cellphone", new URLSearchParams(value), { signal, netease: { noCookie: true } },
+        )
+        if (result.code !== 200 || !result.cookie) throw new Error(result.message || "手机号登录失败")
+        const account = await verifyCookieLogin(result.cookie, signal)
+        if (!signal.aborted) await onLogin({ ...account, mode: "phone", refreshedAt: Date.now() })
+      } catch (error) {
+        if (!signal.aborted) setMessage(errorMessage(error))
+      }
+    },
+  })
+
+  async function sendCaptcha() {
+    if (sending || remaining > 0 || form.state.isSubmitting) return
+    setMessage("")
+    const { phone, ctcode } = form.state.values
+    if ((await form.validateField("phone", "submit")).length) return
     const controller = new AbortController()
     abortRef.current = controller
     const { signal } = controller
-    setPending(action)
-    setMessage("")
+    setSending(true)
     try {
-      if (action === "send") {
-        const { data: result } = await axios.post<{ code: number; message?: string }>(
-          "/captcha/sent", new URLSearchParams({ phone, ctcode }), { signal, netease: { noCookie: true } },
-        )
-        if (result.code !== 200) throw new Error(result.message || "验证码发送失败")
-        setRemaining(60)
-        setMessage("验证码已发送")
-        return
-      }
-      const params = { phone, ctcode, captcha }
-      const { data: verified } = await axios.post<{ code: number; data?: boolean; message?: string }>(
-        "/captcha/verify", new URLSearchParams(params), { signal, netease: { noCookie: true } },
+      const { data: result } = await axios.post<{ code: number; message?: string }>(
+        "/captcha/sent", new URLSearchParams({ phone, ctcode }), { signal, netease: { noCookie: true } },
       )
-      if (verified.code !== 200 || !verified.data) throw new Error(verified.message || "验证码错误")
-      const { data: result } = await axios.post<{ code: number; cookie?: string; message?: string }>(
-        "/login/cellphone", new URLSearchParams(params), { signal, netease: { noCookie: true } },
-      )
-      if (result.code !== 200 || !result.cookie) throw new Error(result.message || "手机号登录失败")
-      const account = await verifyCookieLogin(result.cookie, signal)
-      if (!signal.aborted) await onLogin({ ...account, mode: "phone", refreshedAt: Date.now() })
+      if (signal.aborted) return
+      if (result.code !== 200) throw new Error(result.message || "验证码发送失败")
+      setRemaining(60)
+      setMessage("验证码已发送")
     } catch (error) {
       if (!signal.aborted) setMessage(errorMessage(error))
     } finally {
-      if (!signal.aborted) setPending(null)
+      if (!signal.aborted) setSending(false)
     }
   }
 
   return (
-    <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); void request("login") }}>
+    <form className="grid gap-3" onSubmit={(event) => {
+      event.preventDefault()
+      if (sending || form.state.isSubmitting) return
+      setMessage("")
+      void form.handleSubmit()
+    }}>
       <FieldGroup className="gap-3">
-        <Field>
-          <FieldLabel htmlFor="library-phone">手机号</FieldLabel>
-          <div className="flex gap-2">
-            <Select value={ctcode} onValueChange={(value) => { if (value) setCode(value) }}>
-              <SelectTrigger aria-label="国家或地区区号" className="max-w-40">
-                <SelectValue>+{ctcode}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {!(countries?.data?.length) && <SelectItem value="86">中国 (+86)</SelectItem>}
-                {countries?.data?.map((group) => <SelectGroup key={group.label}>
-                  <SelectLabel>{group.label}</SelectLabel>
-                  {group.countryList.map((country) => <SelectItem key={country.zh} value={String(country.code)}>{country.zh} (+{country.code})</SelectItem>)}
-                </SelectGroup>)}
-              </SelectContent>
-            </Select>
-            <Input id="library-phone" type="tel" autoComplete="tel-national" value={phone} onChange={(event) => setPhone(event.target.value.trim())} required />
-          </div>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="library-captcha">验证码</FieldLabel>
-          <div className="flex gap-2">
-            <Input id="library-captcha" inputMode="numeric" autoComplete="one-time-code" value={captcha} onChange={(event) => setCaptcha(event.target.value.trim())} required />
-            <Button type="button" variant="outline" disabled={!!pending || remaining > 0} onClick={() => void request("send")}>
-              {remaining ? `${remaining} 秒后重发` : "获取验证码"}
-            </Button>
-          </div>
-        </Field>
+        <form.Field name="phone" validators={{ onSubmit: phoneNumberSchema }}>
+          {(field) => <Field data-invalid={!field.state.meta.isValid}>
+            <FieldLabel htmlFor="library-phone">手机号</FieldLabel>
+            <div className="flex gap-2">
+              <form.Field name="ctcode">
+                {(countryField) => <Select name={countryField.name} value={countryField.state.value} onValueChange={(value) => {
+                  if (value) countryField.handleChange(value)
+                }}>
+                  <SelectTrigger aria-label="国家或地区区号" className="max-w-40" onBlur={countryField.handleBlur}>
+                    <SelectValue>+{countryField.state.value}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {!(countries?.data?.length) && <SelectGroup><SelectItem value="86">中国 (+86)</SelectItem></SelectGroup>}
+                    {countries?.data?.map((group) => <SelectGroup key={group.label}>
+                      <SelectLabel>{group.label}</SelectLabel>
+                      {group.countryList.map((country) => <SelectItem key={country.zh} value={String(country.code)}>{country.zh} (+{country.code})</SelectItem>)}
+                    </SelectGroup>)}
+                  </SelectContent>
+                </Select>}
+              </form.Field>
+              <Input id="library-phone" name={field.name} type="tel" autoComplete="tel-national" value={field.state.value}
+                onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.target.value.trim())}
+                aria-invalid={!field.state.meta.isValid} aria-describedby={!field.state.meta.isValid ? "library-phone-error" : undefined} required />
+            </div>
+          </Field>}
+        </form.Field>
+        <form.Field name="captcha" validators={{ onSubmit: captchaSchema }}>
+          {(field) => <Field data-invalid={!field.state.meta.isValid}>
+            <FieldLabel htmlFor="library-captcha">验证码</FieldLabel>
+            <div className="flex gap-2">
+              <Input id="library-captcha" name={field.name} inputMode="numeric" autoComplete="one-time-code" value={field.state.value}
+                onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.target.value.trim())}
+                aria-invalid={!field.state.meta.isValid} aria-describedby={!field.state.meta.isValid ? "library-phone-error" : undefined} required />
+              <form.Subscribe selector={(state) => state.isSubmitting}>
+                {(submitting) => <Button type="button" variant="outline" disabled={sending || submitting || remaining > 0} onClick={() => void sendCaptcha()}>
+                  {remaining ? `${remaining} 秒后重发` : "获取验证码"}
+                </Button>}
+              </form.Subscribe>
+            </div>
+          </Field>}
+        </form.Field>
+        <form.Subscribe selector={(state) => state.fieldMeta.phone?.errors[0] ?? state.fieldMeta.captcha?.errors[0]}>
+          {(error) => <FieldError id="library-phone-error" errors={error ? [error] : undefined} />}
+        </form.Subscribe>
         {message && <FieldDescription role="status">{message}</FieldDescription>}
       </FieldGroup>
-      <Button disabled={!!pending} type="submit">登录</Button>
+      <form.Subscribe selector={(state) => state.isSubmitting}>
+        {(submitting) => <Button disabled={sending || submitting} type="submit">登录</Button>}
+      </form.Subscribe>
     </form>
   )
 }
 
+const manualUidSchema = z.object({ login: z.string().trim().pipe(uidSchema) })
+const manualCookieSchema = z.object({ login: cookieLoginSchema })
+
 function ManualLogin({ mode, onLogin }: { mode: "uid" | "cookie"; onLogin: SaveLogin }) {
-  const [value, setValue] = useState("")
-  const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const abortRef = useRef<AbortController | null>(null)
   useEffect(() => () => abortRef.current?.abort(), [])
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    const controller = new AbortController()
-    abortRef.current = controller
-    const { signal } = controller
-    setPending(true)
-    setError("")
-    try {
-      const next: LibrarySession = mode === "uid"
-        ? { mode, profile: await verifyUidLogin(value.trim(), signal) }
-        : { mode, ...await verifyCookieLogin(value, signal), refreshedAt: Date.now() }
-      if (!signal.aborted) await onLogin(next)
-    } catch (reason) {
-      if (!signal.aborted) setError(errorMessage(reason))
-    } finally {
-      if (!signal.aborted) setPending(false)
-    }
-  }
+  const schema: z.ZodType<{ login: string }, { login: string }> = mode === "uid" ? manualUidSchema : manualCookieSchema
+  const form = useForm({
+    defaultValues: { login: "" },
+    validators: { onSubmit: schema },
+    onSubmit: async ({ value: { login } }) => {
+      const controller = new AbortController()
+      abortRef.current = controller
+      const { signal } = controller
+      try {
+        const next: LibrarySession = mode === "uid"
+          ? { mode, profile: await verifyUidLogin(login.trim(), signal) }
+          : { mode, ...await verifyCookieLogin(login, signal), refreshedAt: Date.now() }
+        if (!signal.aborted) await onLogin(next)
+      } catch (reason) {
+        if (!signal.aborted) setError(errorMessage(reason))
+      }
+    },
+  })
 
   return (
-    <form className="grid gap-3" onSubmit={(event) => void submit(event)}>
+    <form className="grid gap-3" onSubmit={(event) => {
+      event.preventDefault()
+      if (form.state.isSubmitting) return
+      setError("")
+      void form.handleSubmit()
+    }}>
       <FieldGroup>
-        <Field data-invalid={!!error}>
-          <FieldLabel htmlFor="library-manual">{mode === "uid" ? "网易云音乐 UID" : "网易云音乐 Cookie"}</FieldLabel>
-          {mode === "uid"
-            ? <Input id="library-manual" aria-invalid={!!error} aria-describedby="library-manual-description" inputMode="numeric" value={value} onChange={(event) => setValue(event.target.value)} required />
-            : <Textarea id="library-manual" aria-invalid={!!error} aria-describedby="library-manual-description" autoComplete="off" spellCheck={false} value={value} onChange={(event) => setValue(event.target.value)} required />}
-          <FieldDescription id="library-manual-description">{mode === "uid" ? "使用用户 ID 浏览公开歌单。" : "粘贴包含 MUSIC_U 的 Cookie。"}</FieldDescription>
-          {error && <FieldError>{error}</FieldError>}
-        </Field>
+        <form.Field name="login">
+          {(field) => {
+            const fieldProps = {
+              id: "library-manual",
+              name: field.name,
+              "aria-invalid": !field.state.meta.isValid || !!error,
+              "aria-describedby": "library-manual-description library-manual-error",
+              value: field.state.value,
+              onBlur: field.handleBlur,
+              onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => field.handleChange(event.target.value),
+              required: true,
+            }
+            return <Field data-invalid={fieldProps["aria-invalid"]}>
+              <FieldLabel htmlFor="library-manual">{mode === "uid" ? "网易云音乐 UID" : "网易云音乐 Cookie"}</FieldLabel>
+              {mode === "uid"
+                ? <Input {...fieldProps} inputMode="numeric" />
+                : <Textarea {...fieldProps} autoComplete="off" spellCheck={false} />}
+              <FieldDescription id="library-manual-description">{mode === "uid" ? "使用用户 ID 浏览公开歌单。" : "粘贴包含 MUSIC_U 的 Cookie。"}</FieldDescription>
+              <FieldError id="library-manual-error" errors={field.state.meta.errors}>{error}</FieldError>
+            </Field>
+          }}
+        </form.Field>
       </FieldGroup>
-      <Button disabled={pending} type="submit">登录</Button>
+      <form.Subscribe selector={(state) => state.isSubmitting}>
+        {(submitting) => <Button disabled={submitting} type="submit">登录</Button>}
+      </form.Subscribe>
     </form>
   )
 }

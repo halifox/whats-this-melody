@@ -5,7 +5,15 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { saveFile } from "./file-download";
+import { lyricFilterSchema } from "./lyric-filter-schema";
 import { changeLyricPreference, useLyricPreferences, type LyricPreferences } from "./lyric-preferences";
+
+const importedLyricFilters = lyricFilterSchema.extend({
+  keywords: lyricFilterSchema.shape.keywords.optional().catch(undefined),
+  regex: lyricFilterSchema.shape.regex.optional().catch(undefined),
+  filterOfficial: lyricFilterSchema.shape.filterOfficial.optional().catch(undefined),
+  filterTtml: lyricFilterSchema.shape.filterTtml.optional().catch(undefined),
+});
 
 type KeysOfType<T> = { [K in keyof LyricPreferences]: LyricPreferences[K] extends T ? K : never }[keyof LyricPreferences];
 
@@ -99,14 +107,10 @@ export function LyricSettings({ compact = false }: { compact?: boolean }) {
               const file = input.files?.[0];
               if (!file) return;
               try {
-                const data = JSON.parse(await file.text()) as Record<string, unknown>;
-                for (const key of ["keywords", "regex"] as const) {
+                const data = importedLyricFilters.parse(JSON.parse(await file.text()));
+                for (const key of ["keywords", "regex", "filterOfficial", "filterTtml"] as const) {
                   const value = data[key];
-                  if (typeof value === "string") changeLyricPreference(key, value);
-                }
-                for (const key of ["filterOfficial", "filterTtml"] as const) {
-                  const value = data[key];
-                  if (typeof value === "boolean") changeLyricPreference(key, value);
+                  if (value !== undefined) changeLyricPreference(key, value);
                 }
                 input.setCustomValidity("");
               } catch {

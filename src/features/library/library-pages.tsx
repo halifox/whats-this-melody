@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, type FormEvent, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
+import { useForm } from "@tanstack/react-form"
+import { z } from "zod"
 import Link from "next/link"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Heart, ListMusic, RefreshCw, Trash2 } from "lucide-react"
@@ -188,35 +190,34 @@ export function LikedSongsPage() {
 
 function CloudMatchDialog({ track, close, onMatched }: { track: PlayerTrack; close: () => void; onMatched: () => void }) {
   const { profile, requireAccount, getActiveAccount, showNotice } = useLibrary()
-  const [id, setId] = useState("")
   const [match, setMatch] = useState<PlayerTrack | null>(null)
   const [error, setError] = useState("")
-  const [pending, setPending] = useState(false)
-
-  async function verify(event: FormEvent) {
-    event.preventDefault()
-    if (pending) return
-    if (!/^\d+$/.test(id) || id === track.id) { setError("请输入与原歌曲不同的有效歌曲 ID"); return }
-    setPending(true)
-    setError("")
-    try {
-      const { data: result } = await axios.get<{ songs?: NeteaseSong[] }>("/song/detail", {
-        params: { ids: id, timestamp: Date.now() }, netease: { checkCode: "library" },
-      })
-      if (!result.songs?.[0]) throw new Error("未找到该歌曲")
-      setMatch(toNeteaseTrack(result.songs[0]))
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "验证失败")
-    } finally {
-      setPending(false)
-    }
-  }
+  const [saving, setSaving] = useState(false)
+  const matchError = "请输入与原歌曲不同的有效歌曲 ID"
+  const matchSchema = z.object({
+    id: z.string().regex(/^\d+$/, matchError).refine((id) => id !== track.id, matchError),
+  })
+  const form = useForm({
+    defaultValues: { id: "" },
+    validators: { onSubmit: matchSchema },
+    onSubmit: async ({ value: { id } }) => {
+      try {
+        const { data: result } = await axios.get<{ songs?: NeteaseSong[] }>("/song/detail", {
+          params: { ids: id, timestamp: Date.now() }, netease: { checkCode: "library" },
+        })
+        if (!result.songs?.[0]) throw new Error("未找到该歌曲")
+        setMatch(toNeteaseTrack(result.songs[0]))
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "验证失败")
+      }
+    },
+  })
 
   async function save() {
-    if (!match || !requireAccount() || pending) return
+    if (!match || !requireAccount() || saving || form.state.isSubmitting) return
     const account = getActiveAccount()
     if (!account) return
-    setPending(true)
+    setSaving(true)
     setError("")
     try {
       await axios.get("/cloud/match", {
@@ -228,26 +229,46 @@ function CloudMatchDialog({ track, close, onMatched }: { track: PlayerTrack; clo
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "歌曲匹配失败")
     } finally {
-      setPending(false)
+      setSaving(false)
     }
   }
 
   return <Dialog open onOpenChange={(open) => { if (!open) close() }}><DialogContent>
     <DialogHeader><DialogTitle>纠正歌曲匹配</DialogTitle><DialogDescription>{track.title} · {track.id}</DialogDescription></DialogHeader>
-    <form className="grid gap-2" onSubmit={(event) => void verify(event)}>
+    <form className="grid gap-2" onSubmit={(event) => {
+      event.preventDefault()
+      if (saving || form.state.isSubmitting) return
+      setError("")
+      void form.handleSubmit()
+    }}>
       <FieldGroup>
-        <Field data-invalid={!!error}>
-          <FieldLabel htmlFor="match-target">网易云歌曲 ID</FieldLabel>
-          <div className="flex gap-2">
-            <Input id="match-target" aria-invalid={!!error} inputMode="numeric" value={id} disabled={pending} onChange={(event) => { setId(event.target.value.trim()); setMatch(null) }} required />
-            <Button type="submit" variant="outline" disabled={pending}>验证</Button>
-          </div>
-          {error && <FieldError>{error}</FieldError>}
-        </Field>
+        <form.Subscribe selector={(state) => state.isSubmitting}>
+          {(submitting) => <form.Field name="id">
+            {(field) => {
+              const invalid = !field.state.meta.isValid || !!error
+              const pending = saving || submitting
+              return <Field data-invalid={invalid} data-disabled={pending}>
+                <FieldLabel htmlFor="match-target">网易云歌曲 ID</FieldLabel>
+                <div className="flex gap-2">
+                  <Input id="match-target" name={field.name} aria-invalid={invalid}
+                    aria-describedby={invalid ? "match-target-error" : undefined} inputMode="numeric" value={field.state.value}
+                    disabled={pending} onBlur={field.handleBlur}
+                    onChange={(event) => { field.handleChange(event.target.value.trim()); setMatch(null) }} required />
+                  <Button type="submit" variant="outline" disabled={pending}>验证</Button>
+                </div>
+                <FieldError id="match-target-error" errors={field.state.meta.errors}>{error}</FieldError>
+              </Field>
+            }}
+          </form.Field>}
+        </form.Subscribe>
       </FieldGroup>
     </form>
     {match && <p>{match.title} · {match.artists.map(({ name }) => name).join(" / ")}</p>}
-    <DialogFooter><Button disabled={!match || pending} onClick={() => void save()}>确认纠正</Button></DialogFooter>
+    <DialogFooter>
+      <form.Subscribe selector={(state) => state.isSubmitting}>
+        {(submitting) => <Button disabled={!match || saving || submitting} onClick={() => void save()}>确认纠正</Button>}
+      </form.Subscribe>
+    </DialogFooter>
   </DialogContent></Dialog>
 }
 

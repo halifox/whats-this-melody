@@ -63,3 +63,7 @@ git -C .reference/SPlayer-Server checkout --detach 46dfcef46f78a8849323543e5b58a
 ```
 
 网易云接口参考 SPlayer-Server 锁定的 Enhanced 4.40.1。发布源归档、校验值和各端点出处见 [网易云 API 对照](docs/netease-api-parity.md)。
+
+## 歌词格式依赖
+
+LRC、YRC 解析及 LRC 导出使用 `@applemusic-like-lyrics/lyric`，TTML 解析使用 `@applemusic-like-lyrics/ttml`。两个依赖按 AGPL-3.0-only 发布。源码和许可证见 [Apple Music-like Lyrics](https://github.com/amll-dev/applemusic-like-lyrics)。

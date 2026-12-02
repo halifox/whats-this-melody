@@ -1,6 +1,8 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse, type InternalAxiosRequestConfig } from "axios"
+import { z } from "zod"
 
 import { getPreferences } from "@/features/settings/preferences"
+import { ipAddressSchema } from "../ip-address"
 import { getNeteaseCookie, NeteaseHttpError } from "../netease-session"
 import { upstreamOrigin } from "./bridge"
 import { playlistRetries, playlistTracksPath } from "./library"
@@ -26,13 +28,17 @@ const bodyOnlyFields = new Map([
 ])
 const postOnlyPaths = new Set(["/cloud/import/check", "/cloud/import", "/scrobble"])
 
-type NeteaseEnvelope = {
-  code?: number
-  status?: number
-  message?: string
-  msg?: string
-  body?: { code?: number; message?: string; msg?: string }
+const replyDetails = {
+  code: z.unknown().optional(),
+  message: z.string().optional().catch(undefined),
+  msg: z.string().optional().catch(undefined),
 }
+const logicalReplySchema = z.object({
+  ...replyDetails,
+  status: z.unknown().optional(),
+  body: z.object(replyDetails).optional().catch(undefined),
+})
+const playlistRetrySchema = z.object({ code: z.literal(512) })
 
 type RequestContext = {
   path: string
@@ -76,19 +82,6 @@ function bodyFields(config: InternalAxiosRequestConfig) {
   throw failure(400, "网易云音乐请求数据无效")
 }
 
-function validIp(address: string) {
-  if (address.includes(":")) {
-    if (!/^[a-fA-F0-9:.]+$/.test(address)) return false
-    try {
-      return new URL(`http://[${address}]`).hostname.startsWith("[")
-    } catch {
-      return false
-    }
-  }
-  return /^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(address)
-    && address.split(".").every((part) => Number(part) <= 255)
-}
-
 function logicalInput(config: InternalAxiosRequestConfig, url: URL) {
   const path = url.pathname
   const query = [...url.searchParams, ...fields(config.params)]
@@ -118,7 +111,7 @@ function logicalInput(config: InternalAxiosRequestConfig, url: URL) {
     else randomChineseIp = true
   }
   const cookie = explicitCookie ?? (noCookie ? "" : getNeteaseCookie())
-  const clientIp = validIp(realIp) ? realIp : randomChineseIp ? getChineseIp() : undefined
+  const clientIp = ipAddressSchema.safeParse(realIp).data ?? (randomChineseIp ? getChineseIp() : undefined)
   return { params, options: { cookie, clientIp } }
 }
 
@@ -131,15 +124,17 @@ function throwTransportError(error: unknown, signal?: AbortSignal): never {
 
 function checkLogicalCode(response: AxiosResponse<unknown>, checkCode: AxiosRequestConfig["netease"]) {
   const { data } = response
-  if (checkCode?.checkCode === "library" && data === null) throw new Error("网易云音乐未返回有效的响应")
-  if (typeof data !== "object" || data === null) return response
-  const payload = data as NeteaseEnvelope
-  if (checkCode?.checkCode === "catalog") {
+  const check = checkCode?.checkCode
+  if (!check) return response
+  if (check === "library" && data === null) throw new Error("网易云音乐未返回有效的响应")
+  const payload = logicalReplySchema.safeParse(data).data
+  if (!payload) return response
+  if (check === "catalog") {
     if (typeof payload.code === "number" && payload.code !== 0 && payload.code !== 200) {
       throw new NeteaseHttpError(payload.code, data)
     }
   }
-  if (checkCode?.checkCode === "library") {
+  if (check === "library") {
     const code = payload.body?.code ?? payload.code ?? payload.status ?? 200
     if (code !== 200) {
       throw new Error(payload.body?.message || payload.body?.msg || payload.message || payload.msg || `操作失败（${code}）`)
@@ -203,8 +198,7 @@ neteaseAxios.interceptors.response.use(async (raw: AxiosResponse<WireBody>) => {
   let didRetry = false
   try {
     response = await decodeResponse(raw, { preserveResourceIds }, requestedType)
-    const data = response.data as NeteaseEnvelope | null
-    if (retry && data?.code === 512) {
+    if (retry && playlistRetrySchema.safeParse(response.data).success) {
       didRetry = true
       signal.throwIfAborted()
       const request = await encodeRequest(playlistTracksPath, retry.data, retry.neteaseProtocol, signal)

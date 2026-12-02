@@ -427,3 +427,37 @@ test("turning on DJ filtering leaves the current song alone until navigation and
   expect(audio.src).toBe("");
   expect(resolveURL).toHaveBeenCalledTimes(1);
 });
+
+test("every time update changes the snapshot while playback storage writes at five-second intervals", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    const audio = new BrowserAudio();
+    const storage = { getItem: () => null, setItem: vi.fn<(key: string, value: string) => void>() };
+    const player = createPlayer({ audio, resolveURL: async () => "https://example.test/audio.mp3", storage });
+    await player.play(first);
+    storage.setItem.mockClear();
+
+    const listener = vi.fn();
+    const unsubscribe = player.subscribe(listener);
+    audio.currentTime = 4;
+    now.mockReturnValue(5999);
+    audio.dispatchEvent(new Event("timeupdate"));
+
+    expect(player.getSnapshot().position).toBe(4);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(storage.setItem).not.toHaveBeenCalled();
+
+    audio.currentTime = 5;
+    now.mockReturnValue(6000);
+    audio.dispatchEvent(new Event("timeupdate"));
+
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(storage.setItem).toHaveBeenCalledTimes(1);
+    const [key, value] = storage.setItem.mock.calls[0];
+    expect(key).toBe("music.playback.v1");
+    expect(JSON.parse(value)).toMatchObject({ position: 5, queue: [first] });
+    unsubscribe();
+  } finally {
+    now.mockRestore();
+  }
+});

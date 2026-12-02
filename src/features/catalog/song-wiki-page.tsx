@@ -1,10 +1,10 @@
 'use client'
 
+import { parseAsString, useQueryState } from "nuqs"
 import { useQuery } from "@tanstack/react-query"
 import { PlayIcon } from "lucide-react"
 import { useState } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -85,8 +85,7 @@ function SheetPreview({ sheet }: { sheet: Sheet }) {
 }
 
 export function SongWikiPage() {
-  const params = useSearchParams()
-  const id = params.get("id")
+  const [id] = useQueryState("id", parseAsString)
   const { profile, mode, canManageLibrary } = useLibrary()
   const { play } = usePlayer()
 

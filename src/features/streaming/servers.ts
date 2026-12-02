@@ -1,4 +1,7 @@
-import { useSyncExternalStore } from "react"
+import { useStore } from "zustand"
+import { createStore } from "zustand/vanilla"
+import { z } from "zod"
+import { onLocalStorageChange, readLocalJson } from "@/lib/local-storage"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { createStreamingProvider, normalizeServerUrl } from "./providers"
 import type { ArtworkReference, ServerConfig, ServerType, StreamingTrack } from "./providers"
@@ -14,48 +17,51 @@ interface ServerState {
 
 const storageKey = "music-web.streaming.v1"
 const defaults: ServerState = { servers: [], activeServerId: null, enabled: false }
-const listeners = new Set<() => void>()
+const savedServerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: z.enum(["navidrome", "subsonic", "opensubsonic", "jellyfin", "emby"]),
+  url: z.string(),
+  username: z.string(),
+  password: z.string(),
+  accessToken: z.string().optional(),
+  userId: z.string().optional(),
+  version: z.string().optional(),
+  revision: z.string().optional(),
+})
+
+const serverStateSchema = z.object({
+  servers: z.array(savedServerSchema.nullable().catch(null)).catch([]).transform((servers) =>
+    servers.filter((server) => server !== null)),
+  activeServerId: z.string().nullable().catch(null),
+  enabled: z.boolean().catch(false),
+})
 
 function readServers(): ServerState {
-  try {
-    const saved = localStorage.getItem(storageKey)
-    return saved ? { ...defaults, ...JSON.parse(saved) } : defaults
-  } catch {
-    return defaults
-  }
+  const saved = serverStateSchema.safeParse(readLocalJson(storageKey))
+  if (!saved.success) return defaults
+  const { servers, activeServerId, enabled } = saved.data
+  return { servers, enabled, activeServerId: servers.some(({ id }) => id === activeServerId) ? activeServerId : null }
 }
 
-let state = readServers()
+const store = createStore(() => defaults)
+store.setState(readServers(), true)
 
-function notify() {
-  listeners.forEach((listener) => listener())
-}
-
-if (typeof window !== "undefined") {
-  window.addEventListener("storage", (event) => {
-    if (event.key !== storageKey && event.key !== null) return
-    state = readServers()
-    notify()
-  })
-}
+onLocalStorageChange(storageKey, () => store.setState(readServers(), true))
 
 function persist(next: ServerState) {
   localStorage.setItem(storageKey, JSON.stringify(next))
-  state = next
-  notify()
+  store.setState(next, true)
 }
 
-export function subscribeToStreamingServers(listener: () => void) {
-  listeners.add(listener)
-  return () => { listeners.delete(listener) }
-}
+export const subscribeToStreamingServers = store.subscribe
 
 export function useStreamingServers() {
-  return useSyncExternalStore(subscribeToStreamingServers, () => state, () => defaults)
+  return useStore(store)
 }
 
 export function useStreamingEnabled() {
-  return useStreamingServers().enabled
+  return useStore(store, (state) => state.enabled)
 }
 
 export const serverLabels = {
@@ -63,14 +69,15 @@ export const serverLabels = {
 } satisfies Record<ServerType, string>
 
 export function setStreamingEnabled(enabled: boolean) {
-  persist({ ...state, enabled })
+  persist({ ...store.getState(), enabled })
 }
 
 export function disconnectServer() {
-  persist({ ...state, activeServerId: null })
+  persist({ ...store.getState(), activeServerId: null })
 }
 
 function replaceServer(server: SavedServer, select: boolean) {
+  const state = store.getState()
   const exists = state.servers.some(({ id }) => id === server.id)
   const servers = exists ? state.servers.map((item) => item.id === server.id ? server : item) : [...state.servers, server]
   persist({ ...state, servers, activeServerId: select ? server.id : state.activeServerId })
@@ -78,7 +85,7 @@ function replaceServer(server: SavedServer, select: boolean) {
 
 export async function connectServer(server: SavedServer) {
   const session = await createStreamingProvider({ ...server, accessToken: undefined }).connect()
-  if (!state.servers.includes(server)) throw new Error("服务器配置已变化，请重试")
+  if (!store.getState().servers.includes(server)) throw new Error("服务器配置已变化，请重试")
   replaceServer({ ...server, ...session, revision: newRevision() }, true)
 }
 
@@ -92,7 +99,7 @@ export async function saveServer(draft: ServerDraft, server: SavedServer | undef
   }
   if (!updated.name || !updated.username) throw new Error("请输入服务器名称和用户名")
   const session = await createStreamingProvider(updated).connect()
-  if (server && !state.servers.includes(server)) throw new Error("服务器配置已变化，请重试")
+  if (server && !store.getState().servers.includes(server)) throw new Error("服务器配置已变化，请重试")
   replaceServer({ ...updated, ...session, revision: newRevision() }, select)
 }
 
@@ -101,6 +108,7 @@ function newRevision() {
 }
 
 export function removeServer(id: string) {
+  const state = store.getState()
   persist({
     ...state,
     servers: state.servers.filter((server) => server.id !== id),
@@ -118,7 +126,7 @@ function streamingTrack(track: PlayerTrack | undefined) {
   }
   if (!Array.isArray(identity) || typeof identity[0] !== "string" || typeof identity[1] !== "string") return undefined
   const [serverId, itemId] = identity as [string, string]
-  const server = state.servers.find(({ id }) => id === serverId)
+  const server = store.getState().servers.find(({ id }) => id === serverId)
   return server ? { server, itemId } : undefined
 }
 
@@ -134,7 +142,7 @@ export function resolveStreamingUrl(track: PlayerTrack): string | undefined {
 const artworkCache = new WeakMap<ServerConfig, WeakMap<ArtworkReference, string>>()
 
 export function resolveStreamingCollectionArtwork(serverId: string, artwork?: ArtworkReference): string | undefined {
-  const server = state.servers.find(({ id }) => id === serverId)
+  const server = store.getState().servers.find(({ id }) => id === serverId)
   if (!server || !artwork) return undefined
   let serverArtwork = artworkCache.get(server)
   if (!serverArtwork) {

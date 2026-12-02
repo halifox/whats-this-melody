@@ -1,12 +1,17 @@
-import { createContext, useContext, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
+import { NuqsTestingAdapter, type UrlUpdateEvent } from 'nuqs/adapters/testing'
+import { createContext, useCallback, useContext, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { vi } from 'vitest'
 
 const NavigationContext = createContext<{ url: URL; push: (href: string) => void } | null>(null)
 
 export function MemoryNavigation({ initialPath = '/', children }: { initialPath?: string; children: ReactNode }) {
   const [url, setUrl] = useState(() => new URL(initialPath, 'https://splayer.test'))
-  const navigation = useMemo(() => ({ url, push: (href: string) => setUrl((current) => new URL(href, current)) }), [url])
-  return <NavigationContext.Provider value={navigation}>{children}</NavigationContext.Provider>
+  const push = useCallback((href: string) => setUrl((current) => new URL(href, current)), [])
+  const navigation = useMemo(() => ({ url, push }), [url, push])
+  const onUrlUpdate = useCallback(({ queryString }: UrlUpdateEvent) => push(queryString || '?'), [push])
+  return <NavigationContext.Provider value={navigation}>
+    <NuqsTestingAdapter searchParams={url.search} hasMemory onUrlUpdate={onUrlUpdate}>{children}</NuqsTestingAdapter>
+  </NavigationContext.Provider>
 }
 
 function useNavigation() {
