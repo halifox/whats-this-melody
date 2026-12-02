@@ -1,0 +1,129 @@
+import { expect, test, type Page, type Route } from '@playwright/test'
+import { createToneWav, toneDuration } from './audio-fixture'
+
+const track = {
+  id: 100,
+  name: '浏览器验收音轨',
+  ar: [{ id: 200, name: '验收歌手' }],
+  al: { id: 300, name: '验收专辑' },
+  dt: toneDuration * 1000,
+}
+const keyword = '验收音轨'
+const audioPath = '/fixtures/playback.wav'
+const wav = createToneWav()
+
+type ObservedWindow = Window & {
+  observedAudio?: HTMLAudioElement[]
+  originalTrackAudio?: HTMLAudioElement
+}
+
+async function serveAudio(route: Route) {
+  const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '')
+  const headers = { 'content-type': 'audio/wav', 'accept-ranges': 'bytes' }
+  if (!range) {
+    await route.fulfill({ headers, body: wav })
+    return
+  }
+
+  const start = Number(range[1])
+  const end = range[2] ? Math.min(Number(range[2]), wav.length - 1) : wav.length - 1
+  if (start > end) {
+    await route.fulfill({ status: 416, headers: { 'content-range': `bytes */${wav.length}` } })
+    return
+  }
+  await route.fulfill({
+    status: 206,
+    headers: { ...headers, 'content-range': `bytes ${start}-${end}/${wav.length}` },
+    body: wav.subarray(start, end + 1),
+  })
+}
+
+async function prepare(page: Page) {
+  await page.route(`**${audioPath}`, serveAudio)
+  await page.route('**/api/netease/**', async (route) => {
+    const url = new URL(route.request().url())
+    const endpoint = url.pathname.slice('/api/netease'.length)
+    if (endpoint === '/cloudsearch' && url.searchParams.get('keywords') === keyword) {
+      const result = url.searchParams.get('type') === '1'
+        ? { songs: [track], songCount: 1 }
+        : { playlists: [], playlistCount: 0 }
+      await route.fulfill({ json: { code: 200, result } })
+    } else if (endpoint === '/song/url/v1' && url.searchParams.get('id') === String(track.id)) {
+      await route.fulfill({ json: { code: 200, data: [{ id: track.id, url: audioPath }] } })
+    } else {
+      await route.fulfill({ json: { code: 200 } })
+    }
+  })
+}
+
+async function searchForTrack(page: Page) {
+  const search = page.getByRole('textbox', { name: '搜索音乐' })
+  await search.fill(keyword)
+  await search.press('Enter')
+  await expect(page).toHaveURL(/\/search\/songs\?keyword=/)
+  await expect(page.getByRole('button', { name: `播放 ${track.name}`, exact: true })).toBeVisible()
+}
+
+function elapsedTime(page: Page, preserveIdentity = false) {
+  return page.evaluate(({ source, preserveIdentity }) => {
+    const observed = window as ObservedWindow
+    const playing = observed.observedAudio?.find((audio) =>
+      !audio.paused && audio.currentSrc.endsWith(source),
+    )
+    if (preserveIdentity && playing !== observed.originalTrackAudio) return 0
+    observed.originalTrackAudio ??= playing
+    return playing?.currentTime ?? 0
+  }, { source: audioPath, preserveIdentity })
+}
+
+test('plays a searched track and keeps the same audio running after navigation', async ({ page }) => {
+  await prepare(page)
+  await page.addInitScript(() => {
+    const audioElements: HTMLAudioElement[] = []
+    const observed = window as ObservedWindow
+    observed.observedAudio = audioElements
+    window.Audio = new Proxy(window.Audio, {
+      construct(target, args) {
+        const audio = Reflect.construct(target, args) as HTMLAudioElement
+        audioElements.push(audio)
+        return audio
+      },
+    })
+  })
+  await page.goto('/')
+  await searchForTrack(page)
+
+  const audioResponse = page.waitForResponse((response) => new URL(response.url()).pathname === audioPath)
+  await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
+  expect((await audioResponse).ok()).toBeTruthy()
+  const player = page.locator('footer[aria-label="播放器"]')
+  await expect(player.getByRole('button', { name: '暂停', exact: true })).toBeVisible()
+  await expect.poll(() => elapsedTime(page)).toBeGreaterThan(0.25)
+  const beforeNavigation = await elapsedTime(page)
+
+  await page.getByRole('link', { name: '歌单', exact: true }).click()
+  await expect(page).toHaveURL(/\/search\/playlists\?keyword=/)
+  await expect(player.getByRole('button', { name: '暂停', exact: true })).toBeVisible()
+  await expect.poll(() => elapsedTime(page, true)).toBeGreaterThan(beforeNavigation + 0.25)
+})
+
+test('fits the search results and player into a mobile viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await prepare(page)
+  await page.goto('/')
+  await searchForTrack(page)
+
+  const player = page.locator('footer[aria-label="播放器"]')
+  await expect(player).toBeVisible()
+  const overflow = await page.evaluate(() =>
+    document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(1)
+
+  const bounds = await player.boundingBox()
+  if (!bounds) throw new Error('The player has no visible bounding box')
+  expect(bounds.x).toBeGreaterThanOrEqual(0)
+  expect(bounds.y).toBeGreaterThanOrEqual(0)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(391)
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(845)
+})
