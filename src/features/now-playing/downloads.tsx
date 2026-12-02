@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import type { PlayerTrack } from "@/features/player/engine/player";
 import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/lib/netease-quality";
 import { songLevels, usePreferences, type SongLevel } from "@/features/settings/preferences";
-import { externalHttp, okStatus } from "@/lib/browser-http";
+import { externalHttp } from "@/lib/browser-http";
 import { netease, secureMediaUrl } from "@/lib/netease";
 import { exportLrc } from "./lyrics";
 import { loadTrackLyrics } from "./lyric-query";
@@ -32,10 +32,13 @@ async function downloadTrack(track: PlayerTrack, options: { quality: SongLevel; 
     if (!url) throw new Error(result.message ?? "当前音质没有可用的下载地址");
   }
   if (!url) throw new Error("音乐来源未提供下载地址");
-  const response = await externalHttp<Blob>(url, { responseType: "blob", fetchOptions: { referrerPolicy: "no-referrer" } });
-  if (!okStatus(response.status)) throw new Error(`下载失败（${response.status}）`);
+  const response = await externalHttp(url, { fetchOptions: { referrerPolicy: "no-referrer" } });
+  if (!response.ok) {
+    response.discard();
+    throw new Error(`下载失败（${response.status}）`);
+  }
   const name = filename([track.artists.map(({ name }) => name).join("、"), track.title].filter(Boolean).join(" - "));
-  saveFile(response.data, `${name}.${extension?.replace(/[^a-z0-9]/gi, "").toLowerCase() || "mp3"}`);
+  saveFile(await response.blob(), `${name}.${extension?.replace(/[^a-z0-9]/gi, "").toLowerCase() || "mp3"}`);
   if (options.lyrics) {
     const lyrics = await loadTrackLyrics(track);
     const lines = lyrics.lines.length ? lyrics.lines : lyrics.wordLines;

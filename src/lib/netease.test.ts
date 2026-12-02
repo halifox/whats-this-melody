@@ -78,6 +78,19 @@ test("honors timeout and caller cancellation and preserves special service codes
   await expect(catalogRequest("/cloudsearch")).rejects.toBeInstanceOf(NeteaseHttpError)
 })
 
+test("preserves the gateway status when the error response body cannot be read", async () => {
+  const body = new ReadableStream({
+    start(controller) {
+      controller.error(new Error("response body interrupted"))
+    },
+  })
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 502 })))
+
+  await expect(netease("/cloudsearch")).rejects.toMatchObject({
+    name: "NeteaseHttpError", status: 502, data: null,
+  })
+})
+
 test.each(["jymaster", "sky", "jyeffect", "vivid", "jysurround"] as const)(
   "requests Hi-Res when AI-enhanced %s is disabled",
   async (level) => {

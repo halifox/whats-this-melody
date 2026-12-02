@@ -48,6 +48,14 @@ describe("connecting to a streaming library", () => {
     }
   })
 
+  it("reports an unauthorized status without waiting for a stalled response body", async () => {
+    const body = new ReadableStream()
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 401 })))
+
+    await expect(createStreamingProvider({ ...account, type: "navidrome" }).connect())
+      .rejects.toThrow("服务器拒绝访问，请检查账号和密码")
+  })
+
   it.each(["jellyfin", "emby"] as const)("%s authenticates and loads playable playlist items", async (type) => {
     const fetcher = vi.fn<(request: Request) => Promise<Response>>()
     fetcher.mockResolvedValueOnce(Response.json({ AccessToken: "fixture-token", User: { Id: "listener-id" } }))

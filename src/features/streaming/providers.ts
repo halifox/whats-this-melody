@@ -1,5 +1,5 @@
 import { md5 } from "js-md5"
-import { externalHttp, okStatus } from "@/lib/browser-http"
+import { externalHttp } from "@/lib/browser-http"
 import type { PlayerTrack } from "@/features/player/engine/player"
 
 export type ServerType = "navidrome" | "subsonic" | "opensubsonic" | "jellyfin" | "emby"
@@ -125,11 +125,12 @@ async function json<T>(url: URL, options?: JsonRequestOptions): Promise<T> {
     if (options?.signal?.aborted) throw error
     throw new Error("无法连接到服务器，请检查地址、HTTPS 和跨域访问设置", { cause: error })
   })
-  if (!okStatus(response.status)) {
+  if (!response.ok) {
+    response.discard()
     if (response.status === 401 || response.status === 403) throw new Error("服务器拒绝访问，请检查账号和密码")
     throw new Error(`服务器返回 HTTP ${response.status}`)
   }
-  return JSON.parse(response.data) as T
+  return response.json() as Promise<T>
 }
 
 function subsonic(config: ServerConfig, base: string): StreamingProvider {

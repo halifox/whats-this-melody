@@ -1,7 +1,7 @@
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { getPreferences } from "@/features/settings/preferences"
 
-import { neteaseHttp, okStatus } from "./browser-http"
+import { neteaseHttp } from "./browser-http"
 import { effectiveNeteaseQuality, isAiEnhancedQuality, type NeteaseQuality } from "./netease-quality"
 
 export type { NeteaseQuality } from "./netease-quality"
@@ -99,14 +99,11 @@ export async function netease<T>(path: string, params: NeteaseParams = {}, optio
     signal,
     headers: { "Content-Type": body instanceof URLSearchParams ? "application/x-www-form-urlencoded;charset=UTF-8" : false },
   })
-  const ok = okStatus(response.status)
-  let data: unknown = null
-  try {
-    data = JSON.parse(response.data)
-  } catch (error) {
-    if (ok) throw error
-  }
-  if (!ok) throw new NeteaseHttpError(response.status, data)
+  const data = await response.json().catch((error: unknown) => {
+    if (response.ok) throw error
+    return null
+  })
+  if (!response.ok) throw new NeteaseHttpError(response.status, data)
   if (options.checkCode && typeof data === "object" && data !== null && "code" in data && typeof data.code === "number" && data.code !== 0 && data.code !== 200) {
     throw new NeteaseHttpError(data.code, data)
   }

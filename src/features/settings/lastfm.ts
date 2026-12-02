@@ -1,5 +1,5 @@
 import { md5 } from 'js-md5'
-import { externalHttp, okStatus } from '@/lib/browser-http'
+import { externalHttp } from '@/lib/browser-http'
 import { getPreferences, updatePreferences } from './preferences'
 
 export class LastfmError extends Error {
@@ -26,12 +26,12 @@ export async function lastfmRequest<T>(credentials: Credentials, method: string,
     signal: AbortSignal.timeout(15_000),
     credentials: 'same-origin',
   })
-  const payload: unknown = JSON.parse(response.data)
+  const payload = await response.json()
   if (payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'number') {
     const message = 'message' in payload && typeof payload.message === 'string' ? payload.message : 'Last.fm 请求失败'
     throw new LastfmError(payload.error, message)
   }
-  if (!okStatus(response.status)) throw new LastfmError(response.status, `Last.fm 请求失败 (${response.status})`)
+  if (!response.ok) throw new LastfmError(response.status, `Last.fm 请求失败 (${response.status})`)
   return payload as T
 }
 
