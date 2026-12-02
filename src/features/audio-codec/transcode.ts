@@ -1,17 +1,17 @@
-import coreURL from '@ffmpeg/core?url'
-import wasmURL from '@ffmpeg/core/wasm?url'
 import { FFmpeg } from '@ffmpeg/ffmpeg'
 
 export async function transcodeAudio(input: Uint8Array, outputLimit: number, signal: AbortSignal) {
   signal.throwIfAborted()
+  const assets = new URL('/ffmpeg/', window.location.origin)
   const ffmpeg = new FFmpeg()
   const terminate = () => ffmpeg.terminate()
   signal.addEventListener('abort', terminate, { once: true })
 
   try {
     await ffmpeg.load({
-      coreURL: new URL(coreURL, document.baseURI).href,
-      wasmURL: new URL(wasmURL, document.baseURI).href,
+      coreURL: new URL('ffmpeg-core.js', assets).href,
+      wasmURL: new URL('ffmpeg-core.wasm', assets).href,
+      classWorkerURL: new URL('worker.js', assets).href,
     })
     await ffmpeg.writeFile('input', input)
     const status = await ffmpeg.exec([
