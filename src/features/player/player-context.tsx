@@ -47,46 +47,6 @@ export function PlayerProvider({ children, resolveURL, mediaSessionEnabled = tru
   }, [player, resolveURL, preferences, prepareURL]);
 
   useEffect(() => {
-    if (!preferences.preventSleep || !navigator.wakeLock) return;
-    let lock: WakeLockSentinel | undefined;
-    let shouldHold = false;
-    let pending = false;
-    let disposed = false;
-
-    async function sync(visibilityChanged = false) {
-      const wasHolding = shouldHold;
-      shouldHold = !disposed && document.visibilityState === "visible" && player.getSnapshot().status === "playing";
-      if (!shouldHold) {
-        if (lock && !lock.released) void lock.release().catch(() => {});
-        lock = undefined;
-        return;
-      }
-      if (pending || (lock && !lock.released) || (wasHolding && !visibilityChanged)) return;
-      pending = true;
-      try {
-        const next = await navigator.wakeLock.request("screen");
-        if (shouldHold) lock = next;
-        else await next.release();
-      } catch {
-        // Power settings and browser policy may block a screen wake lock.
-      } finally {
-        pending = false;
-      }
-    }
-
-    const unsubscribe = player.subscribe(() => { void sync(); });
-    const onVisibilityChange = () => { void sync(true); };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    void sync();
-    return () => {
-      disposed = true;
-      unsubscribe();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      void sync();
-    };
-  }, [player, preferences.preventSleep]);
-
-  useEffect(() => {
     window.addEventListener("pagehide", player.save);
     return () => {
       window.removeEventListener("pagehide", player.save);

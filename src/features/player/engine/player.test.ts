@@ -392,3 +392,19 @@ test("removing a streaming server's tracks advances once and preserves unrelated
   expect(player.getSnapshot().index).toBe(1);
   expect(nativePlay).toHaveBeenCalledTimes(1);
 });
+
+test("listening sessions survive reloads, while seeking and advancing are distinguishable", async () => {
+  const { player } = setup();
+  await player.play(first, [first, second]);
+  const started = player.getSnapshot();
+  player.seek(27);
+  const sought = player.getSnapshot();
+  expect(sought.playbackId).toBe(started.playbackId);
+  expect(sought.seekRevision).toBeGreaterThan(started.seekRevision);
+
+  await player.reload();
+  expect(player.getSnapshot().playbackId).toBe(started.playbackId);
+  expect(player.getSnapshot().seekRevision).toBe(sought.seekRevision);
+  await player.next();
+  expect(player.getSnapshot().playbackId).toBeGreaterThan(started.playbackId);
+});

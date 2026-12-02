@@ -10,6 +10,7 @@ export interface PlayerTrack {
   source?: string;
   url?: string;
   mvId?: string;
+  playlistId?: string;
   commentId?: string;
   commentType?: number;
   replayGain?: { track?: number; album?: number };
@@ -40,6 +41,8 @@ interface Snapshot {
   mode: "normal" | "fm" | "heartbeat";
   error: string | undefined;
   position: number;
+  playbackId: number;
+  seekRevision: number;
   duration: number;
   repeat: Repeat;
   history: readonly PlayerTrack[];
@@ -117,7 +120,6 @@ export interface PlayerPreferences {
   rememberPosition?: boolean;
   prefetchNext?: boolean;
   fadeSeconds?: number;
-  preventSleep?: boolean;
   replayGain?: "off" | "track" | "album";
   audioLatencyHint?: "interactive" | "playback";
 }
@@ -159,6 +161,8 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
     mode: "normal",
     error: undefined,
     position: 0,
+    playbackId: 0,
+    seekRevision: 0,
     duration: 0,
     repeat: "off",
     history: [],
@@ -307,9 +311,19 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
     releaseSource = undefined;
   }
 
-  async function select(
-    index: number, queue = state.queue, autoplay = true, start = 0, recovery = false,
-  ): Promise<void> {
+  async function select(index: number, {
+    queue = state.queue,
+    autoplay = true,
+    start = 0,
+    recovery = false,
+    retainSession = false,
+  }: {
+    queue?: readonly PlayerTrack[];
+    autoplay?: boolean;
+    start?: number;
+    recovery?: boolean;
+    retainSession?: boolean;
+  } = {}): Promise<void> {
     const current = queue[index];
     if (!current) return;
     if (!recovery) {
@@ -328,6 +342,9 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
     detachSource();
     update({
       queue, index, current, status: "loading", error: undefined, equalizerActive: false, outputLatency: 0,
+      playbackId: retainSession || (recovery && sameTrack(state.current, current))
+        ? state.playbackId
+        : state.playbackId + 1,
       position: start, range: current === state.current ? state.range : undefined, duration: current.duration ?? 0,
     });
 
@@ -396,7 +413,7 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
       prefetch();
       return resume();
     }
-    return select(index, queue);
+    return select(index, { queue });
   }
 
   function fadeDuration() {
@@ -448,7 +465,7 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
 
     if (shouldPlay && mediaError && !retriedMedia && !directURL(current)) {
       retriedMedia = true;
-      return select(index, queue, true, state.position, true);
+      return select(index, { queue, start: state.position, recovery: true });
     }
 
     failedTracks.add(current);
@@ -459,7 +476,7 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
         : later;
       if (next >= 0) {
         retriedMedia = false;
-        return select(next, queue, true, 0, true);
+        return select(next, { queue, recovery: true });
       }
     }
 
@@ -493,7 +510,9 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
     shouldPlay = true;
     if (state.status === "loading") return;
     if (!state.current) return select(0);
-    if (!audio.src || state.status === "error") return select(state.index, state.queue, true, state.position);
+    if (!audio.src || state.status === "error") {
+      return select(state.index, { start: state.position, retainSession: state.playbackId > 0 });
+    }
     if (state.duration && state.position >= state.duration) seek(0);
     return startAudio();
   }
@@ -501,14 +520,17 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
   function seek(seconds: number) {
     if (!state.current || !Number.isFinite(seconds)) return;
     const position = Math.max(0, state.duration ? Math.min(seconds, state.duration) : seconds);
+    if (position === state.position) return;
     if (audio.src) audio.currentTime = position;
-    update({ position });
+    update({ position, seekRevision: state.seekRevision + 1 });
   }
 
   function syncTime() {
     if (!state.current || !audio.src) return;
-    if (state.range && audio.currentTime >= state.range.end) audio.currentTime = state.range.start;
+    const looped = state.range && audio.currentTime >= state.range.end;
+    if (looped && state.range) audio.currentTime = state.range.start;
     update({
+      seekRevision: state.seekRevision + (looped ? 1 : 0),
       position: audio.currentTime,
       outputLatency: audio.getOutputLatency?.() ?? 0,
       duration: Number.isFinite(audio.duration) && audio.duration > 0
@@ -566,7 +588,7 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
       clearQueue();
       return;
     }
-    if (state.index === index) return select(Math.min(index, queue.length - 1), queue, shouldPlay);
+    if (state.index === index) return select(Math.min(index, queue.length - 1), { queue, autoplay: shouldPlay });
     update({ queue, index: state.index > index ? state.index - 1 : state.index });
     prefetch();
   }
@@ -594,7 +616,7 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
       return;
     }
     if (remaining.current !== state.current) {
-      return select(remaining.index, remaining.queue, shouldPlay);
+      return select(remaining.index, { queue: remaining.queue, autoplay: shouldPlay });
     }
     update(remaining);
     prefetch();
@@ -652,7 +674,7 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
         return;
       }
       update({ mode: "normal" });
-      const restore = select(saved.index, saved.queue, saved.playing, saved.position);
+      const restore = select(saved.index, { queue: saved.queue, autoplay: saved.playing, start: saved.position });
       if (saved.range) update({ range: saved.range });
       return restore;
     }
@@ -750,7 +772,7 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
       audio.setEqualizer?.(equalizer);
       update({ equalizer, equalizerActive: audio.equalizerActive?.() ?? false });
       if (equalizer.enabled && audio.canApplyEqualizer?.() === false) {
-        return select(state.index, state.queue, shouldPlay, state.position);
+        return select(state.index, { autoplay: shouldPlay, start: state.position, retainSession: true });
       }
     },
     getSpectrumData: () => audio.getSpectrumData?.(),
@@ -831,7 +853,7 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
     move,
     reload() {
       discardPrefetch();
-      return select(state.index, state.queue, shouldPlay, state.position);
+      return select(state.index, { autoplay: shouldPlay, start: state.position, retainSession: true });
     },
   };
 }
