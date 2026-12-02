@@ -1,0 +1,64 @@
+# NetEase API migration checklist
+
+The original SPlayer-Server lockfile resolves `@neteasecloudmusicapienhanced/api` to **4.40.1**. The publisher specifies the [api-enhanced repository](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) and distributes the [4.40.1 source archive](https://registry.npmjs.org/@neteasecloudmusicapienhanced/api/-/api-4.40.1.tgz) under the MIT license. The downloaded archive matched the SPlayer lockfile and package metadata before extraction.
+
+```text
+sha512-RUpVnxUCkeEt0yYeElc+UvCXqucikI/PIlJaLj18FlwHQ8X9wk4QkM/h7C+qePC97COMODcmgRXKgWO94YLuWA==
+```
+
+The source is stored locally under `.reference/NeteaseCloudMusicApiEnhanced`. Preserve the upstream MIT license with any source-derived code. The list below records **94 frontend routes** confirmed against that archive. Crypto modes describe the upstream request from the server to NetEase. The stock `util/config.json` sets `APP_CONF.encrypt` to true, so modules using the default mode select EAPI.
+
+## Routes
+
+Paths are relative to `/api/netease`. Each route maps to a module named by replacing path segments with underscore separators and appending `.js`. The public names `/personal_fm` and `/fm_trash` retain their underscores. The inventory includes endpoints chosen by library collection and subscription maps, catalog filters, quality selection and the runtime video type.
+
+| Feature | Upstream crypto | Frontend paths |
+| --- | --- | --- |
+| Search | Default | `/cloudsearch` |
+| Search | WEAPI | `/search/hot/detail`, `/search/suggest`, `/search/multimatch` |
+| Home and discovery | WEAPI | `/personalized`, `/top/artists`, `/top/song`, `/artist/list`, `/album/new`, `/dj/recommend`, `/playlist/highquality/tags`, `/top/playlist`, `/top/playlist/highquality`, `/toplist/detail` |
+| Home and discovery | Default | `/mv/all` |
+| Home and discovery | EAPI | `/playlist/catlist` |
+| Catalog details | WEAPI | `/album`, `/album/detail/dynamic`, `/artist/album`, `/artist/mv`, `/song/detail` |
+| Catalog details | Default | `/artist/detail`, `/artist/songs`, `/playlist/detail`, `/playlist/track/all` |
+| Song wiki | Default | `/song/wiki/summary`, `/music/first/listen/info`, `/sheet/list`, `/sheet/preview` |
+| Playback and downloads | Default | `/song/music/detail`, `/song/url`, `/song/download/url/v1`, `/song/dynamic/cover`, `/lyric/new` |
+| Playback and downloads | XEAPI | `/song/url/v1` |
+| Video and MV | WEAPI | `/mv/detail`, `/mv/detail/info`, `/mv/url`, `/video/detail`, `/video/detail/info`, `/video/url` |
+| Radio and FM | WEAPI | `/dj/catelist`, `/dj/toplist`, `/dj/category/recommend`, `/dj/radio/hot`, `/dj/recommend/type`, `/dj/detail`, `/dj/program`, `/dj/program/detail`, `/personal_fm`, `/fm_trash` |
+| Comments | Default | `/comment/new`, `/hug/comment`, `/comment/hug/list` |
+| Comments | WEAPI | `/comment/hot`, `/resource/like` |
+| Login and account | Default | `/login/qr/key`, `/login/qr/check`, `/countries/code/list`, `/login/refresh`, `/logout` |
+| Login and account | WEAPI | `/captcha/sent`, `/captcha/verify`, `/login/cellphone`, `/login/status`, `/user/account`, `/user/detail`, `/user/subcount` |
+| Collections and recommendations | WEAPI | `/user/playlist`, `/album/sublist`, `/artist/sublist`, `/mv/sublist`, `/dj/sublist`, `/like`, `/album/sub`, `/artist/sub`, `/mv/sub`, `/dj/sub`, `/recommend/songs`, `/recommend/songs/dislike` |
+| Collections and recommendations | Default | `/likelist`, `/playmode/intelligence/list` |
+| Collections and recommendations | EAPI | `/playlist/subscribe` |
+| Playlist editing | WEAPI | `/playlist/create`, `/playlist/delete` |
+| Playlist editing | Default | `/playlist/update`, `/playlist/privacy`, `/playlist/tracks`, `/song/order/update` |
+| Cloud and scrobbling | WEAPI | `/user/cloud`, `/user/cloud/del`, `/cloud/match` |
+| Cloud and scrobbling | Default | `/cloud/import` |
+| Cloud and scrobbling | EAPI | `/scrobble` |
+
+## Browser request contract
+
+- Support anonymous GET and authenticated POST for the same route. The browser writes a session cookie string to a URL-encoded or multipart form field named `cookie`, sends `credentials: omit`, and adds the same-origin `x-apicache-bypass: true` header. Explicit cookie strings take precedence, including on requests marked `noCookie`. An explicit empty cookie suppresses the active account. Keep account reads and responses out of shared caching.
+- The client explicitly sends POST for `/song/detail` with form field `ids` for batch detail, `/playlist/tracks` with `pid`, `tracks` and `op`, and `/song/order/update` with playlist and ordered song IDs. The client also POSTs to `/cloud/import`, with input values in the query string and the session cookie in the form body. Preserve input from both query and body, with body values taking precedence on collisions. The single-song detail path can send the same `ids` field in GET.
+- Preserve authentication-independent reads used in anonymous browsing and UID mode. QR, country codes, SMS and phone authentication exclude the active account. Verify, refresh and logout can carry an explicit session independently of the active account. Never log session cookies or SMS inputs.
+- Preserve HTTP status and the endpoint's JSON shape. The catalog helper rejects numeric application codes besides 0 and 200. The library helper checks the application result, including the nested result returned by `/playlist/tracks`. QR polling consumes codes 800–803 as JSON in successful HTTP responses. Login and refresh read the cookie string in the response body, including when `noCookie` suppresses response cookie headers.
+- Keep `timestamp` passthrough, caller cancellation and the 15-second browser deadline. IP settings emit `realIP` when specified and `randomCNIP=true` for the automatic setting.
+
+## Feature verification
+
+| Flow | Response and behavior to check |
+| --- | --- |
+| Search and discover | Read `result` for search and suggestions, `data` for hot terms and top songs, and collection-specific fields for discovery. Preserve offsets and the high-quality playlist cursor `before`. |
+| Catalog and wiki | Read `album`, `songs`, `playlist`, `data.artist`, `hotAlbums` and `mvs` where requested. Preserve the first-listen, summary, sheet list and preview response nesting. |
+| Playback | Read quality metadata under `data`; resolve Dolby through `/song/url` with `br=999000` and `immerseType=c51`, and other levels through `/song/url/v1`. Preserve `data[0].url`, `freeTrialInfo` and track file metadata. The download variant reads `data.url` and `data.type`. Animated covers read `data.videoPlayUrl`; lyrics consume original, translated and enhanced lyric fields. |
+| Video, radio and comments | Preserve video IDs as strings. MV detail and stats send `mvid`, whereas regular video detail and stats send `id` and `vid` respectively. Playback variants share `id` and use different resolution inputs. Support radio program pagination and `program` detail. Comments depend on cursor pagination, `hotComments`, mutation result codes and the nested hug count. |
+| Account and collections | Verify QR methods, SMS and phone login, explicit-cookie verification and refresh, and UID-only public profile and playlist reads. Keep `playlist` for user playlists, `djRadios` for subscribed radio and `data` for other collections. Preserve `data.dailySongs` and heartbeat's `data` queue. |
+| Playlist, favorites and cloud | Exercise subscription and editing operations with a signed-in account. Track editing preserves the upstream nested success result. Cloud reads preserve `data`, `count`, `size`, `maxSize`, and `hasMore`. Import resolves the file metadata from the playback URL and checks `data.failed` after the import call. |
+| FM and scrobbling | FM reads `data`; moving the playing track to trash preserves the mutation result code. Scrobbling consumes the top-level request code and the optional stages under `details.startplay` and `details.play`. |
+
+For transport parity, compare `util/option.js`, `util/request.js`, `util/crypto.js`, `util/index.js` and `util/config.json`. `request.js` uses device/client cookies, anonymous credentials and configured NetEase origins, and calls `register_checktoken_v2` and `register_checktoken_v3` for token-aware paths. XEAPI for `/song/url/v1` needs its public key and session bootstrap. Keep the platform-specific payload and response decoding together with the protocol implementation.
+
+Existing browser coverage is under `tests/e2e`; the client request unit tests live in `src/lib/netease.test.ts`. Browser fixture coverage and the route inventory should be paired with integration checks of the API handler against mocked upstream responses before live smoke testing.
