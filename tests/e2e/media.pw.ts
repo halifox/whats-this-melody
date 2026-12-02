@@ -59,6 +59,12 @@ async function mountMediaFixtures(page: Page, requests: RecordRequest[]) {
       case "/video/url":
         result = { urls: [{ url: "/fixtures/test-video.mp4" }] }
         break
+      case "/playlist/detail":
+        result = { code: 200, playlist: { id: 256, name: "验收听歌歌单", trackCount: 1 } }
+        break
+      case "/playlist/track/all":
+        result = { code: 200, songs: [{ id: 42, name: "验收打卡曲目", dt: 9000 }] }
+        break
       case "/song/url/v1":
         result = { code: 200, data: [{ url: fmAudio }] }
         break
@@ -166,4 +172,25 @@ test("uses podcast subscription controls and queues every episode for play all",
   await player.getByRole("button", { name: "下一首", exact: true }).click()
   await expect(player.getByText("验收节目二")).toBeVisible()
   expect(requests.filter(({ endpoint }) => endpoint === "/song/url/v1").map(({ params }) => params.get("id"))).toEqual(expect.arrayContaining(["501", "502"]))
+})
+
+
+test("checks in actual playback time for a signed-in playlist track", async ({ page }) => {
+  await mockSignedInAccount(page)
+  await page.addInitScript(() => {
+    localStorage.setItem("music.preferences", JSON.stringify({
+      scrobbleSong: true,
+      scrobbleThresholdRatio: 100,
+      scrobbleThresholdSeconds: 1,
+    }))
+  })
+  await mountMediaFixtures(page, [])
+  await page.goto("/playlist?id=256")
+  const requestPromise = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/netease/scrobble")
+  await page.getByRole("button", { name: "播放 验收打卡曲目", exact: true }).click()
+  const request = await requestPromise
+  const params = new URL(request.url()).searchParams
+  expect(Object.fromEntries(params)).toMatchObject({ id: "42", sourceid: "256", time: "1" })
+  expect(params.has("cookie")).toBe(false)
+  expect(request.method()).toBe("POST")
 })
