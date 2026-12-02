@@ -1,0 +1,285 @@
+import { expect, test, vi } from "vitest";
+
+import { createPlayer, type PlayerTrack } from "./player";
+
+const first = { id: "1", title: "First", artists: [], duration: 120 } satisfies PlayerTrack;
+const second = { id: "2", title: "Second", artists: [], duration: 140 } satisfies PlayerTrack;
+
+class BrowserAudio extends EventTarget {
+  src = "";
+  currentTime = 0;
+  duration = Number.NaN;
+  volume = 1;
+  muted = false;
+  playbackRate = 1;
+  paused = true;
+  error: MediaError | null = null;
+
+  async play() {
+    this.paused = false;
+    this.dispatchEvent(new Event("playing"));
+  }
+
+  pause() {
+    this.paused = true;
+    this.dispatchEvent(new Event("pause"));
+  }
+
+  load() {
+    this.currentTime = 0;
+  }
+
+  removeAttribute(name: string) {
+    if (name === "src") this.src = "";
+  }
+}
+
+function setup(resolveURL: (track: PlayerTrack) => Promise<string> = async (track) =>
+  `https://example.test/${track.id}.mp3`) {
+  const audio = new BrowserAudio();
+  const player = createPlayer({ audio, resolveURL });
+  return { player, audio };
+}
+
+test("selecting a song from a list starts the selected song without losing the queue", async () => {
+  const { player, audio } = setup();
+
+  await player.play(second, [first, second]);
+
+  expect(audio.src).toBe("https://example.test/2.mp3");
+  expect(player.getSnapshot().status).toBe("playing");
+  expect(player.getSnapshot().current).toBe(second);
+  expect(player.getSnapshot().queue).toEqual([first, second]);
+});
+
+test("the end of a track advances through the queue and stops after the last track", async () => {
+  const { player, audio } = setup();
+  await player.play(first, [first, second]);
+
+  audio.dispatchEvent(new Event("ended"));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(player.getSnapshot().current).toBe(second);
+  expect(player.getSnapshot().status).toBe("playing");
+
+  audio.dispatchEvent(new Event("ended"));
+  expect(player.getSnapshot().current).toBe(second);
+  expect(player.getSnapshot().status).toBe("paused");
+});
+
+test("a slower earlier request cannot replace the track chosen after it", async () => {
+  let finishFirst: (url: string) => void = () => {};
+  const { player, audio } = setup((track) => track === first
+    ? new Promise((resolve) => { finishFirst = resolve; })
+    : Promise.resolve("https://example.test/new.mp3"));
+  const pending = player.play(first);
+  await player.play(second);
+  finishFirst("https://example.test/stale.mp3");
+  await pending;
+
+  expect(audio.src).toBe("https://example.test/new.mp3");
+  expect(player.getSnapshot().current).toBe(second);
+});
+
+test("the listener can pause, seek, and resume from the new position", async () => {
+  const { player, audio } = setup();
+  await player.play(first);
+  await player.toggle();
+  expect(player.getSnapshot().status).toBe("paused");
+  player.seek(45);
+  await player.toggle();
+
+  expect(audio.currentTime).toBe(45);
+  expect(player.getSnapshot().position).toBe(45);
+  expect(player.getSnapshot().status).toBe("playing");
+});
+
+test("playing next starts the inserted track and records the listening history", async () => {
+  const { player } = setup();
+  const priority = { id: "3", title: "Priority", artists: [] };
+  await player.play(first, [first, second]);
+  player.playNext(priority);
+  await player.next();
+
+  expect(player.getSnapshot().current).toBe(priority);
+  expect(player.getSnapshot().history).toEqual([priority, first]);
+});
+
+test("removing a queued song and reordering the others preserves the active track", async () => {
+  const { player } = setup();
+  const third = { id: "3", title: "Third", artists: [] };
+  player.enqueue([first, second, third]);
+  await player.playAt(1);
+  player.move(1, 2);
+  player.removeAt(0);
+  expect(player.getSnapshot().current).toBe(second);
+  expect(player.getSnapshot().index).toBe(1);
+  expect(player.getSnapshot().queue).toEqual([third, second]);
+});
+
+test("one-track repeat applies to natural endings, while skipping still advances", async () => {
+  const { player, audio } = setup();
+  await player.play(first, [first, second]);
+  player.setRepeat("one");
+  audio.dispatchEvent(new Event("ended"));
+  await Promise.resolve();
+  expect(player.getSnapshot().current).toBe(first);
+  await player.next();
+  expect(player.getSnapshot().current).toBe(second);
+});
+
+test("reopening the player restores the same track and position without auto-playing", async () => {
+  const records = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => records.get(key) ?? null,
+    setItem: (key: string, value: string) => records.set(key, value),
+  };
+  const resolveURL = async () => "https://example.test/audio.mp3";
+  const player = createPlayer({ audio: new BrowserAudio(), resolveURL, storage });
+  await player.play(second, [first, second]);
+  player.seek(37);
+  player.setVolume(0.35);
+  player.save();
+
+  const audio = new BrowserAudio();
+  const reopened = createPlayer({ audio, resolveURL, storage });
+  expect(reopened.getSnapshot().status).toBe("paused");
+  expect(reopened.getSnapshot().current?.id).toBe(second.id);
+  expect(reopened.getSnapshot().volume).toBe(0.35);
+  expect(audio.src).toBe("");
+  await reopened.resume();
+  expect(audio.currentTime).toBe(37);
+});
+
+test("shuffle visits every queued song once and respects play-next priority", async () => {
+  const { player } = setup();
+  const third = { id: "3", title: "Third", artists: [] };
+  await player.play(first, [first, second]);
+  player.setShuffle(true);
+  player.playNext(third);
+  await player.next();
+  expect(player.getSnapshot().current).toBe(third);
+  await player.next();
+  expect(player.getSnapshot().current).toBe(second);
+});
+
+test("shuffle can choose a non-adjacent track and previous retraces that choice", async () => {
+  const { player } = setup();
+  const third = { id: "3", title: "Third", artists: [] };
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+  try {
+    await player.play(first, [first, second, third]);
+    player.setShuffle(true);
+    await player.next();
+    expect(player.getSnapshot().current).toBe(third);
+    await player.previous();
+    expect(player.getSnapshot().current).toBe(first);
+  } finally {
+    random.mockRestore();
+  }
+});
+
+test("an unavailable track is skipped and playback continues at the next playable entry", async () => {
+  const { player, audio } = setup(async (track) => {
+    if (track === first) throw new Error("Unavailable");
+    return "https://example.test/2.mp3";
+  });
+  await player.play(first, [first, second]);
+
+  expect(player.getSnapshot().current).toBe(second);
+  expect(player.getSnapshot().status).toBe("playing");
+  expect(audio.src).toBe("https://example.test/2.mp3");
+});
+
+test("personal FM can refill its queue and restore the normal track and position on exit", async () => {
+  const { player, audio } = setup();
+  const radio = { ...first, id: "fm-1" };
+  const refill = { ...second, id: "fm-2" };
+  await player.play(second, [first, second]);
+  player.seek(41);
+  await player.playFm(radio, [radio]);
+  expect(player.getSnapshot().mode).toBe("fm");
+  player.setFmContinuation(() => player.playFm(refill, [refill]));
+  await player.next();
+  expect(player.getSnapshot().current).toBe(refill);
+  await player.exitFm();
+
+  expect(player.getSnapshot().mode).toBe("normal");
+  expect(player.getSnapshot().queue).toEqual([first, second]);
+  expect(player.getSnapshot().current).toBe(second);
+  expect(audio.currentTime).toBe(41);
+});
+
+test("next-track prefetch reuses the ready URL, while reload asks for a fresh one", async () => {
+  const audio = new BrowserAudio();
+  const resolveURL = vi.fn(async (track: PlayerTrack) => `https://example.test/${track.id}.mp3`);
+  const player = createPlayer({ audio, resolveURL, preferences: () => ({ prefetchNext: true }) });
+  await player.play(first, [first, second]);
+  expect(resolveURL.mock.calls.map(([track]) => track.id)).toEqual(["1", "2"]);
+  await player.next();
+  expect(resolveURL).toHaveBeenCalledTimes(2);
+  await player.reload();
+  expect(resolveURL.mock.calls.map(([track]) => track.id)).toEqual(["1", "2", "2"]);
+});
+
+test("a prepared audio source is released after the player moves to a different track", async () => {
+  const audio = new BrowserAudio();
+  const release = vi.fn(() => expect(audio.src).toBe(""));
+  const player = createPlayer({
+    audio,
+    resolveURL: async (track) => `https://example.test/${track.id}.flac`,
+    prepareURL: async (url) => ({ url: url.replace(".flac", ".wav"), release }),
+  });
+  await player.play(first, [first, second]);
+  expect(audio.src).toBe("https://example.test/1.wav");
+  await player.next();
+  expect(release).toHaveBeenCalledTimes(1);
+  expect(audio.src).toBe("https://example.test/2.wav");
+});
+
+test("pause-after-track consumes the timer on the natural end, before repeat-one", async () => {
+  const { player, audio } = setup();
+  await player.play(first, [first, second]);
+  player.setRepeat("one");
+  player.setPauseAfterTrack(true);
+  audio.dispatchEvent(new Event("ended"));
+  expect(player.getSnapshot().status).toBe("paused");
+  expect(player.getSnapshot().pauseAfterTrack).toBe(false);
+  expect(player.getSnapshot().current).toBe(first);
+});
+
+test("an active A–B loop seeks back to A when the playhead reaches B", async () => {
+  const { player, audio } = setup();
+  await player.play(first);
+  player.setRange({ start: 20, end: 30 });
+  audio.currentTime = 30;
+  audio.dispatchEvent(new Event("timeupdate"));
+  expect(audio.currentTime).toBe(20);
+  expect(player.getSnapshot().position).toBe(20);
+});
+
+test("a browser autoplay restriction leaves a loaded track paused and available to retry", async () => {
+  const { player, audio } = setup();
+  vi.spyOn(audio, "play").mockRejectedValueOnce(new DOMException("Blocked", "NotAllowedError"));
+  await player.play(first);
+  expect(player.getSnapshot().status).toBe("paused");
+  await player.resume();
+  expect(player.getSnapshot().status).toBe("playing");
+  expect(audio.src).toBe("https://example.test/1.mp3");
+});
+
+test("pausing during browser buffering allows a later resume", async () => {
+  const { player, audio } = setup();
+  let finishPlay: () => void = () => {};
+  vi.spyOn(audio, "play").mockImplementationOnce(() =>
+    new Promise((resolve) => { finishPlay = resolve; }));
+  const starting = player.play(first);
+  await Promise.resolve();
+  expect(audio.src).not.toBe("");
+  player.pause();
+  expect(player.getSnapshot().status).toBe("paused");
+  finishPlay();
+  await starting;
+  await player.resume();
+  expect(player.getSnapshot().status).toBe("playing");
+});
