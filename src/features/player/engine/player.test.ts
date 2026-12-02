@@ -222,21 +222,6 @@ test("next-track prefetch reuses the ready URL, while reload asks for a fresh on
   expect(resolveURL.mock.calls.map(([track]) => track.id)).toEqual(["1", "2", "2"]);
 });
 
-test("a prepared audio source is released after the player moves to a different track", async () => {
-  const audio = new BrowserAudio();
-  const release = vi.fn(() => expect(audio.src).toBe(""));
-  const player = createPlayer({
-    audio,
-    resolveURL: async (track) => `https://example.test/${track.id}.flac`,
-    prepareURL: async (url) => ({ url: url.replace(".flac", ".wav"), release }),
-  });
-  await player.play(first, [first, second]);
-  expect(audio.src).toBe("https://example.test/1.wav");
-  await player.next();
-  expect(release).toHaveBeenCalledTimes(1);
-  expect(audio.src).toBe("https://example.test/2.wav");
-});
-
 test("pause-after-track consumes the timer on the natural end, before repeat-one", async () => {
   const { player, audio } = setup();
   await player.play(first, [first, second]);

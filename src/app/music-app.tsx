@@ -3,7 +3,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { prepareAudioURL } from '@/features/audio-codec/ffmpeg'
 import { FirstRunDialog } from '@/features/first-run'
 import { LibraryProvider } from '@/features/library/library-provider'
 import { PersonalFmProvider } from '@/features/media/personal-fm'
@@ -33,8 +32,8 @@ async function resolveTrack(track: PlayerTrack, options?: { signal?: AbortSignal
 }
 
 function PlaybackApp({ children }: { children: ReactNode }) {
-  const { mediaSessionEnabled, rememberPosition, prefetchNext, fadeSeconds, replayGain, audioEngine, audioLatencyHint, skipDjTracks } = usePreferences()
-  return <PlayerProvider resolveURL={resolveTrack} resolveArtwork={resolveStreamingArtwork} mediaSessionEnabled={mediaSessionEnabled} prepareURL={audioEngine === 'ffmpeg' ? prepareAudioURL : undefined} preferences={{ rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, skipDjTracks }}>
+  const { mediaSessionEnabled, rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, skipDjTracks } = usePreferences()
+  return <PlayerProvider resolveURL={resolveTrack} resolveArtwork={resolveStreamingArtwork} mediaSessionEnabled={mediaSessionEnabled} preferences={{ rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, skipDjTracks }}>
     <LibraryProvider>
       <PersonalFmProvider>
         <BrowserEffects />

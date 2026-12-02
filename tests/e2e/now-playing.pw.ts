@@ -6,10 +6,11 @@ const title = '同步歌词验收'
 const audioPath = '/fixtures/now-playing.wav'
 const track = { id, name: title, ar: [{ id: 511, name: '验收歌手' }], dt: toneDuration * 1000 }
 
-test('mobile now playing opens the queue and seeks via translated official lyrics after TTML fallback', async ({ page }) => {
+test('mobile now playing opens the queue and seeks via converted and translated official lyrics after TTML fallback', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => {
     localStorage.setItem('music.preferences', JSON.stringify({ disableAiAudio: true }))
+    localStorage.setItem('music.lyrics', JSON.stringify({ traditional: 'traditional' }))
     const observedAudio: HTMLAudioElement[] = []
     Reflect.set(window, 'nowPlayingAudio', observedAudio)
     window.Audio = new Proxy(window.Audio, {
@@ -38,7 +39,7 @@ test('mobile now playing opens the queue and seeks via translated official lyric
     if (path.endsWith('/song/url/v1')) return route.fulfill({ json: { code: 200, data: [{ id, url: audioPath }] } })
     if (path.endsWith('/lyric/new')) return route.fulfill({ json: {
       code: 200,
-      lrc: { lyric: '[00:00.00]第一句\n[00:08.00]第二句' },
+      lrc: { lyric: '[00:00.00]第一句\n[00:08.00]第二句音乐' },
       tlyric: { lyric: '[00:00.00]First line\n[00:08.00]Second line' },
     } })
     return route.fulfill({ json: { code: 200 } })
@@ -53,7 +54,7 @@ test('mobile now playing opens the queue and seeks via translated official lyric
   const nowPlaying = page.getByRole('dialog', { name: '正在播放' })
   await expect(nowPlaying).toBeVisible()
   const firstLine = nowPlaying.getByRole('button', { name: '第一句 First line' })
-  const secondLine = nowPlaying.getByRole('button', { name: '第二句 Second line' })
+  const secondLine = nowPlaying.getByRole('button', { name: '第二句音樂 Second line' })
   await expect(firstLine).toHaveAttribute('aria-current', 'true')
   await expect(nowPlaying.getByRole('slider', { name: '播放进度' })).toBeVisible()
   await nowPlaying.getByRole('button', { name: '暂停' }).click()

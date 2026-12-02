@@ -19,7 +19,6 @@ import { LyricSettings } from '@/features/now-playing/lyric-settings'
 import { resetLyricPreferences } from '@/features/now-playing/lyric-preferences'
 import { PlayerAppearanceSettings } from '@/features/now-playing/player-appearance'
 import { resetPlayerAppearance } from '@/features/now-playing/player-appearance-preferences'
-import { supportsFfmpeg } from '@/features/audio-codec/ffmpeg'
 import { usePlayer } from '@/features/player/player-context'
 import { StreamingServerSettings } from '@/features/streaming/server-settings'
 import { isAiEnhancedQuality } from '@/lib/netease-quality'
@@ -205,9 +204,7 @@ function PlaybackSettings() {
         <Slider className="w-24 sm:w-36" value={[Math.round(volume * 100)]} onValueChange={(value) => setVolume((typeof value === 'number' ? value : value[0]) / 100)} aria-label="音量" id="settings-volume" />
         <span className="w-9 text-right text-xs tabular-nums text-muted-foreground">{Math.round(volume * 100)}%</span>
       </Setting>
-      {supportsFfmpeg() && <Choice title="音频处理引擎" description="格式兼容模式会先读取完整音源，再使用 WebAssembly 转换。" value={preferences.audioEngine} onChange={(audioEngine) => updatePreferences({ audioEngine })}
-        choices={[{ label: '浏览器默认', value: 'native' }, { label: 'FFmpeg (WASM)', value: 'ffmpeg' }]} />}
-      {preferences.audioEngine === 'native' && 'AudioContext' in window && <Choice title="Web Audio 延迟策略"
+      {'AudioContext' in window && <Choice title="Web Audio 延迟策略"
         description="低延迟优先响应速度，高效能优先播放稳定性。下次播放开始时应用。" value={preferences.audioLatencyHint}
         onChange={(audioLatencyHint) => updatePreferences({ audioLatencyHint })}
         choices={[{ label: '低延迟模式', value: 'interactive' }, { label: '高效能模式', value: 'playback' }]} />}

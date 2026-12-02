@@ -8,7 +8,7 @@ import {
 } from "react";
 
 import { BrowserAudio } from "./engine/browser-audio";
-import { createPlayer, type PlayerPreferences, type PlayerTrack, type PrepareAudioURL } from "./engine/player";
+import { createPlayer, type PlayerPreferences, type PlayerTrack } from "./engine/player";
 
 export { equalizerFrequencies } from "./engine/browser-audio";
 export type { PlayerPreferences, PlayerTrack } from "./engine/player";
@@ -17,12 +17,11 @@ const Context = createContext<ReturnType<typeof createPlayer> | null>(null);
 
 type Resolver = (track: PlayerTrack, options?: { signal?: AbortSignal }) => Promise<string>;
 
-export function PlayerProvider({ children, resolveURL, mediaSessionEnabled = true, preferences = {}, prepareURL, resolveArtwork }: {
+export function PlayerProvider({ children, resolveURL, mediaSessionEnabled = true, preferences = {}, resolveArtwork }: {
   children: ReactNode;
   resolveURL: Resolver;
   mediaSessionEnabled?: boolean;
   preferences?: PlayerPreferences;
-  prepareURL?: PrepareAudioURL;
   resolveArtwork?: (track: PlayerTrack) => string | undefined;
 }) {
   const [player] = useState(() => {
@@ -36,14 +35,13 @@ export function PlayerProvider({ children, resolveURL, mediaSessionEnabled = tru
       audio: new BrowserAudio(),
       resolveURL,
       storage,
-      prepareURL,
       preferences: () => preferences,
     });
   });
 
   useEffect(() => {
-    player.configure(resolveURL, () => preferences, prepareURL);
-  }, [player, resolveURL, preferences, prepareURL]);
+    player.configure(resolveURL, () => preferences);
+  }, [player, resolveURL, preferences]);
 
   useEffect(() => {
     window.addEventListener("pagehide", player.save);

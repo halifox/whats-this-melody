@@ -126,9 +126,6 @@ export interface PlayerPreferences {
   audioLatencyHint?: "interactive" | "playback";
 }
 
-export type PrepareAudioURL = (source: string, options: { signal: AbortSignal }) =>
-  Promise<{ url: string; release?: () => void }>;
-
 const djTerms = ["DJ", "抖音", "0.9", "0.8", "网红", "车载", "热歌", "慢摇"];
 
 const storageKey = "music.playback.v1";
@@ -149,11 +146,10 @@ function bounded(value: number, min: number, max: number, fallback: number) {
   return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
 }
 
-export function createPlayer({ audio, resolveURL, storage, prepareURL, preferences = () => ({}) }: {
+export function createPlayer({ audio, resolveURL, storage, preferences = () => ({}) }: {
   audio: AudioPort;
   resolveURL: (track: PlayerTrack, options?: { signal?: AbortSignal }) => Promise<string>;
   storage?: Pick<Storage, "getItem" | "setItem">;
-  prepareURL?: PrepareAudioURL;
   preferences?: () => PlayerPreferences;
 }) {
   const listeners = new Set<() => void>();
@@ -224,7 +220,6 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
   audio.setLatencyHint?.(preferences().audioLatencyHint ?? "interactive");
 
   let abort: AbortController | undefined;
-  let releaseSource: (() => void) | undefined;
   let prefetched: {
     track: PlayerTrack;
     abort: AbortController;
@@ -346,8 +341,6 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
     audio.pause();
     audio.removeAttribute("src");
     audio.load();
-    releaseSource?.();
-    releaseSource = undefined;
   }
 
   async function select(index: number, {
@@ -397,17 +390,7 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
       const url = directURL(current) || cached || await resolveURL(current, { signal: controller.signal });
       if (token !== request) return;
       if (!url) throw new Error("没有可用的播放地址");
-      const prepared = prepareURL ? await prepareURL(url, { signal: controller.signal }) : { url };
-      if (token !== request) {
-        prepared.release?.();
-        return;
-      }
-      releaseSource = prepared.release;
-      if (!prepared.url) {
-        detachSource();
-        throw new Error("无法准备音频来源");
-      }
-      audio.src = prepared.url;
+      audio.src = url;
       applyReplayGain(current);
       if (state.position) audio.currentTime = state.position;
       if (shouldPlay) await startAudio(token);
@@ -783,11 +766,10 @@ export function createPlayer({ audio, resolveURL, storage, prepareURL, preferenc
   return {
     getSnapshot: () => state,
     save,
-    configure(resolver: typeof resolveURL, nextPreferences: typeof preferences, prepare?: PrepareAudioURL) {
+    configure(resolver: typeof resolveURL, nextPreferences: typeof preferences) {
       if (resolveURL !== resolver || !nextPreferences().prefetchNext) discardPrefetch();
       resolveURL = resolver;
       preferences = nextPreferences;
-      prepareURL = prepare;
       applyReplayGain(state.current);
       audio.setLatencyHint?.(preferences().audioLatencyHint ?? "interactive");
       prefetch();

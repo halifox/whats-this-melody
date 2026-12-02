@@ -37,7 +37,6 @@ export interface Preferences {
   excludedCommentTerms: string[]
   shareUrlFormat: 'web' | 'mobile'
   songLevel: SongLevel
-  audioEngine: 'native' | 'ffmpeg'
   audioLatencyHint: 'interactive' | 'playback'
   audioDelayCompensation: number
   disableAiAudio: boolean
@@ -81,7 +80,7 @@ const defaults: Preferences = {
   showSongAlbum: true, showSongArtist: true, showSongDuration: true, showSongOperations: true, showSongQuality: true,
   hideBracketedContent: false, showSearchHistory: true, showHotSearch: true, enableSearchKeyword: true,
   searchInputBehavior: 'normal', excludedCommentTerms: [], shareUrlFormat: 'web',
-  songLevel: 'exhigh', audioEngine: 'native', audioLatencyHint: 'interactive', audioDelayCompensation: 0,
+  songLevel: 'exhigh', audioLatencyHint: 'interactive', audioDelayCompensation: 0,
   disableAiAudio: false, skipDjTracks: false, uncensorMaskedProfanity: false,
   scrobbleSong: false, scrobbleThresholdRatio: 50, scrobbleThresholdSeconds: 240, allowTrial: false, rememberPosition: true, prefetchNext: true, fadeSeconds: 0,
   replayGain: 'off', progressTooltipShow: true, progressLyricShow: true, progressAdjustLyric: false,
@@ -96,7 +95,12 @@ const listeners = new Set<() => void>()
 
 function readPreferences(): Preferences {
   try {
-    const { songLevel, ...saved } = JSON.parse(localStorage.getItem(storageKey) ?? '{}') as Partial<Omit<Preferences, 'songLevel'>> & { songLevel?: SongLevel | 'jysurround' }
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}') as Partial<Omit<Preferences, 'songLevel'>> & {
+      songLevel?: SongLevel | 'jysurround'
+      audioEngine?: unknown
+    }
+    delete saved.audioEngine
+    const { songLevel } = saved
     return { ...defaults, ...saved, songLevel: songLevel === 'jysurround' ? 'vivid' : songLevel ?? defaults.songLevel, lastfm: { ...defaults.lastfm, ...saved.lastfm } }
   } catch {
     return defaults

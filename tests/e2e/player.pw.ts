@@ -111,27 +111,28 @@ test('plays a searched track and keeps the same audio running after navigation',
   await expect.poll(() => elapsedTime(page, true)).toBeGreaterThan(beforeNavigation + 0.25)
 })
 
-test('uses the bundled FFmpeg decoder when selected in playback settings', async ({ page }) => {
+test('plays the original media URL with a legacy FFmpeg preference', async ({ page }) => {
   await prepare(page)
   await observeAudio(page)
+  await page.addInitScript(() => {
+    localStorage.setItem('music.preferences', JSON.stringify({ audioEngine: 'ffmpeg' }))
+  })
   await page.goto('/settings/playback')
-  const engine = page.getByLabel('音频处理引擎', { exact: true })
-  await expect(engine).toContainText('浏览器默认')
-  await engine.click()
-  await page.getByRole('option', { name: 'FFmpeg (WASM)', exact: true }).click()
-  await expect(engine).toContainText('FFmpeg (WASM)')
-  await searchForTrack(page)
-  await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
+  await expect(page.getByLabel('音频处理引擎', { exact: true })).toHaveCount(0)
+  await page.getByLabel('Web Audio 延迟策略', { exact: true }).click()
+  await page.getByRole('option', { name: '高效能模式', exact: true }).click()
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('music.preferences') ?? '{}'),
+  )).toMatchObject({ audioLatencyHint: 'playback' })
+  expect(await page.evaluate(() =>
+    Object.hasOwn(JSON.parse(localStorage.getItem('music.preferences') ?? '{}'), 'audioEngine'),
+  )).toBe(false)
 
-  await expect.poll(() => page.evaluate(async () => {
-    const observed = window as ObservedWindow
-    const audio = observed.observedAudio?.find((element) => !element.paused && element.currentSrc.startsWith('blob:'))
-    if (!audio || audio.currentTime <= 0.25) return null
-    const decoded = await fetch(audio.currentSrc)
-    const mime = decoded.headers.get('content-type')
-    await decoded.body?.cancel()
-    return mime
-  })).toBe('audio/flac')
+  await searchForTrack(page)
+  const audioResponse = page.waitForResponse((response) => new URL(response.url()).pathname === audioPath)
+  await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
+  expect((await audioResponse).request().resourceType()).toBe('media')
+  await expect.poll(() => elapsedTime(page)).toBeGreaterThan(0.25)
 })
 
 test('fits the search results and player into a mobile viewport', async ({ page }) => {
