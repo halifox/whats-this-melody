@@ -120,7 +120,6 @@ const scrobble: NeteaseRequestInterceptor = (config, { action, id, sourceid, tim
   const log = { id, type: "song", mainsite: "1", mainsiteWeb: "1", content: `id=${sourceid}` }
   config.url = "/api/feedback/weblog"
   config.neteaseProtocol.protocol = "eapi"
-  config.neteaseProtocol.host = "clientlog"
   config.neteaseProtocol.cookie = desktopCookie.join("; ")
   config.data = {
     logs: JSON.stringify([{

@@ -147,7 +147,7 @@ describe("scrobble", () => {
     expect(upstream).toHaveBeenCalledExactlyOnceWith("/api/feedback/weblog", {
       logs: JSON.stringify([entry]),
     }, expect.objectContaining({
-      neteaseProtocol: expect.objectContaining({ protocol: "eapi", host: "clientlog", cookie: "MUSIC_U=fixture; os=osx" }),
+      neteaseProtocol: { protocol: "eapi", cookie: "MUSIC_U=fixture; os=osx", clientIp: undefined },
     }))
   })
 

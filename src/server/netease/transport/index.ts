@@ -13,20 +13,12 @@ import {
   type XeapiPublicKey,
 } from './crypto';
 
-const origins = {
-  music: 'https://music.163.com',
-  interface: 'https://interface.music.163.com',
-  interfacepc: 'https://interfacepc.music.163.com',
-  interface3: 'https://interface3.music.163.com',
-  clientlog: 'https://clientlog.music.163.com',
-} as const;
+const upstreamOrigin = 'https://interface3.music.163.com';
 
 export type UpstreamProtocol = 'api' | 'weapi' | 'eapi' | 'linuxapi' | 'xeapi';
-export type UpstreamHost = keyof typeof origins;
 
 export interface UpstreamProtocolOptions {
   protocol?: UpstreamProtocol;
-  host?: UpstreamHost;
   cookie?: string;
   anonymous?: boolean;
   ua?: string;
@@ -51,13 +43,6 @@ export class UpstreamTransportError extends Error {
   }
 }
 
-const defaultHosts: Record<UpstreamProtocol, UpstreamHost> = {
-  api: 'interface',
-  weapi: 'music',
-  eapi: 'interfacepc',
-  linuxapi: 'music',
-  xeapi: 'interface3',
-};
 const userAgents = {
   browser: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0',
   linux: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
@@ -180,7 +165,7 @@ async function retrievePublicKey(id: string, signal: AbortSignal): Promise<Xeapi
   const nonce = Array.from({ length: 16 }, () => randomInt(10)).join('');
   const timestamp = String(Date.now());
   const response = await bootstrap.post<ArrayBuffer>(
-    origins.interface + '/api/gorilla/anti/crawler/security/key/get',
+    upstreamOrigin + '/api/gorilla/anti/crawler/security/key/get',
     form({
       appVersion: '9.5.61',
       currentKeyVersion: '',
@@ -276,10 +261,7 @@ async function prepareRequest(
   signal: AbortSignal,
 ) {
   const { protocol, encryptResponse } = options;
-  const origin = origins[options.host ?? defaultHosts[protocol]];
-  if (typeof origin !== 'string') throw new UpstreamTransportError(502);
-
-  const url = new URL(path, origin);
+  const url = new URL(path, upstreamOrigin);
   const cookies = buildCookies(cookie, path);
   const data = { ...input, e_r: encryptResponse };
   const headers = new Headers({ 'Content-Type': contentType });
@@ -294,7 +276,7 @@ async function prepareRequest(
   switch (protocol) {
     case 'weapi':
       url.pathname = '/weapi/' + url.pathname.slice(5);
-      headers.set('Referer', origin);
+      headers.set('Referer', upstreamOrigin);
       headers.set('Cookie', serializeCookies(cookies));
       headers.set('User-Agent', options.ua || userAgents.browser);
       params = form(encodeWeapi({ ...data, csrf_token: csrf }));

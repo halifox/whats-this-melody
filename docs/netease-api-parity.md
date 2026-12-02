@@ -65,7 +65,10 @@ Paths are relative to `/api/netease`. In the Enhanced reference, module filename
 
 ## Transport verification and gaps
 
-- Cloud import writes were verified with fixtures. Live writes against an authorized NetEase account remain unverified.
+- The local trial sends all server-side NetEase API requests through `https://interface3.music.163.com`, including XEAPI public-key discovery, guest registration and scrobbling. Each route retains its WEAPI, EAPI or XEAPI protocol. The browser plays audio from the CDN URL returned by NetEase and encodes the NetEase login page URL in the QR code.
+- Isolated anonymous checks against the fixed host resolved the XEAPI public key and a standard playback URL with `md5`, `size`, `type`, and `br`. Search worked over EAPI and XEAPI, hot search over WEAPI and EAPI, and lyrics, playlist detail and QR key retrieval over EAPI.
+- Anonymous high-quality requests for four public tracks returned three 320 kbps MP3s and one 128 kbps trial. Guest registration returned `MUSIC_A` in one run and omitted it in another. The anonymous cloud list returned code `301`, and the cloud import check returned code `-460` in both the fixed-host trial and a separate `interfacepc` comparison.
+- Fixtures cover cloud import writes and scrobble request behavior. Authenticated login completion, playback quality, cloud access and import writes, and live scrobble acceptance remain unverified for the fixed host.
 - Release the browser bundle and `/api/netease` handler together so playlist loads, cloud imports, and scrobbling use matching request contracts.
 - The Enhanced transport reference is in `util/option.js`, `util/request.js`, `util/crypto.js`, `util/index.js` and `util/config.json`. XEAPI in the Next.js transport uses the upstream public key and fresh per-request key material. Live playback URL resolution succeeded through `/song/url/v1`. Reuse of a negotiated account session is outside the current implementation.
 - The Next.js gateway sends playlist subscription as an authenticated EAPI request. Enhanced 4.40.1 includes token-aware handling through an SDK that executes in an emulated browser. That challenge handling is outside the current implementation. Playlist subscription with a real account remains unverified when the upstream service requires the challenge.

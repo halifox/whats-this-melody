@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { signKeyExchange } from './crypto';
 import { neteaseAxios } from './index';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -38,7 +39,7 @@ test('decodes an encrypted EAPI lyric response and preserves upstream cookies', 
   const headers = new Headers();
   expectedCookies.forEach((cookie) => headers.append('Set-Cookie', cookie));
   const fetchMock = vi.fn(async (request: Request) => {
-    expect(request.url).toBe('https://interfacepc.music.163.com/eapi/song/lyric');
+    expect(request.url).toBe('https://interface3.music.163.com/eapi/song/lyric');
     expect(request.method).toBe('POST');
     expect(await request.text()).toMatch(/^params=[0-9A-F]+$/);
     return new Response(fixture, { headers });
@@ -56,7 +57,8 @@ test('decodes an encrypted EAPI lyric response and preserves upstream cookies', 
 
 test('returns QR login state as data and sends the caller session only to the fixed upstream', async () => {
   const fetchMock = vi.fn(async (request: Request) => {
-    expect(request.url).toBe('https://music.163.com/weapi/login/qrcode/client/login');
+    expect(request.url).toBe('https://interface3.music.163.com/weapi/login/qrcode/client/login');
+    expect(request.headers.get('Referer')).toBe('https://interface3.music.163.com');
     expect(request.headers.get('Cookie')).toContain('MUSIC_U=caller-fixture');
     expect(request.headers.get('X-Forwarded-For')).toBe('203.0.113.42');
     expect(request.redirect).toBe('manual');
@@ -125,10 +127,13 @@ test('keeps concurrent cold guest setup within each caller’s request', async (
 
 test('preserves a manual redirect and cancels its response body', async () => {
   const cancel = vi.fn();
-  const fetchMock = vi.fn(async () => new Response(new ReadableStream({ cancel }), {
-    status: 302,
-    headers: { Location: 'https://example.com', 'Set-Cookie': 'MUSIC_U=fixture; Path=/' },
-  }));
+  const fetchMock = vi.fn(async (request: Request) => {
+    expect(request.redirect).toBe('manual');
+    return new Response(new ReadableStream({ cancel }), {
+      status: 302,
+      headers: { Location: 'https://example.com', 'Set-Cookie': 'MUSIC_U=fixture; Path=/' },
+    });
+  });
   vi.stubGlobal('fetch', fetchMock);
 
   await expect(neteaseAxios.post('/api/song/lyric', {}, {
@@ -143,6 +148,38 @@ test('preserves a manual redirect and cancels its response body', async () => {
   });
   expect(cancel).toHaveBeenCalledOnce();
   expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+test('uses the fixed upstream for cold guest setup and the resulting XEAPI request', async () => {
+  vi.resetModules();
+  const { neteaseAxios: coldTransport } = await import('./index');
+  // Encrypted fixture containing an X25519 public key, a session key, and version 1.
+  const encryptedData = 'vKGSnHRup6Hcwsza1TvkK2dewdqOICZSWI7D/mpV6UpnXsHajiAmUliOw/5qVelKJ1X9qxYPFvqwGgMsiolIA3hhXN5KpHsK9pSNHjcsSHg0DRCp0TbGYVX3O0IxH5Vs';
+  const fetchMock = vi.fn(async (request: Request) => {
+    expect(request.redirect).toBe('manual');
+    switch (new URL(request.url).pathname) {
+      case '/api/gorilla/anti/crawler/security/key/get': {
+        const nonce = new URLSearchParams(await request.text()).get('nonce')!;
+        const timestamp = '1234567890000';
+        return Response.json({ code: 200, data: { encryptedData, timestamp, signature: signKeyExchange(timestamp, nonce) } });
+      }
+      case '/xeapi/register/anonimous':
+        return Response.json({ code: 200 }, { headers: { 'Set-Cookie': 'MUSIC_A=guest-fixture; Path=/' } });
+      default:
+        expect(request.headers.get('Cookie')).toContain('MUSIC_A=guest-fixture');
+        return Response.json({ code: 200 });
+    }
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  await expect(coldTransport.post('/api/song/lyric', {}, {
+    neteaseProtocol: { protocol: 'xeapi' },
+  })).resolves.toMatchObject({ status: 200 });
+  expect(fetchMock.mock.calls.map(([request]) => request.url)).toEqual([
+    'https://interface3.music.163.com/api/gorilla/anti/crawler/security/key/get',
+    'https://interface3.music.163.com/xeapi/register/anonimous',
+    'https://interface3.music.163.com/xeapi/song/lyric',
+  ]);
 });
 
 test('rejects a business failure carried in an HTTP success response', async () => {
