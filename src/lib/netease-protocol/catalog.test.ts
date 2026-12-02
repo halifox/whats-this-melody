@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest'
-import { axiosReply, axiosRejection, runEndpoint, upstream } from './route-test-fixtures'
+import { axiosReply, runEndpoint, upstream } from './route-test-fixtures'
 import type { NeteaseParams } from './routes'
 
 const signal = expect.any(AbortSignal)
@@ -20,14 +20,6 @@ test('fetches playlist metadata in one EAPI call and preserves upstream fields',
   expect(upstream.mock.calls).toEqual([
     ['/api/v6/playlist/detail', { id: '17', n: 100000, s: '0' }, { signal, neteaseProtocol: { protocol: 'eapi', preserveResourceIds: true, cookie, clientIp } }],
   ])
-})
-
-test('passes an upstream playlist error through', async () => {
-  const response = { status: 403, body: { code: 403, message: 'Private playlist' } }
-  upstream.mockRejectedValueOnce(axiosRejection(response.body, response.status))
-
-  await expect(call('/playlist/detail', { id: '17' })).resolves.toEqual(response)
-  expect(upstream).toHaveBeenCalledTimes(1)
 })
 
 test('uses one EAPI request to fetch playlist song details with exact IDs', async () => {

@@ -4,7 +4,18 @@ import { accountInterceptors, accountResponseInterceptors } from "./account"
 import { catalogInterceptors } from "./catalog"
 import { libraryInterceptors, libraryResponseInterceptors } from "./library"
 import { mediaInterceptors } from "./media"
-import type { UpstreamProtocolOptions } from "./transport"
+
+export type UpstreamProtocol = "api" | "weapi" | "eapi" | "linuxapi" | "xeapi"
+
+export interface UpstreamProtocolOptions {
+  protocol?: UpstreamProtocol
+  cookie?: string
+  anonymous?: boolean
+  ua?: string
+  encryptResponse?: boolean
+  preserveResourceIds?: boolean
+  clientIp?: string
+}
 
 export type NeteaseParams = Record<string, string | undefined>
 export type NeteaseRequestInterceptor = (

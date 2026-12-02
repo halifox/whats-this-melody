@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest"
 
-import { axiosReply, axiosRejection, runEndpoint, upstream } from "./route-test-fixtures"
+import { playlistRetries } from "./library"
+import { axiosReply, prepareEndpoint, runEndpoint, upstream } from "./route-test-fixtures"
 import type { NeteaseParams } from "./routes"
 
 const success = { status: 200, body: { code: 200 } }
@@ -32,43 +33,17 @@ describe("playlist mutations", () => {
     }, expect.objectContaining({ neteaseProtocol: { protocol: "eapi", cookie: "MUSIC_U=fixture; os=pc", clientIp: undefined }, signal: expect.any(AbortSignal) }))
   })
 
-  it("wraps the track result in the legacy service envelope", async () => {
-    const body = { code: 200, trackIds: ["3", "4"] }
-    upstream.mockResolvedValueOnce(axiosReply(body, 200, ["MUSIC_U=upstream-fixture; HttpOnly"]))
-    await expect(run("/playlist/tracks", { pid: "1", op: "add", tracks: "3,4" })).resolves.toEqual({
-      status: 200, body: { status: 200, body },
+  it("prepares repeated playlist track IDs once and preserves the request protocol", () => {
+    const prepared = prepareEndpoint("/playlist/tracks", { pid: "1", op: "add", tracks: "3,4" }, "MUSIC_U=fixture")
+    expect(prepared).toMatchObject({
+      url: "/api/playlist/manipulate/tracks",
+      data: { pid: "1", op: "add", trackIds: '["3","4"]', imme: "true" },
     })
-    expect(upstream).toHaveBeenCalledWith("/api/playlist/manipulate/tracks", {
-      pid: "1", op: "add", trackIds: '["3","4"]', imme: "true",
-    }, expect.any(Object))
-  })
-
-  it("repeats the track IDs once for the upstream 512 rejection", async () => {
-    upstream.mockRejectedValueOnce(axiosRejection({ code: 512 }, 512))
-    await expect(run("/playlist/tracks", { pid: "1", op: "del", tracks: "3,4" })).resolves.toEqual(success)
-    expect(upstream).toHaveBeenCalledTimes(2)
-    expect(upstream).toHaveBeenLastCalledWith("/api/playlist/manipulate/tracks", {
-      pid: "1", op: "del", trackIds: '["3","4","3","4"]', imme: "true",
-    }, expect.any(Object))
-  })
-
-  it("passes through a rejected retry after two track writes", async () => {
-    const body = { code: 512, msg: "Track write failed" }
-    upstream.mockRejectedValue(axiosRejection(body, 512))
-
-    await expect(run("/playlist/tracks", { pid: "1", op: "add", tracks: "3" })).resolves.toEqual({
-      status: 512, body,
+    expect(playlistRetries.get(prepared)).toEqual({
+      data: { pid: "1", op: "add", trackIds: '["3","4","3","4"]', imme: "true" },
+      neteaseProtocol: prepared.neteaseProtocol,
+      signal: prepared.signal,
     })
-    expect(upstream).toHaveBeenCalledTimes(2)
-  })
-
-  it("returns other track rejections without attempting another write", async () => {
-    const body = { code: 403, msg: "Forbidden" }
-    upstream.mockRejectedValueOnce(axiosRejection(body, 403))
-    await expect(run("/playlist/tracks", { pid: "1", op: "del", tracks: "3" })).resolves.toEqual({
-      status: 200, body,
-    })
-    expect(upstream).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -96,14 +71,12 @@ describe("cloud import", () => {
     }, expect.any(Object))
   })
 
-  it("preserves HTTP rejections and service errors on the check", async () => {
-    const failure = { status: 403, body: { code: 403, msg: "Forbidden" } }
+  it("preserves the upstream service error details", async () => {
     const body = { code: 502, msg: "Cloud check failed" }
-    upstream.mockRejectedValueOnce(axiosRejection(failure.body, failure.status)).mockResolvedValueOnce(axiosReply(body))
+    upstream.mockResolvedValueOnce(axiosReply(body))
 
-    await expect(run("/cloud/import/check", checkInput)).resolves.toEqual(failure)
     await expect(run("/cloud/import/check", checkInput)).resolves.toEqual({ status: 200, body })
-    expect(upstream.mock.calls.map(([path]) => path)).toEqual(Array(2).fill("/api/cloud/upload/check/v2"))
+    expect(upstream.mock.calls.map(([path]) => path)).toEqual(["/api/cloud/upload/check/v2"])
   })
 
   it("rejects both cloud writes without an account cookie before forwarding", async () => {

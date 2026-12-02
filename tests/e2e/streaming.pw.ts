@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { mountNeteaseFixture } from "./netease-fixture"
 import { createToneWav, toneDuration } from "./audio-fixture"
 
 const navidrome = "https://navidrome-fixture.test"
@@ -76,7 +77,7 @@ async function addServer(page: Page, host: string, name: string, type: "Navidrom
 
 test.beforeEach(async ({ page }) => {
   await interceptServers(page)
-  await page.route("**/api/netease/**", (route) => route.fulfill({ json: { code: 200 } }))
+  await mountNeteaseFixture(page)
 })
 
 test("浏览 Navidrome 曲库并播放筛选后的流媒体歌单", async ({ page }) => {

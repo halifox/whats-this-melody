@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { fixtureWeapiKey, readNeteaseCookie, stubNeteaseFetch } from "../../../tests/support/netease-fetch"
+import { decodeEapiRequest, decodeWeapiRequest } from "../../../tests/support/netease-wire"
 import { setNeteaseCookie } from "@/lib/netease-session"
 import { fetchCloudSongs, fetchHeartbeatTracks, fetchLibraryCollection, fetchLikedSongs } from "./library-queries"
 
@@ -10,9 +12,9 @@ afterEach(() => {
 
 test("cloud inventory follows the count through multiple pages and keeps catalog song metadata", async () => {
   const offsets: string[] = []
-  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
-    const url = new URL(input.url)
-    const offset = url.searchParams.get("offset") ?? ""
+  stubNeteaseFetch(vi.fn(async (input: Request) => {
+    const { offset: value } = decodeWeapiRequest(new URLSearchParams(await input.text()), fixtureWeapiKey)
+    const offset = String(value)
     offsets.push(offset)
     const cloudSong = (id: number, name: string) => ({
       songId: id, songName: name, simpleSong: { id, name, ar: [{ name: "唱片歌手" }] },
@@ -35,28 +37,25 @@ test("cloud inventory follows the count through multiple pages and keeps catalog
 })
 
 test("UID collection requests use the public playlist limit and omit authenticated credentials", async () => {
-  let request: URL | undefined
-  let credentials: RequestCredentials | undefined
+  let request: Request | undefined
   vi.stubGlobal("localStorage", { getItem: () => "another-account" })
-  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
-    request = new URL(input.url)
-    credentials = input.credentials
+  stubNeteaseFetch(vi.fn(async (input: Request) => {
+    request = input
     return Response.json({ code: 200, more: true, playlist: [{ id: 501, name: "公开歌单", creator: { userId: 8 } }] })
   }))
 
   const collection = await fetchLibraryCollection("playlists", "8", true)
   expect(collection).toMatchObject([{ id: "501", name: "公开歌单", ownerId: "8" }])
-  expect(request?.pathname).toBe("/api/netease/user/playlist")
-  expect(request?.searchParams.get("limit")).toBe("30")
-  expect(request?.searchParams.get("uid")).toBe("8")
-  expect(request?.searchParams.get("cookie")).toBeNull()
-  expect(credentials).toBe("omit")
+  expect(request?.url).toBe("https://music.test/api/netease-proxy/weapi/user/playlist")
+  expect(decodeWeapiRequest(new URLSearchParams(await request?.text()), fixtureWeapiKey)).toMatchObject({ limit: "30", uid: "8" })
+  expect(readNeteaseCookie(request)).not.toContain("MUSIC_U=")
+  expect(request?.credentials).toBe("omit")
 })
 
 test("heartbeat recommendations decode the wrapped songs for the requested seed and playlist", async () => {
-  const requests: URL[] = []
-  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
-    requests.push(new URL(input.url))
+  const requests: Request[] = []
+  stubNeteaseFetch(vi.fn(async (input: Request) => {
+    requests.push(input)
     return Response.json({
       code: 200,
       data: [
@@ -66,9 +65,9 @@ test("heartbeat recommendations decode the wrapped songs for the requested seed 
   }))
 
   const result = await fetchHeartbeatTracks("81", "801")
-  expect(requests[0]?.pathname).toBe("/api/netease/playmode/intelligence/list")
-  expect(requests[0]?.searchParams.get("id")).toBe("81")
-  expect(requests[0]?.searchParams.get("pid")).toBe("801")
+  expect(requests[0]?.url).toBe("https://music.test/api/netease-proxy/eapi/playmode/intelligence/list")
+  const fields = decodeEapiRequest("/eapi/playmode/intelligence/list", new URLSearchParams(await requests[0].text()))
+  expect(fields).toMatchObject({ songId: "81", playlistId: "801" })
   expect(result).toMatchObject([{ id: "95", title: "心动推荐", artists: [{ name: "新乐队" }] }])
 })
 
@@ -77,14 +76,15 @@ test("liked songs fetch playlist detail once and continue through short public s
   const batches: string[][] = []
   const missing = Array.from({ length: 501 }, (_, index) => ({ id: String(2 + index) }))
   setNeteaseCookie("MUSIC_U=another-account")
-  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+  stubNeteaseFetch(vi.fn(async (input: Request) => {
     const url = new URL(input.url)
     requests.push(url.pathname)
     expect(input.credentials).toBe("omit")
     expect(url.searchParams.has("cookie")).toBe(false)
+    expect(readNeteaseCookie(input)).not.toContain("MUSIC_U=")
 
     if (url.pathname.endsWith("/playlist/detail")) {
-      expect(input.method).toBe("GET")
+      expect(input.method).toBe("POST")
       return Response.json({ playlist: {
         id: 501, name: "我喜欢的音乐", trackCount: 503,
         trackIds: [{ id: 1 }, ...missing, { id: "9007199254740993" }],
@@ -92,19 +92,19 @@ test("liked songs fetch playlist detail once and continue through short public s
       } })
     }
 
-    expect(url.pathname).toBe("/api/netease/song/detail/eapi")
+    expect(url.pathname).toBe("/api/netease-proxy/eapi/v3/song/detail")
     const params = new URLSearchParams(await input.text())
     expect(params.has("cookie")).toBe(false)
-    const ids = params.get("ids")!.split(",")
+    const ids = readSongIds(params)
     batches.push(ids)
     return Response.json({ songs: ids.filter((id) => id !== "2").reverse().map((id) => ({ id, name: id })) })
   }))
 
   const tracks = await fetchLikedSongs("501", undefined, true)
   expect(requests).toEqual([
-    "/api/netease/playlist/detail",
-    "/api/netease/song/detail/eapi",
-    "/api/netease/song/detail/eapi",
+    "/api/netease-proxy/eapi/v6/playlist/detail",
+    "/api/netease-proxy/eapi/v3/song/detail",
+    "/api/netease-proxy/eapi/v3/song/detail",
   ])
   expect(batches.map((ids) => ids.length)).toEqual([500, 2])
   expect(batches[1]).toEqual(["502", "9007199254740993"])
@@ -114,13 +114,13 @@ test("liked songs fetch playlist detail once and continue through short public s
 
 test("liked song batches keep the original account cookie after an account switch", async () => {
   setNeteaseCookie("MUSIC_U=first-account")
-  const cookies: (string | null)[] = []
-  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+  const cookies: string[] = []
+  stubNeteaseFetch(vi.fn(async (input: Request) => {
     const url = new URL(input.url)
     expect(input.method).toBe("POST")
     expect(url.searchParams.has("cookie")).toBe(false)
     const form = new URLSearchParams(await input.text())
-    cookies.push(form.get("cookie"))
+    cookies.push(readNeteaseCookie(input))
 
     if (url.pathname.endsWith("/playlist/detail")) {
       setNeteaseCookie("MUSIC_U=second-account")
@@ -128,23 +128,24 @@ test("liked song batches keep the original account cookie after an account switc
       return Response.json({ playlist: { id: 501, name: "我喜欢的音乐", trackIds } })
     }
 
-    const ids = form.get("ids")!.split(",")
+    const ids = readSongIds(form)
     return Response.json({ songs: ids.map((id) => ({ id, name: id })) })
   }))
 
   const tracks = await fetchLikedSongs("501")
   expect(tracks).toHaveLength(501)
-  expect(cookies).toEqual(Array(3).fill("MUSIC_U=first-account;os=pc;"))
+  expect(cookies).toEqual(Array(3).fill(expect.stringContaining("MUSIC_U=first-account")))
+  expect(cookies).not.toContainEqual(expect.stringContaining("MUSIC_U=second-account"))
 })
 
 test("liked songs keep embedded tracks when the response omits track IDs", async () => {
   setNeteaseCookie("MUSIC_U=account")
   const fetch = vi.fn(async (input: Request) => {
     expect(input.method).toBe("POST")
-    expect(new URLSearchParams(await input.text()).get("cookie")).toBe("MUSIC_U=account;os=pc;")
+    expect(readNeteaseCookie(input)).toContain("MUSIC_U=account")
     return Response.json({ playlist: { id: 501, name: "我喜欢的音乐", trackCount: 5, tracks: [{ id: 3, name: "已有歌曲" }] } })
   })
-  vi.stubGlobal("fetch", fetch)
+  stubNeteaseFetch(fetch)
 
   await expect(fetchLikedSongs("501")).resolves.toMatchObject([{ id: "3", title: "已有歌曲", playlistId: "501" }])
   expect(fetch).toHaveBeenCalledTimes(1)
@@ -156,7 +157,7 @@ test("liked songs preserve known order when the playlist contains only some trac
     trackIds: [{ id: 3 }, { id: 2 }],
     tracks: [{ id: 1, name: "第一首" }, { id: 2, name: "第二首" }, { id: 3, name: "第三首" }],
   } }))
-  vi.stubGlobal("fetch", fetch)
+  stubNeteaseFetch(fetch)
 
   const tracks = await fetchLikedSongs("501")
   expect(tracks.map(({ id }) => id)).toEqual(["3", "2", "1"])
@@ -178,8 +179,13 @@ test("liked songs cancel hydration without starting another batch", async () => 
     expect(input.signal.aborted).toBe(true)
     return Response.json({ songs: [] })
   })
-  vi.stubGlobal("fetch", fetch)
+  stubNeteaseFetch(fetch)
 
   await expect(fetchLikedSongs("501", controller.signal)).rejects.toBe(abortReason)
   expect(fetch).toHaveBeenCalledTimes(2)
 })
+
+function readSongIds(form: URLSearchParams) {
+  const { c } = decodeEapiRequest("/eapi/v3/song/detail", form)
+  return Array.from(String(c).matchAll(/"id":(\d+)/g), (match) => match[1])
+}

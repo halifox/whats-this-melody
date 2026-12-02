@@ -1,11 +1,15 @@
-import { isAxiosError, type AxiosRequestConfig } from "axios"
+import type { InternalAxiosRequestConfig } from "axios"
 
 import { NeteaseRequestError } from "./request-error"
-import type { NeteaseParams, NeteaseRequestInterceptor, NeteaseResponseInterceptor } from "./routes"
-import { hasNeteaseSession, neteaseAxios as axios } from "./transport"
+import type { NeteaseParams, NeteaseRequestInterceptor, NeteaseResponseInterceptor, UpstreamProtocolOptions } from "./routes"
+import { hasNeteaseSession } from "./session"
 
-const trackPath = "/api/playlist/manipulate/tracks"
-const playlistRetries = new WeakMap<AxiosRequestConfig, AxiosRequestConfig<{ trackIds: string }>>()
+export const playlistTracksPath = "/api/playlist/manipulate/tracks"
+export const playlistRetries = new WeakMap<InternalAxiosRequestConfig, {
+  data: { op?: string; pid?: string; imme: string; trackIds: string }
+  neteaseProtocol: UpstreamProtocolOptions
+  signal: InternalAxiosRequestConfig["signal"]
+}>()
 
 function pagination({ limit, offset }: NeteaseParams, defaultLimit: number) {
   return { limit: limit || defaultLimit, offset: offset || 0 }
@@ -31,7 +35,7 @@ function invalidInput(msg: string) {
 const changeTracks: NeteaseRequestInterceptor = (config, { op, pid, tracks }) => {
   if (!tracks) throw invalidInput("缺少歌曲 ID")
   const trackIds = tracks.split(",")
-  config.url = trackPath
+  config.url = playlistTracksPath
   const data = { op, pid, imme: "true" }
   config.data = { ...data, trackIds: JSON.stringify(trackIds) }
   playlistRetries.set(config, {
@@ -40,27 +44,6 @@ const changeTracks: NeteaseRequestInterceptor = (config, { op, pid, tracks }) =>
     signal: config.signal,
   })
 }
-
-axios.interceptors.response.use((response) => {
-  if (playlistRetries.has(response.config)) {
-    // The client checks the nested upstream code, including partial failures.
-    response.data = { status: response.status, body: response.data }
-    response.status = 200
-  }
-  return response
-}, (error: unknown) => {
-  if (!isAxiosError<unknown>(error) || !error.response) throw error
-  const { response } = error
-  const retry = playlistRetries.get(response.config)
-  if (!retry) throw error
-
-  const body = response.data
-  if (body && typeof body === "object" && "code" in body && body.code === 512) {
-    const { data, signal, neteaseProtocol } = retry
-    return axios.post<unknown>(trackPath, data, { signal, neteaseProtocol })
-  }
-  return { ...response, status: 200 }
-})
 
 const checkCloudSong: NeteaseRequestInterceptor = (config, { id, md5, bitrate, fileSize }) => {
   if (!hasNeteaseSession(config.neteaseProtocol.cookie)) throw new NeteaseRequestError(401, { code: 401, msg: "请先登录网易云音乐" })
@@ -173,7 +156,7 @@ export const libraryInterceptors: Readonly<Record<string, NeteaseRequestIntercep
   },
   "/playlist/tracks": changeTracks,
   "/song/order/update": (config, { pid, ids }) => {
-    config.url = trackPath
+    config.url = playlistTracksPath
     config.neteaseProtocol.protocol = "eapi"
     config.data = { pid, trackIds: ids, op: "update" }
   },

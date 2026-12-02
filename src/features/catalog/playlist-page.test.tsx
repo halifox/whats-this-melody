@@ -5,6 +5,8 @@ import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryNavigation } from '../../../tests/support/next-navigation'
 import { afterEach, expect, test, vi } from "vitest"
+import { stubNeteaseFetch } from "../../../tests/support/netease-fetch"
+import { decodeEapiRequest } from "../../../tests/support/netease-wire"
 
 import { saveLocalPlaylist } from "@/features/library/local-playlists"
 
@@ -42,7 +44,7 @@ test("restores missing public playlist tracks in playlist order and filters the 
   }
   const missingIds: string[] = []
   const paths: string[] = []
-  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+  stubNeteaseFetch(vi.fn(async (input: Request) => {
     const url = new URL(input.url)
     paths.push(url.pathname)
     if (url.pathname.endsWith("/playlist/detail")) {
@@ -54,9 +56,9 @@ test("restores missing public playlist tracks in playlist order and filters the 
         tracks: [songs.first],
       } })
     }
-    if (url.pathname.endsWith("/song/detail/eapi")) {
-      const ids = new URLSearchParams(await input.text()).get("ids")
-      if (ids) missingIds.push(...ids.split(","))
+    if (url.pathname.endsWith("/v3/song/detail")) {
+      const { c } = decodeEapiRequest(url.pathname.slice("/api/netease-proxy".length), new URLSearchParams(await input.text()))
+      missingIds.push(...Array.from(String(c).matchAll(/"id":(\d+)/g), (match) => match[1]))
       return Response.json({ songs: [songs.final, songs.second] })
     }
     throw new Error(`Unexpected fixture request: ${url.pathname}`)
@@ -75,7 +77,7 @@ test("restores missing public playlist tracks in playlist order and filters the 
   expect(within(list).getAllByRole("button", { name: /^播放 / }).map((button) => button.getAttribute("aria-label")))
     .toEqual(["播放 晨间", "播放 海边", "播放 日落"])
   expect(missingIds).toEqual(["12", "9007199254740993"])
-  expect(paths).toEqual(["/api/netease/playlist/detail", "/api/netease/song/detail/eapi"])
+  expect(paths).toEqual(["/api/netease-proxy/eapi/v6/playlist/detail", "/api/netease-proxy/eapi/v3/song/detail"])
 
   await userEvent.type(screen.getByRole("searchbox", { name: "筛选当前列表" }), "合奏")
   expect(within(list).getAllByRole("button", { name: /^播放 / }).map((button) => button.getAttribute("aria-label")))

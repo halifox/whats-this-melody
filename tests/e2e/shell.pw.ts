@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
+import { mountNeteaseFixture } from './netease-fixture'
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/netease/**', (route) => route.fulfill({ json: { code: 200, data: [] } }))
+  await mountNeteaseFixture(page)
 })
 
 test('search, navigation, and theme preference survive normal application transitions', async ({ page }) => {

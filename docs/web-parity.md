@@ -75,16 +75,16 @@
 | 云盘 | `/user/cloud`、`/user/cloud/del`、`/cloud/match`（`uid,sid,asid`）、POST `/cloud/import`（`id,song,fileType,fileSize,bitrate,md5,artist,album`），浏览器文件上传可用 POST `/cloud` multipart 字段 `songFile`。 |
 | 其他协议 | Last.fm 独立授权和 API（`auth.getToken`、`auth.getSession`、`track.updateNowPlaying`、`track.scrobble`）；流媒体用各服务器自有 HTTP 下载、播放和图像接口。 |
 
-### 本项目 Next.js 接口
+### 本项目网易云接口
 
-浏览器使用同源 `/api/netease`，由 Next.js 转发到网易云。下列操作的请求顺序和数据处理由浏览器负责。浏览器与 Next.js 接口一起发布，确保使用相同的请求合同。[完整接口清单](netease-api-parity.md)
+浏览器通过 Axios 拦截器映射业务参数、编解码网易云协议并处理响应。下表中的路径是浏览器 Axios 客户端的调用路径。实际网络请求使用同源 `/api/netease-proxy/*`，由 Next.js 原生 `fetch` 中转到 `https://interface3.music.163.com`。浏览器与中转接口一起发布，确保协议路径与代理白名单匹配。[接口清单](netease-api-parity.md)
 
 | 操作 | 本项目调用方式 |
 | --- | --- |
-| 加载歌单 | 每次加载调用一次 `/playlist/detail`，复用已返回的曲目。剩余 ID 每批最多 500 个，通过 POST `/song/detail/eapi` 查询，表单字段 `ids` 使用逗号分隔。每批对应一次 EAPI 上游请求，浏览器按 `playlist.trackIds` 顺序组装曲目。旧的组合接口 `/playlist/track/all` 已移除。通用歌曲详情仍使用 WEAPI `/song/detail`。 |
-| 增删歌单曲目 | POST `/playlist/tracks` 传 `pid`、`tracks` 和 `op`。首次请求被 Axios 判为失败且上游响应体含数字 `code: 512` 时，服务端仅重试一次，在重试请求内重复曲目 ID 列表，并返回重试的状态和响应体。首次请求被接受时保留 `{ status, body }`。 |
-| 导入云盘 | 读取 `/song/url/v1` 的文件元数据，POST `/cloud/import/check` 传 `md5`、`bitrate`（kbps）、`fileSize` 和可选的 `id`。校验成功后从 `data.songId` 取上游返回的歌曲 ID，再 POST `/cloud/import`，传 `songId`、`bitrate`、`song`、`fileType`，可选 `artist`、`album`。校验失败或缺少有效歌曲 ID 时停止导入。浏览器处理导入结果中的 `data.failed`。两次 POST 都要求表单 `cookie` 字段包含非空的 `MUSIC_U`，缺失时直接返回 HTTP 401。账号权限由网易云判断。目前仅通过测试桩验证写入流程。 |
-| 网易云听歌打卡 | 达到播放阈值后依次 POST `/scrobble`，先传 `action=startplay`，成功后再传 `action=play`。两次都传 `id` 与 `sourceid`，`play` 另传整数秒 `time`。每次请求对应一条 EAPI 日志并返回上游结果。 |
+| 加载歌单 | 每次加载调用一次 `/playlist/detail`，复用已返回的曲目。剩余 ID 每批最多 500 个，通过 `/song/detail/eapi` 查询，参数 `ids` 使用逗号分隔。每批对应一次 EAPI 上游请求，浏览器按 `playlist.trackIds` 顺序组装曲目。通用歌曲详情使用 WEAPI `/song/detail`。 |
+| 增删歌单曲目 | 调用 `/playlist/tracks` 时传 `pid`、`tracks` 和 `op`。首次响应被接受时保留 `{ status, body }`。首次收到上游数字 `code: 512` 时，浏览器在重试请求内重复曲目 ID 列表，只重试一次，并返回该次响应的状态和响应体。 |
+| 导入云盘 | 读取 `/song/url/v1` 的文件元数据，调用 `/cloud/import/check` 时传 `md5`、`bitrate`（kbps）、`fileSize` 和可选的 `id`。校验成功后从 `data.songId` 取上游返回的歌曲 ID，再调用 `/cloud/import`，传 `songId`、`bitrate`、`song`、`fileType`，可选 `artist`、`album`。校验失败或缺少有效歌曲 ID 时停止导入。浏览器处理导入结果中的 `data.failed`。两次调用都要求会话包含非空的 `MUSIC_U`，缺失时浏览器按状态 401 处理。账号权限由网易云判断。目前仅通过测试桩验证写入流程。 |
+| 网易云听歌打卡 | 达到播放阈值后依次调用 `/scrobble`，先传 `action=startplay`，成功后再传 `action=play`。两次都传 `id` 与 `sourceid`，`play` 另传整数秒 `time`。每次请求对应一条 EAPI 日志并返回上游结果。 |
 
 ## 本机持久化
 

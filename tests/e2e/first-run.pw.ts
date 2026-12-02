@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test"
+import { mountNeteaseFixture } from "./netease-fixture"
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
 test("first-use notice requires reaching the end and stays accepted after reload", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.route("**/api/netease/**", (route) => route.fulfill({ json: { code: 200, data: [] } }))
+  await mountNeteaseFixture(page)
   await page.goto("/")
 
   const dialog = page.getByRole("dialog", { name: "首次使用说明" })

@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "vitest"
 
-import { axiosRejection, axiosReply, runEndpoint, upstream } from "./route-test-fixtures"
+import { axiosReply, runEndpoint, upstream } from "./route-test-fixtures"
 
 const signal = expect.any(AbortSignal)
 const sessionCookie = "MUSIC_U=fixture;os=pc;"
@@ -33,13 +33,6 @@ test.each([800, 801, 802, 803])("keeps QR state %s available to the dialog", asy
   expect(upstream).toHaveBeenCalledWith("/api/login/qrcode/client/login", { key: "fixture-key", type: 3 }, {
     signal, neteaseProtocol: { protocol: "eapi", clientIp: undefined, cookie: undefined },
   })
-})
-
-test("passes QR redirects through without putting their cookies in the response", async () => {
-  const body = { code: 302 }
-  upstream.mockRejectedValueOnce(axiosRejection(body, 302, returnedCookies))
-
-  await expect(call("/login/qr/check", { key: "fixture-key" })).resolves.toEqual({ status: 302, body })
 })
 
 test("uses the country selected by the dialog for both SMS operations and phone login", async () => {

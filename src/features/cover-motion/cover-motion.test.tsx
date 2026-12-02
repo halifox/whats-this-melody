@@ -3,6 +3,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
+import { stubNeteaseFetch } from "../../../tests/support/netease-fetch"
+import { decodeEapiRequest } from "../../../tests/support/netease-wire"
 
 import { LibraryContext, type LibraryContextValue } from "@/features/library/library-context"
 import type { PlayerTrack } from "@/features/player/player-context"
@@ -49,7 +51,7 @@ afterEach(() => {
 
 test("requests the current song video and leaves the album art visible after a media failure", async () => {
   const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 200, data: { videoPlayUrl: "http://covers.test/rain.mp4" } })))
-  vi.stubGlobal("fetch", fetch)
+  stubNeteaseFetch(fetch)
   mockMotionPreference()
   const client = new QueryClient()
   const { container } = render(artwork(client, track, true))
@@ -59,7 +61,7 @@ test("requests the current song video and leaves the album art visible after a m
     return item
   })
 
-  expect(fetch.mock.calls[0][0].url).toBe(location.origin + "/api/netease/song/dynamic/cover?id=123")
+  await expectCoverRequest(fetch.mock.calls[0][0], "123")
   expect(video.getAttribute("src")).toBe("https://covers.test/rain.mp4")
   expect(video.muted).toBe(true)
   expect(video.playsInline).toBe(true)
@@ -73,7 +75,7 @@ test("requests the current song video and leaves the album art visible after a m
 
 test("skips disabled, guest, streaming and radio covers and hides video when motion preferences change", async () => {
   const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 200, data: { videoPlayUrl: "https://covers.test/cover.mp4" } })))
-  vi.stubGlobal("fetch", fetch)
+  stubNeteaseFetch(fetch)
   const reduceMotion = mockMotionPreference()
   const client = new QueryClient()
   const view = render(artwork(client, track, false))
@@ -91,19 +93,20 @@ test("removes the prior video immediately on track change and uses static art wh
   const fetch = vi.fn()
     .mockResolvedValueOnce(new Response(JSON.stringify({ code: 200, data: { videoPlayUrl: "https://covers.test/rain.mp4" } })))
     .mockResolvedValueOnce(new Response(JSON.stringify({ code: 200, data: {} })))
-  vi.stubGlobal("fetch", fetch)
+  stubNeteaseFetch(fetch)
   mockMotionPreference()
   const client = new QueryClient()
   const view = render(artwork(client, track, true))
   await waitFor(() => expect(view.container.querySelector("video")).toBeTruthy())
   view.rerender(artwork(client, { ...track, id: "456", title: "Sun" }, true))
   expect(view.container.querySelector("video")).toBeNull()
-  await waitFor(() => expect(fetch.mock.calls[1][0].url).toBe(location.origin + "/api/netease/song/dynamic/cover?id=456"))
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+  await expectCoverRequest(fetch.mock.calls[1][0], "456")
   expect(screen.getByRole("img", { name: "Sun 封面" })).toBeTruthy()
 })
 
 test("returns to static art at the end and replays only while the cover is active", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+  stubNeteaseFetch(vi.fn().mockResolvedValue(new Response(JSON.stringify({
     code: 200, data: { videoPlayUrl: "https://covers.test/rain.mp4" },
   }))))
   mockMotionPreference()
@@ -133,3 +136,10 @@ test("returns to static art at the end and replays only while the cover is activ
     vi.useRealTimers()
   }
 })
+
+async function expectCoverRequest(request: Request, songId: string) {
+  const url = new URL(request.url)
+  expect(url.href).toBe(location.origin + "/api/netease-proxy/eapi/songplay/dynamic-cover")
+  const fields = decodeEapiRequest(url.pathname.slice("/api/netease-proxy".length), new URLSearchParams(await request.clone().text()))
+  expect(fields.songId).toBe(songId)
+}

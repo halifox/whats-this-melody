@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto"
-
-import { type AxiosHeaders, type AxiosResponse } from "axios"
+import type { AxiosHeaders, AxiosResponse } from "axios"
+import { md5 } from "js-md5"
 
 import { NeteaseRequestError } from "./request-error"
 import type { NeteaseRequestInterceptor, NeteaseResponseInterceptor } from "./routes"
@@ -29,7 +28,7 @@ export const accountInterceptors: Record<string, NeteaseRequestInterceptor> = {
 
   "/login/cellphone": (config, { captcha, countrycode, ctcode, md5_password, password, phone, sca }) => {
     const passwordHash = md5_password || (!captcha && password !== undefined
-      ? createHash("md5").update(password).digest("hex")
+      ? md5(password)
       : undefined)
     if (!captcha && !passwordHash) throw new NeteaseRequestError(400, { code: 400, message: "缺少验证码或密码" })
 

@@ -5,6 +5,10 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryNavigation } from '../../../tests/support/next-navigation'
 import { afterEach, expect, test, vi } from "vitest"
+import { stubNeteaseFetch } from "../../../tests/support/netease-fetch"
+
+import { decodeEapiRequest } from "../../../tests/support/netease-wire"
+import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
 
 import { createPlayer } from "@/features/player/engine/player"
 import { resolveNeteaseUrl } from "@/lib/netease"
@@ -33,11 +37,11 @@ test("search results play through the player using the selected result queue", a
   vi.spyOn(audio, "pause").mockImplementation(() => {})
   vi.spyOn(audio, "load").mockImplementation(() => {})
   playback.player = createPlayer({ audio, resolveURL: resolveNeteaseUrl })
-  const requests: URL[] = []
-  vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
+  const requests: Request[] = []
+  stubNeteaseFetch(vi.fn(async (input: Request) => {
     const url = new URL(input.url)
-    requests.push(url)
-    if (url.pathname.endsWith("/cloudsearch")) {
+    requests.push(input)
+    if (url.pathname.endsWith("/cloudsearch/pc")) {
       return Response.json({
         result: {
           songCount: 2,
@@ -48,7 +52,7 @@ test("search results play through the player using the selected result queue", a
         },
       })
     }
-    if (url.pathname.endsWith("/song/url/v1")) return Response.json({ data: [{ url: "http://m704.music.126.net/audio.mp3" }] })
+    if (url.pathname.endsWith("/song/enhance/player/url/v1")) return Response.json({ data: [{ url: "http://m704.music.126.net/audio.mp3" }] })
     return Response.json({ result: { artist: [{ id: 301, name: "周杰伦" }] } })
   }))
 
@@ -65,11 +69,11 @@ test("search results play through the player using the selected result queue", a
   await waitFor(() => expect(playAudio).toHaveBeenCalledTimes(1))
   expect(playback.player.getSnapshot().current).toMatchObject({ id: "22", title: "七里香", duration: 298 })
   expect(playback.player.getSnapshot().queue.map((track) => track.id)).toEqual(["21", "22"])
-  const search = requests.find((url) => url.pathname.endsWith("/cloudsearch"))
-  const playbackRequest = requests.find((url) => url.pathname.endsWith("/song/url/v1"))
-  expect(search?.searchParams.get("keywords")).toBe("周杰伦")
-  expect(search?.searchParams.get("type")).toBe("1")
-  expect(playbackRequest?.searchParams.get("id")).toBe("22")
+  const search = requests.find((request) => new URL(request.url).pathname.endsWith("/cloudsearch/pc"))
+  const playbackRequest = requests.find((request) => new URL(request.url).pathname.endsWith("/song/enhance/player/url/v1"))
+  expect(decodeEapiRequest("/eapi/cloudsearch/pc", new URLSearchParams(await search?.text())))
+    .toMatchObject({ s: "周杰伦", type: "1" })
+  expect(decodeXeapiRequest(new URLSearchParams(await playbackRequest?.text())).get("ids")).toBe("[22]")
   expect(screen.getByRole("heading", { name: "相关歌手与专辑" })).toBeTruthy()
   expect(audio.src).toBe("https://m701.music.126.net/audio.mp3")
 })

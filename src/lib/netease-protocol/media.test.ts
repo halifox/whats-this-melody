@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest"
 
-import { axiosRejection, axiosReply, runEndpoint, upstream as request } from "./route-test-fixtures"
+import { axiosReply, runEndpoint, upstream as request } from "./route-test-fixtures"
 import type { NeteaseParams } from "./routes"
 
 const signal = expect.any(AbortSignal)
@@ -18,7 +18,7 @@ beforeEach(() => {
 })
 
 describe("playback", () => {
-  it("forwards bitrate results and errors in upstream order", async () => {
+  it("preserves bitrate results in upstream order", async () => {
     request.mockResolvedValueOnce(axiosReply({
       code: 200, data: [{ id: 5, url: null }, { id: 7, url: "https://music.126.net/example" }],
     }))
@@ -27,10 +27,6 @@ describe("playback", () => {
       ids: '["7","5"]', br: 999000,
     }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "eapi" }), signal }))
     expect(answer.body).toMatchObject({ data: [{ id: 5 }, { id: 7 }] })
-
-    const failure = { status: 403, body: { code: 403, msg: "restricted" } }
-    request.mockRejectedValueOnce(axiosRejection(failure.body, failure.status))
-    await expect(call("/song/url", { id: "5" })).resolves.toEqual(failure)
   })
 
   it("requests the Android playback protocol and the selected surround profile", async () => {
@@ -89,11 +85,9 @@ describe("comments and personal FM", () => {
     ["/resource/like", { type: "6", t: "2", threadId: "A_EV_2_1" }, "/api/resource/unlike", { threadId: "A_EV_2_1" }],
     ["/personal_fm", {}, "/api/v1/radio/get", {}],
     ["/fm_trash", { id: "12" }, "/api/radio/trash/add", { songId: "12", alg: "RT", time: 25 }],
-  ] as const)("passes the authenticated upstream response through for %s", async (path, params, target, payload) => {
+  ] as const)("preserves session credentials for %s", async (path, params, target, payload) => {
     const cookie = "MUSIC_U=fixture; __csrf=fixture"
-    const accountFixture = { status: 301, body: { code: 301, msg: "需要登录" } }
-    request.mockRejectedValueOnce(axiosRejection(accountFixture.body, accountFixture.status))
-    await expect(call(path, params, cookie)).resolves.toEqual(accountFixture)
+    await call(path, params, cookie)
     expect(request).toHaveBeenCalledWith(target, payload, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ cookie }), signal }))
   })
 })

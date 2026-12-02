@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { createToneWav, toneDuration } from './audio-fixture'
+import { mountNeteaseFixture } from './netease-fixture'
 
 const id = 510
 const title = '同步歌词验收'
@@ -33,16 +34,15 @@ test('mobile now playing opens the queue and seeks via converted and translated 
     })
   })
   await page.route(`https://amlldb.bikonoo.com/ncm-lyrics/${id}.ttml`, (route) => route.fulfill({ status: 404 }))
-  await page.route('**/api/netease/**', (route) => {
-    const path = new URL(route.request().url()).pathname
-    if (path.endsWith('/cloudsearch')) return route.fulfill({ json: { code: 200, result: { songs: [track], songCount: 1 } } })
-    if (path.endsWith('/song/url/v1')) return route.fulfill({ json: { code: 200, data: [{ id, url: audioPath }] } })
-    if (path.endsWith('/lyric/new')) return route.fulfill({ json: {
+  await mountNeteaseFixture(page, ({ path }) => {
+    if (path === '/eapi/cloudsearch/pc') return { code: 200, result: { songs: [track], songCount: 1 } }
+    if (path === '/xeapi/song/enhance/player/url/v1') return { code: 200, data: [{ id, url: audioPath }] }
+    if (path === '/eapi/song/lyric/v1') return {
       code: 200,
       lrc: { lyric: '[00:00.00]第一句\n[00:08.00]第二句音乐' },
       tlyric: { lyric: '[00:00.00]First line\n[00:08.00]Second line' },
-    } })
-    return route.fulfill({ json: { code: 200 } })
+    }
+    return { code: 200 }
   })
 
   await page.goto('/search/songs?keyword=同步歌词验收')

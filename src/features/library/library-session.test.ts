@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { readNeteaseCookie, stubNeteaseFetch } from "../../../tests/support/netease-fetch"
 import { verifyCookieLogin, verifyUidLogin } from "./library-session"
 
 beforeEach(() => vi.stubGlobal("location", new URL("https://music.test")))
@@ -8,18 +9,18 @@ test("validates an encoded manual cookie through the profile endpoint before acc
   const fetchFixture = vi.fn<(input: Request) => Promise<Response>>(async () => Response.json({
     code: 200, profile: { userId: 19, nickname: "小林" },
   }))
-  vi.stubGlobal("fetch", fetchFixture)
+  stubNeteaseFetch(fetchFixture)
   await expect(verifyCookieLogin("MUSIC_U%3Dfixture%3B")).resolves.toMatchObject({
     profile: { id: "19", name: "小林" },
   })
   const request = new URL(fetchFixture.mock.calls[0][0].url)
-  expect(request.pathname).toBe("/api/netease/user/account")
+  expect(request.pathname).toBe("/api/netease-proxy/weapi/nuser/account/get")
   expect(request.searchParams.has("cookie")).toBe(false)
-  expect(new URLSearchParams(await fetchFixture.mock.calls[0][0].text()).get("cookie")).toBe("MUSIC_U=fixture;os=pc;")
+  expect(readNeteaseCookie(fetchFixture.mock.calls[0][0])).toContain("MUSIC_U=fixture")
 })
 
 test("rejects a cookie without an active NetEase profile", async () => {
-  vi.stubGlobal("fetch", async () => Response.json({ code: 200, profile: null }))
+  stubNeteaseFetch(async () => Response.json({ code: 200, profile: null }))
   await expect(verifyCookieLogin("MUSIC_U=expired;")).rejects.toThrow("登录已过期")
 })
 
@@ -28,9 +29,10 @@ test("UID opens the public profile without sending a session cookie", async () =
   const fetchFixture = vi.fn<(input: Request) => Promise<Response>>(async () => Response.json({
     code: 200, profile: { userId: 9, nickname: "小郑" },
   }))
-  vi.stubGlobal("fetch", fetchFixture)
+  stubNeteaseFetch(fetchFixture)
   await expect(verifyUidLogin("9")).resolves.toMatchObject({ id: "9", name: "小郑" })
   const request = new URL(fetchFixture.mock.calls[0][0].url)
-  expect(request.pathname).toBe("/api/netease/user/detail")
+  expect(request.pathname).toBe("/api/netease-proxy/weapi/v1/user/detail/9")
   expect(request.searchParams.get("cookie")).toBeNull()
+  expect(readNeteaseCookie(fetchFixture.mock.calls[0][0])).not.toContain("MUSIC_U=")
 })

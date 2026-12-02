@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { createToneWav, toneDuration } from './audio-fixture'
+import { mountNeteaseFixture } from './netease-fixture'
 
 const track = {
   id: 100,
@@ -40,19 +41,17 @@ async function serveAudio(route: Route) {
 
 async function prepare(page: Page) {
   await page.route(`**${audioPath}`, serveAudio)
-  await page.route('**/api/netease/**', async (route) => {
-    const url = new URL(route.request().url())
-    const endpoint = url.pathname.slice('/api/netease'.length)
-    if (endpoint === '/cloudsearch' && url.searchParams.get('keywords') === keyword) {
-      const result = url.searchParams.get('type') === '1'
+  await mountNeteaseFixture(page, ({ path, data }) => {
+    if (path === '/eapi/cloudsearch/pc' && data.s === keyword) {
+      const result = Number(data.type) === 1
         ? { songs: [track], songCount: 1 }
         : { playlists: [], playlistCount: 0 }
-      await route.fulfill({ json: { code: 200, result } })
-    } else if (endpoint === '/song/url/v1' && url.searchParams.get('id') === String(track.id)) {
-      await route.fulfill({ json: { code: 200, data: [{ id: track.id, url: audioPath }] } })
-    } else {
-      await route.fulfill({ json: { code: 200 } })
+      return { code: 200, result }
     }
+    if (path === '/xeapi/song/enhance/player/url/v1' && data.ids === '[100]') {
+      return { code: 200, data: [{ id: track.id, url: audioPath }] }
+    }
+    return { code: 200 }
   })
 }
 

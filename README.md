@@ -1,6 +1,6 @@
 # SPlayer Web
 
-SPlayer Web 是基于 Next.js App Router、TypeScript、TanStack Query 和 shadcn/ui Base UI 的浏览器音乐播放器。网页和同源 `/api/netease` 接口由同一个 Next.js 应用提供。接口处理器直接请求网易云音乐上游，接口行为基线见 [网易云 API 对照](docs/netease-api-parity.md)，页面功能范围见 [网页功能规格](docs/web-parity.md)。
+SPlayer Web 是基于 Next.js App Router、TypeScript、TanStack Query 和 shadcn/ui Base UI 的浏览器音乐播放器。浏览器通过 Axios 拦截器处理网易云音乐接口映射和协议编解码。同源 `/api/netease-proxy/*` 通过 Next.js 原生 `fetch` 将请求中转到 `https://interface3.music.163.com`。接口行为和页面范围分别见 [网易云 API 对照](docs/netease-api-parity.md) 和 [网页功能规格](docs/web-parity.md)。
 
 ## 本地启动
 
@@ -23,7 +23,7 @@ pnpm build
 pnpm start --hostname 0.0.0.0 --port 3000
 ```
 
-反向代理应将网页及 `/api/netease/*` 转发至同一个 Next.js 监听端口，保留路径和查询参数。Node.js 服务需要能访问网易云音乐上游，浏览器需要能访问上游返回的音源地址。部署目录需包含 `.next/`、项目配置和运行依赖。生产环境使用 HTTPS 站点时，音源也须支持 HTTPS。
+反向代理应将网页及 `/api/netease-proxy/*` 转发至同一个 Next.js 监听端口，保留中转请求的路径、POST 请求体及请求和响应头。服务需要能访问 `https://interface3.music.163.com`，浏览器需要能访问上游返回的音源地址。部署目录需包含 `.next/`、项目配置和运行依赖。生产环境使用 HTTPS 站点时，音源也须支持 HTTPS。
 
 ## Cloudflare Workers 本地预览
 
