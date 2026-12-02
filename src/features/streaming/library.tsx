@@ -14,7 +14,9 @@ import type { PlayerTrack } from "@/features/player/engine/player"
 import { createStreamingProvider } from "./providers"
 import type { ServerConfig } from "./providers"
 import { ServerEditor, ServerError } from "./server-settings"
-import { connectServer, disconnectServer, serverLabels, useStreamingServers } from "./servers"
+import {
+  connectServer, disconnectServer, resolveStreamingArtwork, resolveStreamingCollectionArtwork, serverLabels, useStreamingServers,
+} from "./servers"
 
 const sections = { songs: "单曲", artists: "歌手", albums: "专辑", playlists: "歌单" } as const
 type Section = keyof typeof sections
@@ -47,7 +49,7 @@ function Tracks({ tracks, loading }: { tracks: readonly PlayerTrack[]; loading: 
         {tracks.slice(0, limit).map((track, index) => (
           <li key={`${track.id}:${index}`} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 px-2 py-2 sm:grid-cols-[auto_minmax(0,2fr)_minmax(0,1fr)_auto_auto] sm:px-3">
             <Button variant="ghost" size="icon-lg" aria-label={`播放 ${track.title}`} onClick={() => void play(track, tracks)} className="p-0">
-              <Artwork url={track.cover} />
+              <Artwork url={resolveStreamingArtwork(track)} />
             </Button>
             <div className="min-w-0">
               <Button variant="ghost" title={track.title} className="block h-auto max-w-full truncate px-0 hover:bg-transparent hover:text-primary" onClick={() => void play(track, tracks)}>
@@ -186,7 +188,7 @@ function PlaylistCards({ server }: { server: ActiveServer }) {
       {playlists.data.map((list) => (
         <Link key={list.id} to={{ pathname: "/streaming-playlist", search: new URLSearchParams({ id: list.id }).toString() }}
           className="block min-w-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <Artwork url={list.cover} className="aspect-square w-full border" />
+          <Artwork url={resolveStreamingCollectionArtwork(server.id, list.artwork)} className="aspect-square w-full border" />
           <p className="mt-2 truncate font-medium" title={list.name}>{list.name}</p>
           {list.count !== undefined && <p className="text-xs text-muted-foreground">{list.count} 首歌曲</p>}
         </Link>
@@ -284,7 +286,7 @@ function PlaylistDetail({ server, id }: { server: ActiveServer; id: string }) {
   return (
     <>
       <header className="flex flex-wrap items-end gap-5">
-        <Artwork url={list?.cover} className="size-32 border" />
+        <Artwork url={resolveStreamingCollectionArtwork(server.id, list?.artwork)} className="size-32 border" />
         <div className="min-w-0 space-y-2">
           <h1 className="text-3xl font-semibold tracking-tight">{list?.name ?? "流媒体歌单"}</h1>
           {list?.description && <p className="text-sm text-muted-foreground">{list.description}</p>}

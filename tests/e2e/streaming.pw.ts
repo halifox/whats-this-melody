@@ -161,3 +161,27 @@ test("从网络设置启用流媒体并编辑、连接和移除服务器", async
   await page.getByRole("alertdialog", { name: "移除服务器？" }).getByRole("button", { name: "移除", exact: true }).click()
   await expect(page.getByText("尚未添加服务器。")).toBeVisible()
 })
+
+test("删除正在播放的流媒体服务器后停止播放并清除旧队列", async ({ page }) => {
+  const playbackUrls: string[] = []
+  page.on("request", (request) => {
+    if (request.url().startsWith(`${navidrome}/rest/stream?`)) playbackUrls.push(request.url())
+  })
+  await page.goto("/streaming/songs")
+  await addServer(page, navidrome, "待删除的服务器")
+  const player = page.locator('footer[aria-label="播放器"]')
+  await page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true }).click()
+  await expect(player.getByRole("button", { name: "暂停", exact: true })).toBeVisible()
+  expect(playbackUrls.length).toBeGreaterThan(0)
+
+  await page.getByRole("link", { name: "设置", exact: true }).click()
+  await page.getByRole("navigation", { name: "设置分类" }).getByRole("link", { name: "网络", exact: true }).click()
+  await page.getByRole("button", { name: "移除 待删除的服务器", exact: true }).click()
+  const countBeforeDeletion = playbackUrls.length
+  await page.getByRole("alertdialog", { name: "移除服务器？" }).getByRole("button", { name: "移除", exact: true }).click()
+  await expect(page.getByText("尚未添加服务器。")).toBeVisible()
+  await expect(player.getByRole("button", { name: "打开正在播放" })).toBeDisabled()
+  await page.reload()
+  await expect(player.getByRole("button", { name: "打开正在播放" })).toBeDisabled()
+  expect(playbackUrls).toHaveLength(countBeforeDeletion)
+})

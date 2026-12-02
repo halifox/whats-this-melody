@@ -16,7 +16,7 @@ describe("connecting to a streaming library", () => {
     fetcher.mockResolvedValueOnce(Response.json({
       "subsonic-response": {
         status: "ok",
-        searchResult3: { song: [{ id: "7", title: "First", artist: "Band", duration: 187 }] },
+        searchResult3: { song: [{ id: "7", title: "First", artist: "Band", duration: 187, coverArt: "sub-cover" }] },
       },
     }))
     const provider = createStreamingProvider({ ...account, type }, fetcher)
@@ -27,11 +27,17 @@ describe("connecting to a streaming library", () => {
     expect(request.searchParams.get("songOffset")).toBe("25")
     expect(request.searchParams.get("songCount")).toBe("10")
     expect(page).toMatchObject({ tracks: [{ title: "First", artists: [{ name: "Band" }], duration: 187 }] })
-    const audio = new URL(page.tracks[0].url!)
+    expect(page.tracks[0]).not.toHaveProperty("url")
+    expect(page.tracks[0]).not.toHaveProperty("cover")
+    expect(page.tracks[0].streamingArtwork).toEqual({ id: "sub-cover" })
+    const artwork = new URL(provider.artworkUrl(page.tracks[0].streamingArtwork!)!)
+    expect(artwork.pathname).toBe("/library/rest/getCoverArt")
+    expect(artwork.searchParams.get("id")).toBe("sub-cover")
+    const audio = new URL(provider.playbackUrl("7"))
     expect(audio.pathname).toBe("/library/rest/stream")
     expect(audio.searchParams.get("id")).toBe("7")
     expect(audio.searchParams.get("p")).toBeNull()
-    for (const url of [request, audio]) {
+    for (const url of [request, audio, artwork]) {
       const salt = url.searchParams.get("s")
       expect(salt).toBeTruthy()
       expect(url.searchParams.get("u")).toBe("listener")
@@ -44,7 +50,7 @@ describe("connecting to a streaming library", () => {
     fetcher.mockResolvedValueOnce(Response.json({ AccessToken: "fixture-token", User: { Id: "listener-id" } }))
     fetcher.mockResolvedValueOnce(Response.json({ Version: "10.1.0" }))
     fetcher.mockResolvedValueOnce(Response.json({
-      Items: [{ Id: "11", Name: "Second", Artists: ["Singer"], RunTimeTicks: 900000000, Type: "Audio" }],
+      Items: [{ Id: "11", Name: "Second", Artists: ["Singer"], RunTimeTicks: 900000000, Type: "Audio", ImageTags: { Primary: "image-tag" } }],
     }))
     const config = { ...account, type }
     const base = type === "emby" ? "/library/emby" : "/library"
@@ -53,13 +59,20 @@ describe("connecting to a streaming library", () => {
     const [authUrl, authRequest] = fetcher.mock.calls[0]
     expect(new URL(String(authUrl)).pathname).toBe(`${base}/Users/AuthenticateByName`)
     expect(JSON.parse(String(authRequest?.body))).toEqual({ Username: "listener", Pw: "test-password" })
-    const tracks = await createStreamingProvider({ ...config, ...session }, fetcher).playlistTracks("list")
+    const provider = createStreamingProvider({ ...config, ...session }, fetcher)
+    const tracks = await provider.playlistTracks("list")
     const [listUrl, listRequest] = fetcher.mock.calls[2]
     expect(new URL(String(listUrl)).pathname).toBe(`${base}/Playlists/list/Items`)
     expect(new Headers(listRequest?.headers).get("X-Emby-Authorization")).toContain('Token="fixture-token"')
     if (type === "emby") expect(new Headers(listRequest?.headers).get("X-Emby-Authorization")).toMatch(/^Emby /)
     expect(tracks[0]).toMatchObject({ title: "Second", artists: [{ name: "Singer" }], duration: 90 })
-    const stream = new URL(tracks[0].url!)
+    expect(tracks[0]).not.toHaveProperty("url")
+    expect(tracks[0]).not.toHaveProperty("cover")
+    expect(tracks[0].streamingArtwork).toEqual({ id: "11", tag: "image-tag" })
+    const artwork = new URL(provider.artworkUrl(tracks[0].streamingArtwork!)!)
+    expect(artwork.pathname).toBe(`${base}/Items/11/Images/Primary`)
+    expect(artwork.searchParams.get("api_key")).toBe("fixture-token")
+    const stream = new URL(provider.playbackUrl("11"))
     expect(stream.pathname).toBe(`${base}/Audio/11/universal`)
     expect(stream.searchParams.get("api_key")).toBe("fixture-token")
     expect(stream.searchParams.get("UserId")).toBe("listener-id")

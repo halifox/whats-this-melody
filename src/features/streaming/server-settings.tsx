@@ -9,8 +9,8 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import type { ServerConfig, ServerType } from "./providers"
@@ -56,33 +56,35 @@ export function ServerEditor({ server, select, close }: {
           <DialogDescription>使用你的服务器地址和账号连接音乐库。</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
-          <div className="grid gap-1.5">
-            <Label htmlFor={prefix + "type"}>服务类型</Label>
-            <Select value={type} onValueChange={(value) => { if (value) setType(value) }}>
-              <SelectTrigger id={prefix + "type"} className="w-full">
-                <SelectValue>{serverLabels[type]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(serverLabels).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={prefix + "name"}>服务器名称</Label>
-            <Input id={prefix + "name"} name="name" required defaultValue={server?.name} placeholder="我的音乐库" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={prefix + "url"}>服务器地址</Label>
-            <Input id={prefix + "url"} name="url" type="url" required defaultValue={server?.url} placeholder="https://music.example.com" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={prefix + "username"}>用户名</Label>
-            <Input id={prefix + "username"} name="username" required defaultValue={server?.username} autoComplete="username" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={prefix + "password"}>密码</Label>
-            <Input id={prefix + "password"} name="password" type="password" defaultValue={server?.password} autoComplete="current-password" />
-          </div>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor={prefix + "type"}>服务类型</FieldLabel>
+              <Select value={type} onValueChange={(value) => { if (value) setType(value) }}>
+                <SelectTrigger id={prefix + "type"} className="w-full">
+                  <SelectValue>{serverLabels[type]}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(serverLabels).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={prefix + "name"}>服务器名称</FieldLabel>
+              <Input id={prefix + "name"} name="name" required defaultValue={server?.name} placeholder="我的音乐库" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={prefix + "url"}>服务器地址</FieldLabel>
+              <Input id={prefix + "url"} name="url" type="url" required defaultValue={server?.url} placeholder="https://music.example.com" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={prefix + "username"}>用户名</FieldLabel>
+              <Input id={prefix + "username"} name="username" required defaultValue={server?.username} autoComplete="username" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={prefix + "password"}>密码</FieldLabel>
+              <Input id={prefix + "password"} name="password" type="password" defaultValue={server?.password} autoComplete="current-password" />
+            </Field>
+          </FieldGroup>
           <ServerError error={save.error} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" disabled={save.isPending} onClick={close}>取消</Button>
@@ -111,7 +113,7 @@ export function StreamingServerSettings() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-semibold">流媒体服务</h2>
-          <Label htmlFor={switchId} className="mt-1 text-muted-foreground">在侧栏显示流媒体</Label>
+          <FieldLabel htmlFor={switchId} className="mt-1 text-muted-foreground">在侧栏显示流媒体</FieldLabel>
         </div>
         <Switch id={switchId} checked={enabled} onCheckedChange={setStreamingEnabled} />
       </div>
@@ -154,7 +156,11 @@ export function StreamingServerSettings() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { if (removing) removeServer(removing.id) }}>移除</AlertDialogAction>
+            <AlertDialogAction variant="destructive" onClick={() => {
+              if (!removing) return
+              removeServer(removing.id)
+              setRemoving(undefined)
+            }}>移除</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

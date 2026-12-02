@@ -15,11 +15,21 @@ export interface ServerConfig {
   version?: string
 }
 
+export interface ArtworkReference {
+  id: string
+  tag?: string
+}
+
+export interface StreamingTrack extends Omit<PlayerTrack, "url" | "cover"> {
+  source: "streaming"
+  streamingArtwork?: ArtworkReference
+}
+
 interface Collection {
   id: string
   name: string
   description?: string
-  cover?: string
+  artwork?: ArtworkReference
   count?: number
 }
 
@@ -30,7 +40,7 @@ interface PageOptions {
 }
 
 interface TrackPage {
-  tracks: PlayerTrack[]
+  tracks: StreamingTrack[]
   nextOffset?: number
 }
 
@@ -38,8 +48,9 @@ interface StreamingProvider {
   connect(): Promise<Pick<ServerConfig, "version" | "accessToken" | "userId">>
   songs(options: PageOptions): Promise<TrackPage>
   playbackUrl(id: string): string
+  artworkUrl(artwork: ArtworkReference): string | undefined
   playlists(signal?: AbortSignal): Promise<Collection[]>
-  playlistTracks(id: string, signal?: AbortSignal): Promise<PlayerTrack[]>
+  playlistTracks(id: string, signal?: AbortSignal): Promise<StreamingTrack[]>
   lyrics(id: string, track: PlayerTrack, signal?: AbortSignal): Promise<string | undefined>
 }
 
@@ -133,25 +144,26 @@ function subsonic(config: ServerConfig, base: string, fetcher: typeof fetch): St
     return envelope
   }
 
-  function cover(id?: string) {
-    return id ? address("getCoverArt", { id, size: "512" }).href : undefined
+  function artworkUrl({ id }: ArtworkReference) {
+    return address("getCoverArt", { id, size: "512" }).href
   }
 
   function playbackUrl(id: string) {
     return address("stream", { id }).href
   }
 
-  function toTrack(song: SubsonicSong): PlayerTrack {
+  function toTrack(song: SubsonicSong): StreamingTrack {
     return {
-      id: trackIdentity(config, song.id), source: "streaming", url: playbackUrl(song.id),
+      id: trackIdentity(config, song.id), source: "streaming",
       title: song.title, artists: song.artist ? [{ id: song.artistId, name: song.artist }] : [],
       album: song.album ? { id: song.albumId, name: song.album } : undefined,
-      duration: song.duration, cover: cover(song.coverArt),
+      duration: song.duration, streamingArtwork: song.coverArt ? { id: song.coverArt } : undefined,
     }
   }
 
   return {
     playbackUrl,
+    artworkUrl,
     async connect() {
       const result = await request<{ version: string; serverVersion?: string }>("ping")
       return { version: result.serverVersion ?? result.version }
@@ -166,7 +178,7 @@ function subsonic(config: ServerConfig, base: string, fetcher: typeof fetch): St
     async playlists(signal) {
       const result = await request<{ playlists?: { playlist?: SubsonicPlaylist[] } }>("getPlaylists", undefined, signal)
       return (result.playlists?.playlist ?? []).map((list) => ({
-        id: list.id, name: list.name, cover: cover(list.coverArt), description: list.comment, count: list.songCount,
+        id: list.id, name: list.name, artwork: list.coverArt ? { id: list.coverArt } : undefined, description: list.comment, count: list.songCount,
       }))
     },
     async playlistTracks(id, signal) {
@@ -218,7 +230,7 @@ function mediaServer(config: ServerConfig, base: string, fetcher: typeof fetch):
     return `Users/${encodeURIComponent(config.userId)}/Items`
   }
 
-  function cover(id: string, tag?: string) {
+  function artworkUrl({ id, tag }: ArtworkReference) {
     return tag ? address(`Items/${encodeURIComponent(id)}/Images/Primary`, {
       tag, maxHeight: "512", api_key: config.accessToken ?? "",
     }).href : undefined
@@ -239,22 +251,26 @@ function mediaServer(config: ServerConfig, base: string, fetcher: typeof fetch):
     return address(`Audio/${encodeURIComponent(id)}/universal`, params).href
   }
 
-  function toTrack(item: MediaItem): PlayerTrack {
+  function toTrack(item: MediaItem): StreamingTrack {
+    const artwork = item.ImageTags?.Primary
+      ? { id: item.Id, tag: item.ImageTags.Primary }
+      : item.AlbumId && item.AlbumPrimaryImageTag
+        ? { id: item.AlbumId, tag: item.AlbumPrimaryImageTag }
+        : undefined
     return {
       id: trackIdentity(config, item.Id), source: "streaming", title: item.Name,
-      url: playbackUrl(item.Id),
       artists: item.ArtistItems?.length
         ? item.ArtistItems.map((artist) => ({ id: artist.Id, name: artist.Name }))
         : (item.Artists ?? []).map((name) => ({ name })),
       album: item.Album ? { id: item.AlbumId, name: item.Album } : undefined,
-      cover: cover(item.Id, item.ImageTags?.Primary)
-        ?? (item.AlbumId ? cover(item.AlbumId, item.AlbumPrimaryImageTag) : undefined),
+      streamingArtwork: artwork,
       duration: item.RunTimeTicks === undefined ? undefined : item.RunTimeTicks / 10_000_000,
     }
   }
 
   return {
     playbackUrl,
+    artworkUrl,
     async connect() {
       const result = await request<{ AccessToken?: string; User?: { Id: string } }>("Users/AuthenticateByName", undefined, {
         method: "POST", body: JSON.stringify({ Username: config.username, Pw: config.password }),
@@ -280,7 +296,7 @@ function mediaServer(config: ServerConfig, base: string, fetcher: typeof fetch):
       }, { signal })
       return (result.Items ?? []).filter((item) => !item.Type || item.Type === "Playlist").map((item) => ({
         id: item.Id, name: item.Name, description: item.Overview, count: item.ChildCount,
-        cover: cover(item.Id, item.ImageTags?.Primary),
+        artwork: item.ImageTags?.Primary ? { id: item.Id, tag: item.ImageTags.Primary } : undefined,
       }))
     },
     async playlistTracks(id, signal) {

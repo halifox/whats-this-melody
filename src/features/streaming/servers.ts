@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { createStreamingProvider, normalizeServerUrl } from "./providers"
-import type { ServerConfig, ServerType } from "./providers"
+import type { ArtworkReference, ServerConfig, ServerType, StreamingTrack } from "./providers"
 
 type SavedServer = ServerConfig & { revision?: string }
 export type ServerDraft = Pick<ServerConfig, "type" | "name" | "url" | "username" | "password">
@@ -45,13 +45,13 @@ function persist(next: ServerState) {
   notify()
 }
 
-function subscribe(listener: () => void) {
+export function subscribeToStreamingServers(listener: () => void) {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
 
 export function useStreamingServers() {
-  return useSyncExternalStore(subscribe, () => state, () => defaults)
+  return useSyncExternalStore(subscribeToStreamingServers, () => state, () => defaults)
 }
 
 export function useStreamingEnabled() {
@@ -108,28 +108,55 @@ export function removeServer(id: string) {
   })
 }
 
-function streamingTrack(track: PlayerTrack) {
-  if (track.source !== "streaming") return undefined
-  let serverId: string, itemId: string
+function streamingTrack(track: PlayerTrack | undefined) {
+  if (track?.source !== "streaming") return undefined
+  let identity: unknown
   try {
-    [serverId, itemId] = JSON.parse(track.id) as [string, string]
+    identity = JSON.parse(track.id)
   } catch {
     return undefined
   }
+  if (!Array.isArray(identity) || typeof identity[0] !== "string" || typeof identity[1] !== "string") return undefined
+  const [serverId, itemId] = identity as [string, string]
   const server = state.servers.find(({ id }) => id === serverId)
-  if (server && typeof itemId === "string") return { provider: createStreamingProvider(server), itemId }
+  return server ? { server, itemId } : undefined
+}
+
+export function isStreamingTrackAvailable(track: PlayerTrack) {
+  return track.source !== "streaming" || Boolean(streamingTrack(track))
 }
 
 export function resolveStreamingUrl(track: PlayerTrack): string | undefined {
-  if (track.source !== "streaming") return undefined
   const streaming = streamingTrack(track)
-  return streaming ? streaming.provider.playbackUrl(streaming.itemId) : track.url
+  return streaming ? createStreamingProvider(streaming.server).playbackUrl(streaming.itemId) : undefined
+}
+
+const artworkCache = new WeakMap<ServerConfig, WeakMap<ArtworkReference, string>>()
+
+export function resolveStreamingCollectionArtwork(serverId: string, artwork?: ArtworkReference): string | undefined {
+  const server = state.servers.find(({ id }) => id === serverId)
+  if (!server || !artwork) return undefined
+  let serverArtwork = artworkCache.get(server)
+  if (!serverArtwork) {
+    serverArtwork = new WeakMap()
+    artworkCache.set(server, serverArtwork)
+  }
+  const cached = serverArtwork.get(artwork)
+  if (cached) return cached
+  const url = createStreamingProvider(server).artworkUrl(artwork)
+  if (url) serverArtwork.set(artwork, url)
+  return url
+}
+
+export function resolveStreamingArtwork(track?: PlayerTrack): string | undefined {
+  const streaming = streamingTrack(track)
+  return streaming ? resolveStreamingCollectionArtwork(streaming.server.id, (track as StreamingTrack).streamingArtwork) : undefined
 }
 
 export async function loadStreamingLyrics(track: PlayerTrack, signal?: AbortSignal): Promise<string | undefined> {
   try {
     const streaming = streamingTrack(track)
-    return await streaming?.provider.lyrics(streaming.itemId, track, signal)
+    return streaming ? await createStreamingProvider(streaming.server).lyrics(streaming.itemId, track, signal) : undefined
   } catch (error) {
     if (signal?.aborted) throw error
     return undefined
