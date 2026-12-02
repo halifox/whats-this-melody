@@ -11,7 +11,7 @@ export async function changePlaylistTracks(playlistId: string, tracks: readonly 
 }
 
 interface SongFile {
-  id: number
+  id: number | string
   type: string
   size: number
   br: number
@@ -24,13 +24,21 @@ export async function importTrackToCloud(track: PlayerTrack, cookie = getNetease
   })
   const song = data?.[0]
   if (!song?.md5 || !song?.size || !song?.type) throw new Error("获取歌曲文件信息失败")
-  const { data: imported } = await axios.post<{ data?: { failed?: { code?: number; msg?: string }[] } }>("/cloud/import", undefined, {
-    params: {
-      id: song.id, song: track.title, fileType: song.type, fileSize: song.size, cookie,
-      bitrate: Math.floor(song.br / 1000), md5: song.md5, timestamp: Date.now(),
-    },
-    netease: { checkCode: "library" },
+  const bitrate = String(Math.floor(song.br / 1000))
+  const checkInput = new URLSearchParams({ fileSize: String(song.size), bitrate, md5: song.md5 })
+  if (song.id) checkInput.set("id", String(song.id))
+  const { data: checked } = await axios.post<{ code?: number; data?: { songId?: string } }>("/cloud/import/check", checkInput, {
+    params: { cookie, timestamp: Date.now() }, netease: { checkCode: "library" },
   })
+  const songId = checked?.data?.songId
+  if (checked?.code !== 200 || typeof songId !== "string" || !/^[1-9]\d{0,19}$/.test(songId)) {
+    throw new Error("网易云音乐未返回可导入的歌曲 ID")
+  }
+  const { data: imported } = await axios.post<{ data?: { failed?: { code?: number; msg?: string }[] } }>(
+    "/cloud/import",
+    new URLSearchParams({ songId, song: track.title, fileType: song.type, bitrate }),
+    { params: { cookie, timestamp: Date.now() }, netease: { checkCode: "library" } },
+  )
   const failure = imported.data?.failed?.[0]
   if (failure?.code === -200) throw new Error(failure.msg || "导入云盘失败")
 }

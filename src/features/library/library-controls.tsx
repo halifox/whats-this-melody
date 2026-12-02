@@ -2,7 +2,7 @@ import { neteaseAxios as axios } from "@/lib/browser-http"
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown, CloudUpload, Ellipsis, Heart, ListPlus, Pencil, Plus, Trash2, UserRound } from "lucide-react"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { Button } from "@/components/ui/button"
@@ -217,10 +217,14 @@ export function PlaylistLibraryActions({ playlistId, ownerId, subscribed, name, 
 export function SongLibraryActions({ track, playlistId, removable }: {
   track: PlayerTrack; playlistId?: string | number; removable?: boolean
 }) {
-  const { likedSongIds, toggleSongLike, openAddToPlaylist, requireAccount, getActiveAccount, profile, showNotice } = useLibrary()
+  const { likedSongIds, toggleSongLike, openAddToPlaylist, requireAccount, getActiveAccount, showNotice } = useLibrary()
   const queryClient = useQueryClient()
   const [confirm, setConfirm] = useState(false)
   const [pending, setPending] = useState(false)
+  const cloudImport = useMutation({
+    mutationFn: (cookie: string) => importTrackToCloud(track, cookie),
+    retry: false,
+  })
   if (track.source !== "netease") return null
   const liked = likedSongIds.has(track.id)
 
@@ -231,7 +235,7 @@ export function SongLibraryActions({ track, playlistId, removable }: {
     setPending(true)
     try {
       if (action === "cloud") {
-        await importTrackToCloud(track, account.cookie)
+        await cloudImport.mutateAsync(account.cookie)
         showNotice("已导入云盘")
       } else if (playlistId) {
         await changePlaylistTracks(String(playlistId), [track], "del", account.cookie)
@@ -239,7 +243,7 @@ export function SongLibraryActions({ track, playlistId, removable }: {
         setConfirm(false)
         showNotice("已从歌单移除")
       }
-      await queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
+      await queryClient.invalidateQueries({ queryKey: ["library", account.profile.id] })
     } catch (error) {
       showNotice(error instanceof Error ? error.message : "操作失败")
     } finally {

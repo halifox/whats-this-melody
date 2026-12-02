@@ -1,7 +1,5 @@
-import { isAxiosError } from "axios"
-
-import { describeRequest, neteaseConfig, upstreamResult, type Endpoint, type EndpointInput, type EndpointWorkflow, type RequestEndpoint } from "./endpoint"
-import { neteaseAxios as axios } from "./transport"
+import { describeRequest, type Endpoint, type EndpointInput, type RequestEndpoint } from "./endpoint"
+import { hasNeteaseSession } from "./transport"
 
 type Params = EndpointInput["params"]
 type Payload = Record<string, unknown>
@@ -25,10 +23,6 @@ function subscribe(path: string, data: (params: Params) => Payload): RequestEndp
   })
 }
 
-function upstreamCode(body: unknown) {
-  return body && typeof body === "object" && "code" in body ? body.code : undefined
-}
-
 function updatePlaylist({ id, desc, tags, name }: Params) {
   // Keep numeric IDs exact inside the batch strings and escape user-entered text.
   const playlistId = id && /^(0|[1-9]\d*)$/.test(id) ? id : JSON.stringify(id ?? "")
@@ -39,72 +33,95 @@ function updatePlaylist({ id, desc, tags, name }: Params) {
   }
 }
 
-const changeTracks: EndpointWorkflow = async (input) => {
-  const { op, pid, tracks } = input.params
-  if (!tracks) return { status: 400, body: { code: 400, msg: "缺少歌曲 ID" } }
+const positiveInteger = /^[1-9]\d{0,19}$/
+const nonnegativeInteger = /^(0|[1-9]\d{0,19})$/
 
+function invalidInput(msg: string) {
+  return { status: 400, body: { code: 400, msg } }
+}
+
+const changeTracks: RequestEndpoint = ({ params: { op, pid, tracks } }) => {
+  if (!tracks) return invalidInput("缺少歌曲 ID")
   const trackIds = tracks.split(",")
-  const data = { op, pid, trackIds: JSON.stringify(trackIds), imme: "true" }
-  const config = neteaseConfig(input)
-  try {
-    const result = await axios.post<unknown>(trackPath, data, config)
-    // The client checks the nested service code, including partial failures.
-    return { status: 200, body: { status: result.status, body: result.data } }
-  } catch (error) {
-    if (!isAxiosError(error) || !error.response) throw error
-    if (upstreamCode(error.response.data) !== 512) return { status: 200, body: error.response.data }
-  }
-
-  // The documented fallback for code 512 repeats the IDs in a single retry.
-  return upstreamResult(await axios.post<unknown>(trackPath, {
-    ...data, trackIds: JSON.stringify([...trackIds, ...trackIds]),
-  }, config))
-}
-
-const importCloudSong: EndpointWorkflow = async (input) => {
-  const { id, md5, bitrate, fileSize, song, artist, album, fileType } = input.params
-  const config = neteaseConfig(input)
-  const check = await axios.post<{ code?: number; data?: { songId?: string | number }[] }>("/api/cloud/upload/check/v2", {
-    uploadType: 0,
-    songs: JSON.stringify([{ md5, songId: id || -2, bitrate, fileSize }]),
-  }, config)
-  if (check.data?.code !== 200) return upstreamResult(check)
-
-  const songId = check.data.data?.[0]?.songId
-  if (songId === undefined || songId === null) {
-    return { status: 502, body: { code: 502, msg: "网易云音乐未返回可导入的歌曲 ID" } }
-  }
-
-  return upstreamResult(await axios.post<unknown>("/api/cloud/user/song/import", {
-    uploadType: 0,
-    songs: JSON.stringify([{
-      songId, bitrate, song, artist: artist || "未知", album: album || "未知",
-      fileName: `${song}.${fileType}`,
-    }]),
-  }, config))
-}
-
-const scrobble: EndpointWorkflow = async (input) => {
-  const { id, sourceid, time } = input.params
-  const cookie = (input.cookie ?? "").split(";").filter((entry) => entry.trim() && !/^os=/.test(entry.trim()))
-  cookie.push("os=osx")
-  const config = neteaseConfig(input, { cookie: cookie.join("; "), host: "clientlog" })
-  const log = { id, type: "song", mainsite: "1", mainsiteWeb: "1", content: `id=${sourceid}` }
-  const path = "/api/feedback/weblog"
-  const startplay = await axios.post<unknown>(path, {
-    logs: JSON.stringify([{ action: "startplay", json: log }]),
-  }, config)
-
-  const play = await axios.post<unknown>(path, {
-    logs: JSON.stringify([{
-      action: "play",
-      json: { ...log, download: 0, end: "playend", sourceId: sourceid, time, wifi: 0, source: "list" },
-    }]),
-  }, config)
-
   return {
-    status: 200,
-    body: { code: 200, data: "success", details: { startplay: startplay.data, play: play.data } },
+    path: trackPath,
+    data: { op, pid, trackIds: JSON.stringify(trackIds), imme: "true" },
+    // The documented fallback for code 512 repeats the IDs in a single retry.
+    retryTrackIds: JSON.stringify([...trackIds, ...trackIds]),
+  }
+}
+
+const cloudLoginRequired = { status: 401, body: { code: 401, msg: "请先登录网易云音乐" } }
+
+const checkCloudSong: RequestEndpoint = ({ params: { id, md5, bitrate, fileSize }, cookie }) => {
+  if (!hasNeteaseSession(cookie)) return cloudLoginRequired
+  if ((id !== undefined && !positiveInteger.test(id)) || !md5 || !/^[a-f\d]{32}$/i.test(md5)
+    || !bitrate || !positiveInteger.test(bitrate) || !fileSize || !positiveInteger.test(fileSize)) {
+    return invalidInput("无效的歌曲文件信息")
+  }
+  return {
+    path: "/api/cloud/upload/check/v2",
+    protocol: { protocol: "eapi", preserveResourceIds: true },
+    data: {
+      uploadType: 0,
+      songs: JSON.stringify([{ md5, songId: id ?? -2, bitrate, fileSize }]),
+    },
+    mapBody: ({ data }) => {
+      const check = data as { code?: number; data?: { songId?: unknown }[] } | null
+      if (check?.code !== 200) return data
+
+      const songId = check.data?.[0]?.songId
+      const id = typeof songId === "number" && Number.isSafeInteger(songId) ? String(songId) : songId
+      if (typeof id !== "string" || !positiveInteger.test(id)) {
+        return { code: 502, msg: "网易云音乐未返回可导入的歌曲 ID" }
+      }
+      return { code: 200, data: { songId: id } }
+    },
+  }
+}
+
+const importCloudSong: RequestEndpoint = ({ params: { songId, bitrate, song, artist, album, fileType }, cookie }) => {
+  if (!hasNeteaseSession(cookie)) return cloudLoginRequired
+  if (!songId || !positiveInteger.test(songId) || !bitrate || !positiveInteger.test(bitrate)
+    || !song?.trim() || !fileType || !/^[a-z\d]{1,16}$/i.test(fileType)) {
+    return invalidInput("无效的云盘导入信息")
+  }
+  const numericId = Number(songId)
+  return {
+    path: "/api/cloud/user/song/import",
+    protocol: { protocol: "eapi" },
+    data: {
+      uploadType: 0,
+      songs: JSON.stringify([{
+        songId: Number.isSafeInteger(numericId) ? numericId : songId,
+        bitrate, song, artist: artist || "未知", album: album || "未知",
+        fileName: `${song}.${fileType}`,
+      }]),
+    },
+  }
+}
+
+const scrobble: RequestEndpoint = ({ params: { action, id, sourceid, time }, cookie }) => {
+  if ((action !== "startplay" && action !== "play") || !id || !positiveInteger.test(id)
+    || !sourceid || !nonnegativeInteger.test(sourceid)
+    || (action === "play" && (!time || !nonnegativeInteger.test(time)))) {
+    return invalidInput("无效的播放记录")
+  }
+
+  const desktopCookie = (cookie ?? "").split(";").filter((entry) => entry.trim() && !/^os=/.test(entry.trim()))
+  desktopCookie.push("os=osx")
+  const log = { id, type: "song", mainsite: "1", mainsiteWeb: "1", content: `id=${sourceid}` }
+  return {
+    path: "/api/feedback/weblog",
+    protocol: { protocol: "eapi", host: "clientlog", cookie: desktopCookie.join("; ") },
+    data: {
+      logs: JSON.stringify([{
+        action,
+        json: action === "play"
+          ? { ...log, download: 0, end: "playend", sourceId: sourceid, time, wifi: 0, source: "list" }
+          : log,
+      }]),
+    },
   }
 }
 
@@ -143,8 +160,13 @@ export const libraryEndpoints: ReadonlyMap<string, Endpoint> = new Map<string, E
   ["/playmode/intelligence/list", describeRequest("/api/playmode/intelligence/list", "eapi", ({ id, pid, sid, count }) => ({
     songId: id, type: "fromPlayOne", playlistId: pid, startMusicId: sid || id, count: count || 1,
   }))],
-  ["/user/cloud", describeRequest("/api/v1/cloud/get", "weapi", (params) => pagination(params, 30))],
+  ["/user/cloud", ({ params }) => ({
+    path: "/api/v1/cloud/get",
+    data: pagination(params, 30),
+    protocol: { protocol: "weapi", preserveResourceIds: true },
+  })],
   ["/user/cloud/del", describeRequest("/api/cloud/del", "weapi", ({ id }) => ({ songIds: [id] }))],
+  ["/cloud/import/check", checkCloudSong],
   ["/cloud/import", importCloudSong],
   ["/cloud/match", describeRequest("/api/cloud/user/song/match", "weapi", ({ uid, sid, asid }) => ({
     userId: uid, songId: sid, adjustSongId: asid,

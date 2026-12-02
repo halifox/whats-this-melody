@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
+import { fetchPlaylistTracks, type PlaylistDetail } from "@/features/catalog/playlist-queries"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { secureMediaUrl, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { getNeteaseCookie } from "@/lib/netease-session"
 import { useLibrary } from "./library-context"
 
 export type LibraryKind = "playlists" | "albums" | "artists" | "videos" | "radios"
@@ -109,24 +111,24 @@ export function useLibraryCollection(kind: LibraryKind) {
   })
 }
 
-export async function fetchLikedSongs(playlistId: string, signal?: AbortSignal, publicOnly = false) {
-  const tracks: ReturnType<typeof toNeteaseTrack>[] = []
-  const unique = new Set<string>()
-  const limit = 500
-  for (let offset = 0; ; offset += limit) {
-    const { data: { songs = [] } } = await axios.get<{ songs?: NeteaseSong[] }>("/playlist/track/all", {
-      params: { id: playlistId, offset, limit, timestamp: Date.now() },
-      signal, netease: { noCookie: publicOnly, checkCode: "library" },
-    })
-    const count = tracks.length
-    for (const song of songs) {
-      const track = toNeteaseTrack(song)
-      if (unique.has(track.id)) continue
-      unique.add(track.id)
-      tracks.push({ ...track, playlistId })
-    }
-    if (songs.length < limit || tracks.length === count) return tracks
+export async function fetchLikedSongs(
+  playlistId: string, signal?: AbortSignal, publicOnly = false, capturedCookie?: string,
+) {
+  const cookie = publicOnly ? "" : capturedCookie ?? getNeteaseCookie()
+  const options = { signal, cookie, checkCode: "library" } as const
+  const { data } = await axios.get<{ playlist?: PlaylistDetail } | null>("/playlist/detail", {
+    params: { id: playlistId, cookie, timestamp: Date.now() },
+    signal, netease: { checkCode: "library" },
+  })
+  const playlist = data?.playlist
+  if (!playlist) return []
+  const songs = await fetchPlaylistTracks(playlist, options)
+  const tracks = new Map<string, ReturnType<typeof toNeteaseTrack>>()
+  for (const song of songs) {
+    const track = toNeteaseTrack(song)
+    if (!tracks.has(track.id)) tracks.set(track.id, { ...track, playlistId })
   }
+  return [...tracks.values()]
 }
 
 export async function fetchDailySongs(signal?: AbortSignal) {

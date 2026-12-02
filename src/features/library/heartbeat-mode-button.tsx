@@ -39,16 +39,17 @@ export function HeartbeatModeButton({ compact, variant = "outline", playlistId, 
     setPending(true)
     try {
       const items = playlists.data ?? (await playlists.refetch()).data
+      if (controller.signal.aborted || getActiveAccount()?.cookie !== account.cookie) return
       const liked = items?.find((item) => item.ownerId === profile?.id && item.specialType === 5) ?? items?.[0]
       const playlist = playlistId ?? current?.playlistId ?? liked?.id
       if (!playlist) throw new Error("找不到用于生成推荐的歌单")
       let start = track ?? current
       if (start?.source !== "netease" || !/^\d+$/.test(start.id)) {
-        const seeds = await fetchLikedSongs(playlist, controller.signal)
+        const seeds = await fetchLikedSongs(playlist, controller.signal, false, account.cookie)
         start = seeds[Math.floor(Math.random() * seeds.length)]
       }
+      if (controller.signal.aborted || getActiveAccount()?.cookie !== account.cookie) return
       if (!start) throw new Error("请先在歌单中添加歌曲")
-      if (!getActiveAccount()) return
       const recommendations = await fetchHeartbeatTracks(start.id, playlist, controller.signal, account.cookie)
       if (controller.signal.aborted || getActiveAccount()?.cookie !== account.cookie) return
       const latest = player.getSnapshot().current
@@ -57,7 +58,9 @@ export function HeartbeatModeButton({ compact, variant = "outline", playlistId, 
       await player.playHeartbeat(start, recommendations)
       showNotice("已开启心动模式")
     } catch (error) {
-      if (!controller.signal.aborted) showNotice(error instanceof Error ? error.message : "无法开启心动模式")
+      if (!controller.signal.aborted && getActiveAccount()?.cookie === account.cookie) {
+        showNotice(error instanceof Error ? error.message : "无法开启心动模式")
+      }
     } finally {
       if (!controller.signal.aborted) setPending(false)
       request.current = null

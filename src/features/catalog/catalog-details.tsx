@@ -18,9 +18,11 @@ import type { PlayerTrack } from "@/features/player/engine/player"
 import { usePreferences } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { getNeteaseCookie } from "@/lib/netease-session"
 
 import { CatalogGrid, CatalogState, CatalogTabs, CatalogTracks, Cover } from "./catalog-content"
-import { catalogCover, songDetails, type CatalogEntry } from "./catalog-model"
+import { catalogCover, type CatalogEntry } from "./catalog-model"
+import { fetchPlaylistTracks, type PlaylistDetail } from "./playlist-queries"
 
 interface Resource extends CatalogEntry {
   briefDesc?: string
@@ -31,8 +33,6 @@ interface Resource extends CatalogEntry {
   publishTime?: number
   createTime?: number
   privacy?: number
-  tracks?: NeteaseSong[]
-  trackIds?: { id: number | string }[]
 }
 
 export function ResourceHeader({
@@ -111,39 +111,6 @@ export function AlbumPage() {
   )
 }
 
-async function playlistTracks(id: string, playlist: Resource, signal: AbortSignal) {
-  const declaredTotal = playlist.trackCount ?? playlist.trackIds?.length
-  if (declaredTotal !== undefined && (playlist.tracks?.length ?? 0) >= declaredTotal) return playlist.tracks ?? []
-
-  const results: NeteaseSong[] = []
-  const limit = 500
-  for (let offset = 0; declaredTotal === undefined || offset < declaredTotal; ) {
-    const { data: { songs = [] } } = await axios.get<{ songs?: NeteaseSong[] }>(
-      "/playlist/track/all",
-      { params: { id, limit, offset, timestamp: Date.now() }, signal, netease: { checkCode: "catalog" } },
-    )
-    if (!songs.length) break
-    results.push(...songs)
-    offset += songs.length
-    if (declaredTotal === undefined && songs.length < limit) break
-  }
-
-  if (!playlist.trackIds?.length || results.length >= playlist.trackIds.length) {
-    return results.length ? results : playlist.tracks ?? []
-  }
-
-  const known = new Map([...(playlist.tracks ?? []), ...results].map((song) => [String(song.id), song]))
-  const missing = playlist.trackIds.map(({ id }) => id).filter((id) => !known.has(String(id)))
-  for (let offset = 0; offset < missing.length; offset += limit) {
-    const songs = await songDetails(missing.slice(offset, offset + limit), signal)
-    songs.forEach((song) => known.set(String(song.id), song))
-  }
-  return playlist.trackIds.flatMap(({ id }) => {
-    const song = known.get(String(id))
-    return song ? [song] : []
-  })
-}
-
 export function PlaylistPage() {
   const params = useSearchParams()
   const id = params.get("id")
@@ -155,21 +122,26 @@ export function PlaylistPage() {
 }
 
 function OnlinePlaylistPage({ id }: { id: string }) {
-  const { profile, mode, canManageLibrary } = useLibrary()
+  const { profile, mode, canManageLibrary, isRestoring } = useLibrary()
+  const cookie = mode === "uid" ? "" : getNeteaseCookie()
   const { playlistPageElements } = usePreferences()
   const queryClient = useQueryClient()
   const playlist = useQuery({
     queryKey: ["playlist", id, "details", profile?.id, mode],
-    queryFn: ({ signal }) => axios.get<{ playlist?: Resource }>(
-      "/playlist/detail",
-      { params: { id, s: 0, timestamp: Date.now() }, signal, netease: { checkCode: "catalog" } },
-    ).then(({ data }) => data),
+    enabled: !isRestoring,
+    queryFn: async ({ signal }) => {
+      const { data } = await axios.get<{ playlist?: PlaylistDetail } | null>("/playlist/detail", {
+        params: { id, s: 0, cookie, timestamp: Date.now() },
+        signal, netease: { checkCode: "catalog" },
+      })
+      return data?.playlist ?? null
+    },
   })
-  const info = playlist.data?.playlist
+  const info = playlist.data
   const songs = useQuery({
-    queryKey: ["playlist", id, "tracks", profile?.id, mode, info?.trackCount, info?.trackIds?.at(-1)?.id],
-    enabled: Boolean(info),
-    queryFn: ({ signal }) => info ? playlistTracks(id, info, signal) : [],
+    queryKey: ["playlist", id, "tracks", profile?.id, mode, playlist.dataUpdatedAt],
+    enabled: Boolean(info) && !isRestoring,
+    queryFn: ({ signal }) => info ? fetchPlaylistTracks(info, { signal, cookie, checkCode: "catalog" }) : [],
   })
   const tracks = (songs.data ?? []).map((song) => ({ ...toNeteaseTrack(song), playlistId: id }))
   const owner = info?.creator?.userId ?? info?.userId

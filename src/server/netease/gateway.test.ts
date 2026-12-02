@@ -4,15 +4,21 @@ import { isIP } from "node:net"
 
 import { describe, expect, it, vi } from "vitest"
 
-import type { EndpointWorkflow, EndpointInput } from "./endpoint"
-import { handleNeteaseRequest } from "./gateway"
+import type { RequestEndpoint } from "./endpoint"
+import { handleNeteaseRequest as handleRequest } from "./gateway"
 
 const origin = "https://local.example"
 const path = "/song/detail"
 const endpointUrl = `${origin}/api/netease${path}`
 
+function handleNeteaseRequest(request: Request, path: string, endpoint: RequestEndpoint | undefined, timeout?: number) {
+  return handleRequest(request, path, endpoint, async () => {
+    throw new Error("Unexpected dispatch")
+  }, timeout)
+}
+
 function fixture(status = 200, body: unknown = { code: 200 }) {
-  const endpoint = vi.fn<EndpointWorkflow>(async () => ({
+  const endpoint = vi.fn<RequestEndpoint>(() => ({
     status,
     body,
   }))
@@ -120,6 +126,24 @@ describe("Netease request gateway", () => {
     expect(endpoint).not.toHaveBeenCalled()
   })
 
+  it.each(["/cloud/import/check", "/cloud/import", "/scrobble"])("requires POST for %s", async (postPath) => {
+    const { endpoint } = fixture()
+    const url = `${origin}/api/netease${postPath}`
+    const invalid = await handleNeteaseRequest(new Request(url), postPath, endpoint)
+    expect(invalid.status).toBe(405)
+    expect(invalid.headers.get("Allow")).toBe("POST")
+    expect(invalid.headers.get("Cache-Control")).toBe("no-store")
+    expect(endpoint).not.toHaveBeenCalled()
+
+    const valid = await handleNeteaseRequest(
+      new Request(url, { method: "POST", body: new URLSearchParams({ id: "42" }) }),
+      postPath,
+      endpoint,
+    )
+    expect(valid.status).toBe(200)
+    expect(endpoint).toHaveBeenCalledWith(expect.objectContaining({ params: { id: "42" } }))
+  })
+
   it.each([
     ["/login/qr/check", "key"],
     ["/captcha/sent", "phone"],
@@ -204,17 +228,21 @@ describe("Netease request gateway", () => {
   })
 
   it("propagates the deadline and returns a gateway timeout", async () => {
-    const endpoint = vi.fn<EndpointWorkflow>((input: EndpointInput) => new Promise((_, reject) => {
-      input.signal.addEventListener("abort", () => reject(input.signal.reason), { once: true })
-    }))
-    const response = await handleNeteaseRequest(new Request(endpointUrl), path, endpoint, 10)
+    const endpoint: RequestEndpoint = () => ({ path: "/api/song/detail", data: {} })
+    const response = await handleRequest(new Request(endpointUrl), path, endpoint, (_upstream, { signal }) => {
+      return new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+      })
+    }, 10)
     expect(response.status).toBe(504)
     expect(await response.json()).toMatchObject({ code: 504 })
   })
 
   it("does not expose transport exceptions in responses", async () => {
-    const endpoint = vi.fn<EndpointWorkflow>().mockRejectedValue(new Error("MUSIC_U=private-token"))
-    const response = await handleNeteaseRequest(new Request(endpointUrl), path, endpoint)
+    const endpoint: RequestEndpoint = () => ({ path: "/api/song/detail", data: {} })
+    const response = await handleRequest(new Request(endpointUrl), path, endpoint, async () => {
+      throw new Error("MUSIC_U=private-token")
+    })
     expect(response.status).toBe(502)
     expect(await response.text()).not.toContain("private-token")
   })

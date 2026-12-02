@@ -26,21 +26,14 @@ interface ScrobbleData {
   time: number
 }
 
-interface ServiceResult {
-  code?: number
-  message?: string
-  msg?: string
-}
+type ScrobbleAction = "startplay" | "play"
 
-export async function submitScrobble(data: ScrobbleData, cookie: string, signal: AbortSignal) {
-  const { data: result } = await axios.post<ServiceResult & { details?: { startplay?: ServiceResult; play?: ServiceResult } }>(
-    "/scrobble",
-    undefined,
-    { params: { ...data, cookie, timestamp: Date.now() }, signal },
-  )
-  const stages = [result.details?.startplay, result.details?.play]
-  const failure = stages.find((stage) => stage?.code !== undefined && stage.code !== 200)
-  if (result.code !== 200 || failure) throw new Error(failure?.message || failure?.msg || result.message || result.msg || "听歌打卡失败")
+export async function submitScrobble(action: ScrobbleAction, data: ScrobbleData, cookie: string, signal: AbortSignal) {
+  const form = new URLSearchParams({ action, id: data.id, sourceid: data.sourceid })
+  if (action === "play") form.set("time", String(data.time))
+  await axios.post("/scrobble", form, {
+    params: { cookie, timestamp: Date.now() }, signal, netease: { checkCode: "library" },
+  })
 }
 
 export function scrobbleThreshold(duration: number, ratio: number, fixedSeconds: number) {
@@ -62,6 +55,7 @@ interface ListeningSession {
   account: string
   previous?: Sample
   listened: number
+  started?: boolean
   sent: boolean
   attempts: number
   retryAt: number
@@ -88,8 +82,13 @@ export function createScrobbleTracker(submit: typeof submitScrobble = submitScro
       listening = { playbackId: state.playbackId, account: config.account, listened: 0, attempts: 0, retryAt: 0, sent: false }
     }
     const session = listening
+    if (config.enabled === false) {
+      session.previous = undefined
+      session.request?.abort()
+      return
+    }
     const previous = session.previous
-    session.previous = (config.enabled ?? true) && state.status === "playing"
+    session.previous = state.status === "playing"
       ? { at, position: state.position, seekRevision: state.seekRevision, rate: state.rate }
       : undefined
     if (!session.previous || !previous || session.sent) return
@@ -108,14 +107,25 @@ export function createScrobbleTracker(submit: typeof submitScrobble = submitScro
 
     const request = new AbortController()
     session.request = request
-    session.attempts += 1
-    session.retryAt = at + 10_000 * 2 ** (session.attempts - 1)
-    return submit({ id: track.id, sourceid: track.playlistId, time }, config.cookie, request.signal)
+    const data = { id: track.id, sourceid: track.playlistId, time }
+    return report(session, data, config.cookie, request.signal)
       .then(() => { session.sent = true })
       .catch(() => {
+        if (request.signal.aborted) return
         // The next eligible playback update can retry after the backoff.
+        session.retryAt = at + 10_000 * 2 ** session.attempts
+        session.attempts += 1
       })
       .finally(() => { session.request = undefined })
+  }
+
+  async function report(session: ListeningSession, data: ScrobbleData, cookie: string, signal: AbortSignal) {
+    if (!session.started) {
+      await submit("startplay", data, cookie, signal)
+      session.started = true
+    }
+    signal.throwIfAborted()
+    await submit("play", data, cookie, signal)
   }
 
   return { observe, stop }

@@ -55,7 +55,9 @@
 
 均衡器对话框可打开，但 Web 开关与频段不可操作。全屏频谱有 Web Audio 组件，设置入口只对 Electron 开放。README 列出的 PWA 在该快照中未找到可安装清单或服务工作线程。浏览器增强若实现这些能力，验收应独立记录。
 
-## API 合同
+## 参考项目 API 合同
+
+下表记录参考项目快照使用的历史接口。
 
 开发默认同源 `/api/netease`，生产由参考项目的 `VITE_API_URL` 配置，示例也是同源路径；`VITE_WEB_PORT=14558`，`VITE_SERVER_PORT=25884`。上游 Docker 的 Nginx 把前缀移除，转给 3000 端口的 `@neteasecloudmusicapienhanced/api`，依赖声明为 `^4.40.1`。原生 Fastify 适配同一包并直接回传 `result.body`。Web 客户端按端点处理 `data`、`result`、`songs`、`playlist` 等字段，不套一层通用成功对象。HTTP 与响应体 `code` 都可能表达失败。动态请求有 `timestamp`，登录流程使用 `noCookie`。原请求使用 credentials 模式，超时 15 秒，网络超时有失败提示。上传需正确转发 multipart 边界。避免对可能已生效的写请求自动重试。部署时使用同源代理或经过验证的 CORS 配置。
 
@@ -72,6 +74,17 @@
 | 评论 | `/comment/new` 传 `id,type,pageNo,pageSize,sortType,cursor`，时间排序需传上一页尾时间或服务响应游标。热门 `/comment/hot`，交互 `/resource/like`、`/hug/comment`、`/comment/hug/list`。类型 0 至 7 依次为歌曲、MV、歌单、专辑、播客节目、视频、动态、播客。 |
 | 云盘 | `/user/cloud`、`/user/cloud/del`、`/cloud/match`（`uid,sid,asid`）、POST `/cloud/import`（`id,song,fileType,fileSize,bitrate,md5,artist,album`），浏览器文件上传可用 POST `/cloud` multipart 字段 `songFile`。 |
 | 其他协议 | Last.fm 独立授权和 API（`auth.getToken`、`auth.getSession`、`track.updateNowPlaying`、`track.scrobble`）；流媒体用各服务器自有 HTTP 下载、播放和图像接口。 |
+
+### 本项目 Next.js 接口
+
+浏览器使用同源 `/api/netease`，由 Next.js 转发到网易云。下列操作的请求顺序和数据处理由浏览器负责。浏览器与 Next.js 接口一起发布，确保使用相同的请求合同。[完整接口清单](netease-api-parity.md)
+
+| 操作 | 本项目调用方式 |
+| --- | --- |
+| 加载歌单 | 每次加载调用一次 `/playlist/detail`，复用已返回的曲目。剩余 ID 每批最多 500 个，通过 POST `/song/detail/eapi` 查询，表单字段 `ids` 使用逗号分隔。每批对应一次 EAPI 上游请求，浏览器按 `playlist.trackIds` 顺序组装曲目。旧的组合接口 `/playlist/track/all` 已移除。通用歌曲详情仍使用 WEAPI `/song/detail`。 |
+| 增删歌单曲目 | POST `/playlist/tracks` 传 `pid`、`tracks` 和 `op`。首次请求被 Axios 判为失败且上游响应体含数字 `code: 512` 时，服务端仅重试一次，在重试请求内重复曲目 ID 列表，并返回重试的状态和响应体。首次请求被接受时保留 `{ status, body }`。 |
+| 导入云盘 | 读取 `/song/url/v1` 的文件元数据，POST `/cloud/import/check` 传 `md5`、`bitrate`（kbps）、`fileSize` 和可选的 `id`。校验成功后从 `data.songId` 取上游返回的歌曲 ID，再 POST `/cloud/import`，传 `songId`、`bitrate`、`song`、`fileType`，可选 `artist`、`album`。校验失败或缺少有效歌曲 ID 时停止导入。浏览器处理导入结果中的 `data.failed`。两次 POST 都要求表单 `cookie` 字段包含非空的 `MUSIC_U`，缺失时直接返回 HTTP 401。账号权限由网易云判断。目前仅通过测试桩验证写入流程。 |
+| 网易云听歌打卡 | 达到播放阈值后依次 POST `/scrobble`，先传 `action=startplay`，成功后再传 `action=play`。两次都传 `id` 与 `sourceid`，`play` 另传整数秒 `time`。每次请求对应一条 EAPI 日志并返回上游结果。 |
 
 ## 本机持久化
 

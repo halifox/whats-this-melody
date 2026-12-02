@@ -13,11 +13,6 @@ function withCookie({ data, headers }: AxiosResponse<unknown>) {
   return { ...body, cookie: (headers as AxiosHeaders).getSetCookie().join(";") }
 }
 
-function normalizeAvatarId(body: unknown) {
-  if (body === undefined) return body
-  return JSON.parse(JSON.stringify(body).replace(/"avatarImgId_str":/g, '"avatarImgIdStr":')) as unknown
-}
-
 export const accountEndpoints: Record<string, RequestEndpoint> = {
   "/login/qr/key": describeRequest("/api/login/qrcode/unikey", "eapi",
     () => ({ type: 3 }), ({ data }) => ({ data, code: 200 })),
@@ -45,7 +40,7 @@ export const accountEndpoints: Record<string, RequestEndpoint> = {
       },
       protocol: { protocol: "weapi" },
       mapBody: (response) => bodyCode(response.data) === 200
-        ? normalizeAvatarId(withCookie(response))
+        ? withCookie(response)
         : response.data,
     }
   },
@@ -80,8 +75,6 @@ export const accountEndpoints: Record<string, RequestEndpoint> = {
       path: `/api/v1/user/detail/${uid}`,
       data: {},
       protocol: { protocol: "weapi" },
-      mapBody: ({ data }) => normalizeAvatarId(data),
-      mapErrorBody: normalizeAvatarId,
     }
   },
 

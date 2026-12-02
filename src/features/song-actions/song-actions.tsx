@@ -1,4 +1,4 @@
-import { QueryClientContext } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useContext, useState } from "react"
 import { Album, AudioLines, Clipboard, Download, Heart, Info, Link2, ListEnd, ListPlus, ListStart, MessageCircle, MoreHorizontal, Play, Search, Trash2, User, Video } from "lucide-react"
 import { useRouter } from "next/navigation"
@@ -15,7 +15,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { LibraryContext } from "@/features/library/library-context"
+import { LibraryContext, useLibrary } from "@/features/library/library-context"
 import { importTrackToCloud } from "@/features/library/library-mutations"
 import { DownloadTracksButton } from "@/features/now-playing/downloads"
 import { usePlayer, type PlayerTrack } from "@/features/player/player-context"
@@ -36,12 +36,31 @@ interface SongActionsProps extends PlaylistActions {
   onDislike?: (track: PlayerTrack) => void | Promise<void>
 }
 
+function CloudImportMenuItem({ track }: { track: PlayerTrack }) {
+  const { requireAccount, getActiveAccount, showNotice } = useLibrary()
+  const queryClient = useQueryClient()
+  const mutation = useMutation({
+    mutationFn: ({ cookie }: { cookie: string; accountId: string }) => importTrackToCloud(track, cookie),
+    retry: false,
+    onSuccess: (_, { accountId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["library", accountId] })
+      showNotice("已导入云盘")
+    },
+    onError: (error) => showNotice(error instanceof Error ? error.message : "操作失败，请重试"),
+  })
+
+  return <DropdownMenuItem disabled={mutation.isPending} onClick={() => {
+    if (!requireAccount()) return
+    const account = getActiveAccount()
+    if (account) mutation.mutate({ cookie: account.cookie, accountId: account.profile.id })
+  }}><ListPlus />导入至云盘</DropdownMenuItem>
+}
+
 export function SongActions({
   track, onAddToPlaylist, onRemoveFromPlaylist, onImportToCloud, onMatchCloudTrack, onDislike,
 }: SongActionsProps) {
   const player = usePlayer()
   const library = useContext(LibraryContext)
-  const queryClient = useContext(QueryClientContext)
   const router = useRouter()
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [feedback, setFeedback] = useState("")
@@ -73,14 +92,6 @@ export function SongActions({
     } catch (error) {
       updateFeedback(error instanceof Error ? error.message : "操作失败，请重试")
     }
-  }
-
-  async function cloudImport() {
-    if (onImportToCloud) return onImportToCloud(track)
-    if (!library?.requireAccount()) return
-    await importTrackToCloud(track)
-    void queryClient?.invalidateQueries({ queryKey: ["library", library.profile?.id] })
-    updateFeedback("已导入云盘")
   }
 
   function goTo(path: string, params: Record<string, string>) {
@@ -127,7 +138,9 @@ export function SongActions({
             <DropdownMenuItem onClick={() => { void copy(trackInfo(track), "已复制歌曲信息") }}><Clipboard />复制歌曲信息</DropdownMenuItem>
             {catalogTrack && <DropdownMenuItem onClick={() => { void copy(trackShareUrl(track, getPreferences().shareUrlFormat), "已复制分享链接") }}><Link2 />复制分享链接</DropdownMenuItem>}
             {(catalogTrack || track.url) && <DropdownMenuItem onClick={() => setDownloadOpen(true)}><Download />下载歌曲</DropdownMenuItem>}
-            {song && !onMatchCloudTrack && (onImportToCloud || library?.canManageLibrary) && <DropdownMenuItem onClick={() => { void run(cloudImport) }}><ListPlus />导入至云盘</DropdownMenuItem>}
+            {song && !onMatchCloudTrack && (onImportToCloud
+              ? <DropdownMenuItem onClick={() => { void run(() => onImportToCloud(track)) }}><ListPlus />导入至云盘</DropdownMenuItem>
+              : library?.canManageLibrary && <CloudImportMenuItem track={track} />)}
             {onMatchCloudTrack && <DropdownMenuItem onClick={() => { void run(() => onMatchCloudTrack(track)) }}><AudioLines />纠正云盘歌曲</DropdownMenuItem>}
           </DropdownMenuGroup>
         </DropdownMenuContent>

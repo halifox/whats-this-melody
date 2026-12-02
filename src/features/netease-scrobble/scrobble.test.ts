@@ -32,13 +32,15 @@ describe("listening check-in", () => {
     sample(35000, { position: 17, seekRevision: 1 })
     expect(submit).not.toHaveBeenCalled()
     sample(36000, { position: 18, seekRevision: 1 })
-    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
-    expect(submit).toHaveBeenLastCalledWith({ id: "42", sourceid: "256", time: 4 }, "test", expect.any(AbortSignal))
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+    const data = { id: "42", sourceid: "256", time: 4 }
+    expect(submit).toHaveBeenNthCalledWith(1, "startplay", data, "test", expect.any(AbortSignal))
+    expect(submit).toHaveBeenNthCalledWith(2, "play", data, "test", submit.mock.calls[0][3])
     sample(37000, { position: 19, seekRevision: 1 })
-    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledTimes(2)
 
     for (let position = 0; position <= 4; position++) sample(40000 + position * 1000, { playbackId: 2, position })
-    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(4))
   })
 
   it("resets on account change and excludes guests, FM, podcasts, non-playlist tracks and streaming", () => {
@@ -78,32 +80,87 @@ describe("listening check-in", () => {
     expect(submit).toHaveBeenCalledTimes(3)
     tracker.observe({ ...first, position: 5 }, config, 71000)
     expect(submit).toHaveBeenCalledTimes(3)
+    expect(submit.mock.calls.map(([action]) => action)).toEqual(["startplay", "startplay", "startplay"])
+  })
+
+  it("gates play on startplay success and retries a rejected play without repeating startplay", async () => {
+    vi.stubGlobal("location", new URL("https://music.example"))
+    const actions: (string | null)[] = []
+    const codes = [403, 200, 429, 200]
+    vi.stubGlobal("fetch", async (request: Request) => {
+      const form = new URLSearchParams(await request.text())
+      actions.push(form.get("action"))
+      return Response.json({ code: codes.shift() })
+    })
+    const tracker = createScrobbleTracker()
+    const config = { account: "acct", cookie: "test", ratio: 100, seconds: 1 }
+    tracker.observe(first, config, 0)
+    await tracker.observe({ ...first, position: 1 }, config, 1000)
+    tracker.observe({ ...first, position: 2 }, config, 2000)
+    expect(actions).toEqual(["startplay"])
+    await tracker.observe({ ...first, position: 3 }, config, 11000)
+    expect(actions).toEqual(["startplay", "startplay", "play"])
+    await tracker.observe({ ...first, position: 4 }, config, 31000)
+    expect(actions).toEqual(["startplay", "startplay", "play", "play"])
+  })
+
+  it("cancels the sequence when the playback session stops during startplay", async () => {
+    const submit = vi.fn<() => Promise<void>>().mockImplementation(async () => { tracker.stop() })
+    const tracker = createScrobbleTracker(submit)
+    const config = { account: "acct", cookie: "test", ratio: 100, seconds: 1 }
+    tracker.observe(first, config, 0)
+    await tracker.observe({ ...first, position: 1 }, config, 1000)
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+
+  it("aborts startplay when disabled and preserves listening progress for re-enabling", async () => {
+    const submit = vi.fn<typeof submitScrobble>()
+      .mockResolvedValue(undefined)
+      .mockImplementationOnce((_action, _data, _cookie, signal) => new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+      }))
+    const tracker = createScrobbleTracker(submit)
+    const config = { account: "acct", cookie: "test", ratio: 100, seconds: 2 }
+    tracker.observe(first, config, 0)
+    const attempt = tracker.observe({ ...first, position: 2 }, config, 2000)
+    tracker.observe({ ...first, position: 3 }, { ...config, enabled: false }, 3000)
+    expect(submit.mock.calls[0][3].aborted).toBe(true)
+    await attempt
+    expect(submit.mock.calls.map(([action]) => action)).toEqual(["startplay"])
+
+    tracker.observe({ ...first, position: 5 }, config, 5000)
+    await tracker.observe({ ...first, position: 6 }, config, 6000)
+    expect(submit.mock.calls.map(([action, data]) => [action, data.time])).toEqual([
+      ["startplay", 2], ["startplay", 3], ["play", 3],
+    ])
   })
 })
 
 describe("check-in API", () => {
-  it("uses the original endpoint and account credential and validates both response levels", async () => {
+  it("sends each stage as a form with the explicit account credential and validates its response", async () => {
     vi.stubGlobal("location", new URL("https://music.example"))
     const fetch = vi.fn<(request: Request) => Promise<Response>>()
     vi.stubGlobal("fetch", fetch)
     const data = { id: "42", sourceid: "256", time: 50 }
     const controller = new AbortController()
     const { signal } = controller
-    fetch.mockResolvedValueOnce(Response.json({ code: 200, details: { startplay: { code: 200 }, play: { code: 200 } } }))
-    await expect(submitScrobble(data, "MUSIC_U=fixture", signal)).resolves.toBeUndefined()
-    const request = new URL(fetch.mock.calls[0][0].url)
-    expect(request.pathname).toMatch(/\/scrobble$/)
-    expect(Object.fromEntries(request.searchParams)).toMatchObject({ id: "42", sourceid: "256", time: "50" })
-    expect(request.searchParams.has("cookie")).toBe(false)
-    expect(fetch.mock.calls[0][0].method).toBe("POST")
-    expect(new URLSearchParams(await fetch.mock.calls[0][0].text()).get("cookie")).toBe("MUSIC_U=fixture")
+    fetch.mockImplementation(async () => Response.json({ code: 200 }))
+    for (const [index, action] of (["startplay", "play"] as const).entries()) {
+      await expect(submitScrobble(action, data, "MUSIC_U=fixture", signal)).resolves.toBeUndefined()
+      const [request] = fetch.mock.calls[index]
+      const url = new URL(request.url)
+      expect(url.pathname).toBe("/api/netease/scrobble")
+      expect(url.searchParams.has("cookie")).toBe(false)
+      expect(request.method).toBe("POST")
+      expect(Object.fromEntries(new URLSearchParams(await request.text()))).toEqual({
+        action, id: "42", sourceid: "256", cookie: "MUSIC_U=fixture", ...(action === "play" && { time: "50" }),
+      })
+    }
 
-    fetch.mockResolvedValueOnce(Response.json({ code: 200, details: { play: { code: 403 } } }))
-    await expect(submitScrobble(data, "test", signal)).rejects.toThrow("听歌打卡失败")
-    fetch.mockResolvedValueOnce(Response.json({ code: 403 }))
-    await expect(submitScrobble(data, "test", signal)).rejects.toThrow("听歌打卡失败")
+    fetch.mockResolvedValueOnce(Response.json({ code: 403, msg: "听歌打卡失败" }))
+    await expect(submitScrobble("startplay", data, "test", signal)).rejects.toThrow("听歌打卡失败")
     controller.abort()
-    await expect(submitScrobble(data, "test", signal)).rejects.toMatchObject({ name: "AbortError" })
+    await expect(submitScrobble("play", data, "test", signal)).rejects.toMatchObject({ name: "AbortError" })
     expect(fetch).toHaveBeenCalledTimes(3)
   })
 })

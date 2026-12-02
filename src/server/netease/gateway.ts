@@ -3,7 +3,7 @@ import { isIP } from "node:net"
 
 import { isAxiosError } from "axios"
 
-import type { EndpointInput, EndpointWorkflow } from "./endpoint"
+import type { EndpointInput, EndpointRequest, EndpointResult, RequestEndpoint } from "./endpoint"
 import { UpstreamTransportError } from "./transport"
 
 const upstreamTimeout = 14_000
@@ -26,6 +26,7 @@ const bodyOnlyFields = new Map([
   ["/captcha/verify", ["phone", "captcha"]],
   ["/login/cellphone", ["phone", "captcha", "password", "md5_password", "sca"]],
 ])
+const postOnlyPaths = new Set(["/cloud/import/check", "/cloud/import", "/scrobble"])
 
 class RequestBodyTooLarge extends Error {}
 
@@ -84,10 +85,6 @@ function endpointResponse(body: unknown, status: number) {
   return json(body, canSendBody ? status : 502)
 }
 
-function failure(status: number, message: string) {
-  return json({ code: status, message }, status)
-}
-
 async function readInput(request: Request, query: URLSearchParams, signal: AbortSignal): Promise<EndpointInput> {
   const params: EndpointInput["params"] = Object.create(null)
   const files: EndpointInput["files"] = Object.create(null)
@@ -139,13 +136,25 @@ async function readInput(request: Request, query: URLSearchParams, signal: Abort
   return { params, files, cookie: cookie || undefined, clientIp, signal }
 }
 
+function failure(status: number, message: string) {
+  return json({ code: status, message }, status)
+}
+
+type DispatchRequest = (upstream: EndpointRequest, input: EndpointInput) => Promise<EndpointResult>
+
 export async function handleNeteaseRequest(
   request: Request,
   path: string,
-  execute: EndpointWorkflow | undefined,
+  describe: RequestEndpoint | undefined,
+  dispatch: DispatchRequest,
   timeout = upstreamTimeout,
 ) {
-  if (!execute) return failure(404, "网易云音乐接口不存在")
+  if (!describe) return failure(404, "网易云音乐接口不存在")
+  if (postOnlyPaths.has(path) && request.method !== "POST") {
+    const response = failure(405, "此网易云音乐接口需要使用 POST")
+    response.headers.set("Allow", "POST")
+    return response
+  }
 
   const query = new URL(request.url).searchParams
   if (bodyOnlyFields.get(path)?.some((name) => query.has(name))) {
@@ -166,7 +175,8 @@ export async function handleNeteaseRequest(
 
   try {
     signal.throwIfAborted()
-    const result = await execute(input)
+    const upstream = describe(input)
+    const result = "path" in upstream ? await dispatch(upstream, input) : upstream
     return endpointResponse(result.body, result.status)
   } catch (error) {
     if (deadline.aborted) return failure(504, "网易云音乐请求超时")

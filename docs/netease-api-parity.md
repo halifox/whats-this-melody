@@ -6,11 +6,11 @@ The original SPlayer-Server lockfile resolves `@neteasecloudmusicapienhanced/api
 sha512-RUpVnxUCkeEt0yYeElc+UvCXqucikI/PIlJaLj18FlwHQ8X9wk4QkM/h7C+qePC97COMODcmgRXKgWO94YLuWA==
 ```
 
-The source is stored locally under `.reference/NeteaseCloudMusicApiEnhanced`. Preserve the upstream MIT license with any source-derived code. The list below records **94 frontend routes** confirmed against that archive. Crypto modes describe the upstream request from the server to NetEase. The stock `util/config.json` sets `APP_CONF.encrypt` to true, so modules using the default mode select EAPI.
+The source is stored locally under `.reference/NeteaseCloudMusicApiEnhanced`. Preserve the upstream MIT license with any source-derived code. The route inventory below describes this app's Next.js API, using the archive as the upstream reference. Crypto modes describe the server request to NetEase. The reference's `util/config.json` sets `APP_CONF.encrypt` to true, so modules using the default mode select EAPI.
 
 ## Routes
 
-Paths are relative to `/api/netease`. Each route maps to a module named by replacing path segments with underscore separators and appending `.js`. The public names `/personal_fm` and `/fm_trash` retain their underscores. The inventory includes endpoints chosen by library collection and subscription maps, catalog filters, quality selection and the runtime video type.
+Paths are relative to `/api/netease`. In the Enhanced reference, module filenames generally use underscores in place of path separators. The browser request contract below covers the app-specific mappings for playlist details, cloud import, and scrobbling. The public names `/personal_fm` and `/fm_trash` retain their underscores. The inventory includes endpoints chosen by library collection and subscription maps, catalog filters, quality selection and the runtime video type.
 
 | Feature | Upstream crypto | Frontend paths |
 | --- | --- | --- |
@@ -20,7 +20,8 @@ Paths are relative to `/api/netease`. Each route maps to a module named by repla
 | Home and discovery | Default | `/mv/all` |
 | Home and discovery | EAPI | `/playlist/catlist` |
 | Catalog details | WEAPI | `/album`, `/album/detail/dynamic`, `/artist/album`, `/artist/mv`, `/song/detail` |
-| Catalog details | Default | `/artist/detail`, `/artist/songs`, `/playlist/detail`, `/playlist/track/all` |
+| Catalog details | Default | `/artist/detail`, `/artist/songs`, `/playlist/detail` |
+| Catalog details | EAPI | `/song/detail/eapi` |
 | Song wiki | Default | `/song/wiki/summary`, `/music/first/listen/info`, `/sheet/list`, `/sheet/preview` |
 | Playback and downloads | Default | `/song/music/detail`, `/song/url`, `/song/download/url/v1`, `/song/dynamic/cover`, `/lyric/new` |
 | Playback and downloads | XEAPI | `/song/url/v1` |
@@ -36,15 +37,18 @@ Paths are relative to `/api/netease`. Each route maps to a module named by repla
 | Playlist editing | WEAPI | `/playlist/create`, `/playlist/delete` |
 | Playlist editing | Default | `/playlist/update`, `/playlist/privacy`, `/playlist/tracks`, `/song/order/update` |
 | Cloud and scrobbling | WEAPI | `/user/cloud`, `/user/cloud/del`, `/cloud/match` |
-| Cloud and scrobbling | Default | `/cloud/import` |
-| Cloud and scrobbling | EAPI | `/scrobble` |
+| Cloud and scrobbling | EAPI | `/cloud/import/check`, `/cloud/import`, `/scrobble` |
 
 ## Browser request contract
 
 - The Next.js gateway supports GET and POST and returns `Cache-Control: no-store`. The browser sends `credentials: omit` and places authenticated session values in the URL-encoded or multipart `cookie` form field. Explicit cookie strings take precedence, including on requests marked `noCookie`. An explicit empty cookie suppresses the active account.
-- The client explicitly sends POST for `/song/detail` with form field `ids` for batch detail, `/playlist/tracks` with `pid`, `tracks` and `op`, and `/song/order/update` with playlist and ordered song IDs. The client also POSTs to `/cloud/import`, with input values in the query string and the session cookie in the form body. Preserve input from both query and body, with body values taking precedence on collisions. The single-song detail path can send the same `ids` field in GET.
+- The client reads `/playlist/detail` once per playlist load, reuses embedded tracks, and requests missing IDs in batches of up to 500. Each batch sends POST `/song/detail/eapi` with comma-separated IDs in the `ids` form field and maps to one EAPI request to `/api/v3/song/detail`. The client assembles the results in `playlist.trackIds` order. The previous composite route `/playlist/track/all` has been removed. General song details use WEAPI `/song/detail`, with `ids` in the POST form for batch detail or the GET query for single-song detail.
+- The client sends POST `/playlist/tracks` with `pid`, `tracks`, and `op`, and POST `/song/order/update` with `pid` and a JSON array string in `ids`. `/playlist/tracks` wraps accepted first responses in HTTP 200 with `{ status, body }`. If Axios rejects the first response and its body contains numeric `code: 512`, the gateway makes one retry on the same upstream path with the ID list repeated and returns that attempt's status and body.
+- Cloud import reads the source file metadata from `/song/url/v1`, then sends POST `/cloud/import/check` with form fields `md5`, `bitrate` (kbps), `fileSize`, and `id` when available. The check maps the upstream song ID to `data.songId` as a string on success. The client requires a usable song ID before sending POST `/cloud/import` with `songId`, `bitrate`, `song`, and `fileType` in the form. Optional `artist` and `album` default to `未知`. Each POST requires a nonblank `MUSIC_U` in the `cookie` form field and returns HTTP 401 before forwarding if it is missing. NetEase evaluates account permissions. Each authenticated POST maps to one upstream request.
+- At the playback threshold, the client sends POST `/scrobble` with `action=startplay`. After it succeeds, the client sends POST `/scrobble` with `action=play`. Both forms include `id` and `sourceid`, and `play` also includes `time` in integer seconds. Each POST sends one EAPI log and returns its upstream response. If `play` fails, the client can retry that stage after a delay while retaining the successful `startplay` result for the current playback.
+- The gateway accepts input from both the query and body, with body values taking precedence on collisions.
 - Anonymous browsing and UID mode retain public reads. QR, country codes, SMS and phone authentication exclude the active account. QR polling sends its key in an anonymous POST body. SMS delivery, SMS verification and phone login send phone and verification fields in anonymous POST bodies. Session verification, refresh and logout can carry an explicit session independently of the active account.
-- Preserve HTTP status and the endpoint's JSON shape. Catalog requests reject numeric application codes besides 0 and 200. Library requests validate the application result, including the nested result returned by `/playlist/tracks`. QR polling consumes codes 800–803 as JSON in successful HTTP responses. Login and refresh read the cookie string in the JSON body. The gateway leaves browser cookie storage untouched.
+- The gateway preserves upstream HTTP status and JSON unless the route defines its own response mapping. Catalog requests reject numeric application codes besides 0 and 200. Library requests validate the application result, including the nested result returned by `/playlist/tracks`. QR polling consumes codes 800–803 as JSON in successful HTTP responses. Login and refresh read the cookie string in the JSON body. The gateway leaves browser cookie storage untouched.
 - Keep `timestamp` passthrough, caller cancellation and the 15-second browser deadline. IP settings emit `realIP` when specified and `randomCNIP=true` for the automatic setting.
 
 ## Feature verification
@@ -56,11 +60,13 @@ Paths are relative to `/api/netease`. Each route maps to a module named by repla
 | Playback | Read quality metadata under `data`; resolve Dolby through `/song/url` with `br=999000` and `immerseType=c51`, and other levels through `/song/url/v1`. Preserve `data[0].url`, `freeTrialInfo` and track file metadata. The download variant reads `data.url` and `data.type`. Animated covers read `data.videoPlayUrl`; lyrics consume original, translated and enhanced lyric fields. |
 | Video, radio and comments | Preserve video IDs as strings. MV detail and stats send `mvid`, whereas regular video detail and stats send `id` and `vid` respectively. Playback variants share `id` and use different resolution inputs. Support radio program pagination and `program` detail. Comments depend on cursor pagination, `hotComments`, mutation result codes and the nested hug count. |
 | Account and collections | Verify QR methods, SMS and phone login, explicit-cookie verification and refresh, and UID-only public profile and playlist reads. Keep `playlist` for user playlists, `djRadios` for subscribed radio and `data` for other collections. Preserve `data.dailySongs` and heartbeat's `data` queue. |
-| Playlist, favorites and cloud | Exercise subscription and editing operations with a signed-in account. Track editing preserves the upstream nested success result. Cloud reads preserve `data`, `count`, `size`, `maxSize`, and `hasMore`. Import resolves the file metadata from the playback URL and checks `data.failed` after the import call. |
-| FM and scrobbling | FM reads `data`; moving the playing track to trash preserves the mutation result code. Scrobbling consumes the top-level request code and the optional stages under `details.startplay` and `details.play`. |
+| Playlist, favorites and cloud | Verify playlist display and play-all order across detail batches. Exercise subscription and editing with a signed-in account and check the nested success result for track editing. Cloud reads preserve `data`, `count`, `size`, `maxSize`, and `hasMore`. Verify the import receives the song ID returned by the check and handles `data.failed`. |
+| FM and scrobbling | FM reads `data`. Moving the playing track to trash preserves the mutation result code. Verify the order of the scrobble requests and the result code from each upstream response. |
 
 ## Transport verification and gaps
 
+- Cloud import writes were verified with fixtures. Live writes against an authorized NetEase account remain unverified.
+- Release the browser bundle and `/api/netease` handler together so playlist loads, cloud imports, and scrobbling use matching request contracts.
 - The Enhanced transport reference is in `util/option.js`, `util/request.js`, `util/crypto.js`, `util/index.js` and `util/config.json`. XEAPI in the Next.js transport uses the upstream public key and fresh per-request key material. Live playback URL resolution succeeded through `/song/url/v1`. Reuse of a negotiated account session is outside the current implementation.
 - The Next.js gateway sends playlist subscription as an authenticated EAPI request. Enhanced 4.40.1 includes token-aware handling through an SDK that executes in an emulated browser. That challenge handling is outside the current implementation. Playlist subscription with a real account remains unverified when the upstream service requires the challenge.
 

@@ -1,5 +1,5 @@
-import { describeRequest, neteaseConfig, upstreamResult, type Endpoint, type EndpointInput, type EndpointWorkflow, type RequestEndpoint } from './endpoint'
-import { neteaseAxios as axios } from './transport'
+import { describeRequest, type EndpointInput, type RequestEndpoint } from './endpoint'
+import type { UpstreamProtocol } from './transport'
 
 type Params = EndpointInput['params']
 type Data = Record<string, string | number | boolean | undefined>
@@ -15,44 +15,21 @@ function readById(path: string, data: (params: Params) => Data = () => ({})): Re
   }
 }
 
-function playlistDetail({ id, s }: Params): Data {
-  return { id, n: 100000, s: s || 8 }
+const decimalId = /^(?:0|[1-9]\d*)$/
+
+const playlistDetail: RequestEndpoint = ({ params: { id, s } }) => {
+  if (!id || !decimalId.test(id)) return invalidId()
+  return { path: '/api/v6/playlist/detail', data: { id, n: 100000, s: s || 8 }, protocol: { protocol: 'eapi', preserveResourceIds: true } }
 }
 
-function decimalId(value: unknown): value is string | number | bigint {
-  return (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint')
-    && /^(?:0|[1-9]\d*)$/.test(String(value))
-}
-
-function songIds(ids: (string | number | bigint)[]) {
-  // Serialize decimal IDs as JSON numbers without a lossy Number conversion.
-  return '[' + ids.map((id) => `{"id":${id}}`).join(',') + ']'
-}
-
-const allPlaylistTracks: EndpointWorkflow = async (input) => {
-  const { params } = input
-  const config = neteaseConfig(input, { protocol: 'eapi' })
-  const playlist = await axios.post<{ playlist?: { trackIds?: { id: unknown }[] } } | null>(
-    '/api/v6/playlist/detail', playlistDetail(params), config,
-  )
-  const tracks = playlist.data?.playlist?.trackIds
-  if (!Array.isArray(tracks)) return upstreamResult(playlist)
-
-  const offset = Number.parseInt(params.offset ?? '') || 0
-  const limit = Number.parseInt(params.limit ?? '') || 1000
-  const ids = tracks.slice(offset, offset + limit).map((track) => track.id).filter(decimalId)
-  return upstreamResult(await axios.post<unknown>('/api/v3/song/detail', { c: songIds(ids) }, config))
-}
-
-const songDetail: RequestEndpoint = ({ params }) => {
-  const ids = params.ids?.trim().split(/\s*,\s*/)
-  if (!ids?.every(decimalId)) return invalidId()
-  return { path: '/api/v3/song/detail', data: { c: songIds(ids) }, protocol: { protocol: 'weapi' } }
-}
-
-function normalizeAvatarIds(body: unknown) {
-  if (body === undefined) return body
-  return JSON.parse(JSON.stringify(body).replace(/"avatarImgId_str":/g, '"avatarImgIdStr":')) as unknown
+function songDetail(protocol: UpstreamProtocol, preserveResourceIds?: boolean): RequestEndpoint {
+  return ({ params }) => {
+    const ids = params.ids?.trim().split(/\s*,\s*/)
+    if (!ids?.every((id) => decimalId.test(id))) return invalidId()
+    // Serialize decimal IDs as JSON numbers without a lossy Number conversion.
+    const c = '[' + ids.map((id) => `{"id":${id}}`).join(',') + ']'
+    return { path: '/api/v3/song/detail', data: { c }, protocol: { protocol, ...(preserveResourceIds && { preserveResourceIds }) } }
+  }
 }
 
 export const catalogEndpoints = {
@@ -102,23 +79,19 @@ export const catalogEndpoints = {
   })),
   '/toplist': describeRequest('/api/toplist'),
   '/toplist/detail': describeRequest('/api/toplist/detail', 'weapi'),
-  '/playlist/detail': describeRequest('/api/v6/playlist/detail', 'eapi', playlistDetail),
-  '/playlist/track/all': allPlaylistTracks,
+  '/playlist/detail': playlistDetail,
   '/playlist/catlist': describeRequest('/api/playlist/catalogue'),
   '/playlist/highquality/tags': describeRequest('/api/playlist/highquality/tags', 'weapi'),
-  '/top/playlist': ({ params: { cat, order, limit, offset } }) => ({
-    path: '/api/playlist/list',
-    data: { cat: cat || '全部', order: order || 'hot', limit: limit || 50, offset: offset || 0, total: true },
-    protocol: { protocol: 'weapi' },
-    mapBody: ({ data }) => normalizeAvatarIds(data),
-    mapErrorBody: normalizeAvatarIds,
-  }),
+  '/top/playlist': describeRequest('/api/playlist/list', 'weapi', ({ cat, order, limit, offset }) => ({
+    cat: cat || '全部', order: order || 'hot', limit: limit || 50, offset: offset || 0, total: true,
+  })),
   '/top/playlist/highquality': describeRequest('/api/playlist/highquality/list', 'weapi', ({ cat, limit, before }) => ({
     cat: cat || '全部', limit: limit || 50, lasttime: before || 0, total: true,
   })),
-  '/song/detail': songDetail,
+  '/song/detail': songDetail('weapi'),
+  '/song/detail/eapi': songDetail('eapi', true),
   '/song/wiki/summary': describeRequest('/api/song/play/about/block/page', 'eapi', ({ id }) => ({ songId: id })),
   '/music/first/listen/info': describeRequest('/api/content/activity/music/first/listen/info', 'eapi', ({ id }) => ({ songId: id })),
   '/sheet/list': describeRequest('/api/music/sheet/list/v1', 'eapi', ({ id, ab }) => ({ id, abTest: ab || 'b' })),
   '/sheet/preview': describeRequest('/api/music/sheet/preview/info', 'eapi', ({ id }) => ({ id })),
-} satisfies Record<string, Endpoint>
+} satisfies Record<string, RequestEndpoint>

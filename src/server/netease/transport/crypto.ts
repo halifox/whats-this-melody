@@ -80,12 +80,12 @@ export function decodeXeapiPublicKey(ciphertext: string): XeapiPublicKey {
   return key;
 }
 
-export function decodeEncryptedBody(ciphertext: Buffer): unknown {
+export function decodeEncryptedBody(ciphertext: Buffer, reviver?: Parameters<typeof JSON.parse>[1]): unknown {
   const decoded = decryptEcb(eapiKey, ciphertext);
   const plain = decoded[0] === 0x1f && decoded[1] === 0x8b
     ? gunzipSync(decoded, { maxOutputLength: 32 * 1024 * 1024 })
     : decoded;
-  return JSON.parse(plain.toString('utf8'));
+  return JSON.parse(plain.toString('utf8'), reviver);
 }
 
 function wrapXeapiBody(ciphertext: Buffer): Buffer {

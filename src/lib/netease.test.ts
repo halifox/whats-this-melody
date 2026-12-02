@@ -152,17 +152,32 @@ test.each(["jymaster", "sky", "jyeffect", "vivid", "jysurround"] as const)(
 test("keeps supported Dolby available and converts the old spatial preference to vivid", async () => {
   const fetch = vi.fn<(request: Request) => Promise<Response>>()
     .mockImplementationOnce(async () => Response.json({ data: { db: { br: 999000 } } }))
-    .mockImplementation(async () => Response.json({ data: [{ url: "https://audio.example.test/song.flac" }] }))
+    .mockImplementationOnce(async () => Response.json({ data: [
+      { id: 10, url: "https://audio.example.test/different-song.flac" },
+      { id: 9, url: "https://audio.example.test/song.flac" },
+    ] }))
+    .mockImplementationOnce(async () => Response.json({ data: [{ url: "https://audio.example.test/song.flac" }] }))
   vi.stubGlobal("fetch", fetch)
   const track = { id: "9", title: "原版录音", artists: [] }
-  await resolveNeteaseUrl(track, { level: "dolby", disableAiAudio: true })
-  await resolveNeteaseUrl(track, { level: "jysurround" })
+  await expect(resolveNeteaseUrl(track, { level: "dolby", disableAiAudio: true }))
+    .resolves.toBe("https://audio.example.test/song.flac")
+  await expect(resolveNeteaseUrl(track, { level: "jysurround" }))
+    .resolves.toBe("https://audio.example.test/song.flac")
 
   const [check, dolby, vivid] = fetch.mock.calls.map(([request]) => new URL(request.url))
   expect(check.pathname).toBe("/api/netease/song/music/detail")
   expect(dolby.pathname).toBe("/api/netease/song/url")
   expect(dolby.searchParams.get("immerseType")).toBe("c51")
   expect(vivid.searchParams.get("level")).toBe("vivid")
+})
+
+test("rejects a sole playback URL for a different song", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () =>
+    Response.json({ data: [{ id: 10, url: "https://audio.example.test/different-song.flac" }] }),
+  ))
+
+  await expect(resolveNeteaseUrl({ id: "9", title: "原版录音", artists: [] }))
+    .rejects.toThrow("这首歌暂无可用的播放地址")
 })
 
 test("maps NetEase alternate titles and keeps Dolby quality when AI metadata is excluded", () => {

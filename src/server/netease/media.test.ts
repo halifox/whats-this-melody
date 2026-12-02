@@ -19,7 +19,7 @@ beforeEach(() => {
 })
 
 describe("playback", () => {
-  it("keeps legacy bitrate requests ordered without hiding upstream errors", async () => {
+  it("forwards bitrate results and errors in upstream order", async () => {
     request.mockResolvedValueOnce(axiosReply({
       code: 200, data: [{ id: 5, url: null }, { id: 7, url: "https://music.126.net/example" }],
     }))
@@ -27,7 +27,7 @@ describe("playback", () => {
     expect(request).toHaveBeenCalledWith("/api/song/enhance/player/url", {
       ids: '["7","5"]', br: 999000,
     }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "eapi" }), signal }))
-    expect(answer.body).toMatchObject({ data: [{ id: 7 }, { id: 5 }] })
+    expect(answer.body).toMatchObject({ data: [{ id: 5 }, { id: 7 }] })
 
     const failure = { status: 403, body: { code: 403, msg: "restricted" } }
     request.mockRejectedValueOnce(axiosRejection(failure.body, failure.status))

@@ -14,27 +14,32 @@ beforeEach(() => {
   upstream.mockResolvedValue(axiosReply({ code: 200 }))
 })
 
-test('requests playlist tracks in the selected window in upstream order', async () => {
-  const response = { status: 200, body: { code: 200, songs: [{ id: 9 }], privileges: [] } }
-  upstream
-    .mockResolvedValueOnce(axiosReply({
-      playlist: { trackIds: [{ id: 3 }, { id: '9007199254740993' }, { id: 9 }, { id: 6 }] },
-    }))
-    .mockResolvedValueOnce(axiosReply(response.body))
+test('fetches playlist metadata in one EAPI call and preserves upstream fields', async () => {
+  const body = { code: 200, playlist: { trackIds: [{ id: '9007199254740993' }, { id: 9 }] } }
+  upstream.mockResolvedValueOnce(axiosReply(body))
 
-  await expect(call('/playlist/track/all', { id: '17', offset: '1', limit: '2' })).resolves.toEqual(response)
+  await expect(call('/playlist/detail', { id: '17', s: '0' })).resolves.toEqual({ status: 200, body })
   expect(upstream.mock.calls).toEqual([
-    ['/api/v6/playlist/detail', { id: '17', n: 100000, s: 8 }, { signal, neteaseProtocol: { protocol: 'eapi', cookie, clientIp } }],
-    ['/api/v3/song/detail', { c: '[{"id":9007199254740993},{"id":9}]' }, { signal, neteaseProtocol: { protocol: 'eapi', cookie, clientIp } }],
+    ['/api/v6/playlist/detail', { id: '17', n: 100000, s: '0' }, { signal, neteaseProtocol: { protocol: 'eapi', preserveResourceIds: true, cookie, clientIp } }],
   ])
 })
 
-test('passes an upstream playlist error through without requesting song details', async () => {
+test('passes an upstream playlist error through', async () => {
   const response = { status: 403, body: { code: 403, message: 'Private playlist' } }
   upstream.mockRejectedValueOnce(axiosRejection(response.body, response.status))
 
-  await expect(call('/playlist/track/all', { id: '17' })).resolves.toEqual(response)
+  await expect(call('/playlist/detail', { id: '17' })).resolves.toEqual(response)
   expect(upstream).toHaveBeenCalledTimes(1)
+})
+
+test('uses one EAPI request to fetch playlist song details with exact IDs', async () => {
+  const body = { code: 200, songs: [{ id: '9007199254740993' }], privileges: [] }
+  upstream.mockResolvedValueOnce(axiosReply(body))
+
+  await expect(call('/song/detail/eapi', { ids: '9007199254740993,9' })).resolves.toEqual({ status: 200, body })
+  expect(upstream.mock.calls).toEqual([
+    ['/api/v3/song/detail', { c: '[{"id":9007199254740993},{"id":9}]' }, { signal, neteaseProtocol: { protocol: 'eapi', preserveResourceIds: true, cookie, clientIp } }],
+  ])
 })
 
 test('uses WEAPI for direct song detail and preserves IDs from the client', async () => {
@@ -65,11 +70,11 @@ test('uses keyword suggestions for the mobile autocomplete', async () => {
   expect(upstream).toHaveBeenCalledWith('/api/search/suggest/keyword', { s: '周杰伦' }, { signal, neteaseProtocol: { protocol: 'weapi', cookie, clientIp } })
 })
 
-test('normalizes playlist creator avatar ID field names', async () => {
+test('passes through upstream playlist creator avatar ID field names', async () => {
   upstream.mockResolvedValueOnce(axiosReply({ playlists: [{ creator: { avatarImgId_str: '123', nickname: 'avatarImgId_str' } }] }, 200, ['x=y']))
 
   await expect(call('/top/playlist')).resolves.toEqual({
     status: 200,
-    body: { playlists: [{ creator: { avatarImgIdStr: '123', nickname: 'avatarImgId_str' } }] },
+    body: { playlists: [{ creator: { avatarImgId_str: '123', nickname: 'avatarImgId_str' } }] },
   })
 })

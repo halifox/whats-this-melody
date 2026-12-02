@@ -67,24 +67,6 @@ function songUrlData(params: Params) {
   }
 }
 
-const songUrl: RequestEndpoint = ({ params }) => {
-  const ids = (params.id ?? "").split(",")
-  function sortTracks(body: unknown) {
-    const result = body as { data?: Array<{ id: number | string }> } | undefined
-    if (!Array.isArray(result?.data)) return body
-    const data = [...result.data].sort((left, right) => ids.indexOf(String(left.id)) - ids.indexOf(String(right.id)))
-    return { ...result, data }
-  }
-
-  return {
-    path: "/api/song/enhance/player/url",
-    data: { ids: JSON.stringify(ids), br: Number.parseInt(params.br || "999000", 10) },
-    protocol: { protocol: "eapi" },
-    mapBody: ({ data }) => sortTracks(data),
-    mapErrorBody: sortTracks,
-  }
-}
-
 const hotComments: RequestEndpoint = ({ params }) => {
   if (!params.id || !/^[\w-]+$/.test(params.id)) {
     return { status: 400, body: { code: 400, message: "评论资源 ID 无效" } }
@@ -108,7 +90,10 @@ const resourceLike: RequestEndpoint = ({ params }) => ({
 })
 
 export const mediaEndpoints = new Map<string, Endpoint>([
-  ["/song/url", songUrl],
+  ["/song/url", describeRequest("/api/song/enhance/player/url", "eapi", ({ id, br }) => ({
+    ids: JSON.stringify((id ?? "").split(",")),
+    br: Number.parseInt(br || "999000", 10),
+  }))],
   ["/song/url/v1", vividRequest("/api/song/enhance/player/url/v1", songUrlData, "xeapi")],
   ["/song/download/url/v1", vividRequest("/api/song/enhance/download/url/v1", ({ id, level }) => ({
     id, immerseType: "c51", level,

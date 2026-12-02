@@ -60,10 +60,10 @@ async function mountMediaFixtures(page: Page, requests: RecordRequest[]) {
         result = { urls: [{ url: "/fixtures/test-video.mp4" }] }
         break
       case "/playlist/detail":
-        result = { code: 200, playlist: { id: 256, name: "验收听歌歌单", trackCount: 1 } }
-        break
-      case "/playlist/track/all":
-        result = { code: 200, songs: [{ id: 42, name: "验收打卡曲目", dt: 9000 }] }
+        result = { code: 200, playlist: {
+          id: 256, name: "验收听歌歌单", trackCount: 1,
+          tracks: [{ id: 42, name: "验收打卡曲目", dt: 9000 }],
+        } }
         break
       case "/song/url/v1":
         result = { code: 200, data: [{ url: fmAudio }] }
@@ -192,11 +192,17 @@ test("checks in actual playback time for a signed-in playlist track", async ({ p
   const restored = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/netease/likelist")
   await page.goto("/playlist?id=256")
   await restored
-  const requestPromise = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/netease/scrobble")
+  const stages: { method: string; params: URLSearchParams }[] = []
+  await page.route("**/api/netease/scrobble?*", async (route) => {
+    const request = route.request()
+    expect(new URL(request.url()).searchParams.has("cookie")).toBe(false)
+    stages.push({ method: request.method(), params: new URLSearchParams(request.postData() ?? "") })
+    await route.fulfill({ json: { code: 200 } })
+  })
   await page.getByRole("button", { name: "播放 验收打卡曲目", exact: true }).click()
-  const request = await requestPromise
-  const params = new URL(request.url()).searchParams
-  expect(Object.fromEntries(params)).toMatchObject({ id: "42", sourceid: "256", time: "1" })
-  expect(params.has("cookie")).toBe(false)
-  expect(request.method()).toBe("POST")
+  const fields = { id: "42", sourceid: "256", cookie: "MUSIC_U=browser-test-only;os=pc;" }
+  await expect.poll(() => stages.map(({ method, params }) => [method, Object.fromEntries(params)])).toEqual([
+    ["POST", { ...fields, action: "startplay" }],
+    ["POST", { ...fields, action: "play", time: "1" }],
+  ])
 })

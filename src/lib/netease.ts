@@ -126,11 +126,13 @@ export async function resolveNeteaseUrl(track: PlayerTrack, options: NeteasePlay
   }
 
   const dolby = level === "dolby"
-  const { data: response } = await axios.get<{ data?: { url?: string | null; freeTrialInfo?: unknown }[] }>(
+  const { data: response } = await axios.get<{ data?: { id?: EntityId | null; url?: string | null; freeTrialInfo?: unknown }[] }>(
     dolby ? "/song/url" : "/song/url/v1",
     { params: { id: track.id, ...(dolby ? { br: 999000, immerseType: "c51" } : { level }), timestamp: Date.now() }, signal },
   )
-  const song = response.data?.[0]
+  const songs = response.data
+  const song = songs?.find(({ id }) => String(id) === track.id)
+    ?? (songs?.length === 1 && songs[0]?.id == null ? songs[0] : undefined)
   if (!song?.url) throw new Error("这首歌暂无可用的播放地址")
   if (song.freeTrialInfo != null && !allowTrial) throw new Error("这首歌仅提供试听")
 

@@ -54,7 +54,7 @@ test("uses the country selected by the dialog for both SMS operations and phone 
   await expect(call("/captcha/verify", params)).resolves.toMatchObject({ body: { code: 200, data: true } })
   await expect(call("/login/cellphone", params)).resolves.toEqual({
     status: 200,
-    body: { code: 200, profile: { avatarImgIdStr: "123" }, cookie: returnedCookies.join(";") },
+    body: { code: 200, profile: { avatarImgId_str: "123" }, cookie: returnedCookies.join(";") },
   })
   const options = { signal, neteaseProtocol: { protocol: "weapi", clientIp: undefined, cookie: undefined } }
   expect(upstream).toHaveBeenNthCalledWith(1, "/api/sms/captcha/sent", {
@@ -109,7 +109,7 @@ test("looks up public UID and country codes without session cookies", async () =
   upstream.mockResolvedValueOnce(axiosReply(countries))
 
   await expect(call("/user/detail", { uid: "42" })).resolves.toMatchObject({
-    body: { code: 200, profile: { userId: 42, avatarImgIdStr: "123" } },
+    body: { code: 200, profile: { userId: 42, avatarImgId_str: "123" } },
   })
   await expect(call("/countries/code/list", {}, undefined, "203.0.113.17")).resolves.toMatchObject({ body: countries })
   await expect(call("/user/detail", { uid: "../account" })).resolves.toMatchObject({ status: 400 })

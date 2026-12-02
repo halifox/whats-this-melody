@@ -31,6 +31,7 @@ export interface UpstreamProtocolOptions {
   anonymous?: boolean;
   ua?: string;
   encryptResponse?: boolean;
+  preserveResourceIds?: boolean;
   clientIp?: string;
 }
 
@@ -83,6 +84,7 @@ const requestContexts = new WeakMap<AxiosRequestConfig, {
   callerSignal?: AbortSignal;
   timeout: AbortSignal;
   options: Pick<ProtocolOptions, 'protocol' | 'encryptResponse'>;
+  preserveResourceIds: boolean;
 }>();
 
 const defaults: AxiosRequestConfig = {
@@ -139,6 +141,10 @@ function parseCookies(cookie = ''): Record<string, string> {
     }
   }
   return result;
+}
+
+export function hasNeteaseSession(cookie?: string): boolean {
+  return Boolean(parseCookies(cookie).MUSIC_U?.trim());
 }
 
 function serializeCookies(cookies: Record<string, string>): string {
@@ -337,20 +343,30 @@ async function prepareRequest(
   return { url, headers, params };
 }
 
+function preserveResourceId(key: string, value: unknown, context?: { source?: string }) {
+  // These reads feed resource IDs into a subsequent request as exact decimal strings.
+  const source = context?.source;
+  if ((key === 'id' || key.endsWith('Id')) && typeof value === 'number' && !Number.isSafeInteger(value)
+      && source && /^(?:0|[1-9]\d*)$/.test(source)) return source;
+  return value;
+}
+
 function decodeResponse(
   response: AxiosResponse<ArrayBuffer>,
   { encryptResponse, protocol }: Pick<ProtocolOptions, 'protocol' | 'encryptResponse'>,
+  preserveResourceIds = false,
 ): AxiosResponse<unknown> {
   if (response.status >= 300 && response.status < 400) {
     return { ...response, data: { code: response.status } };
   }
   const bytes = Buffer.from(response.data);
+  const reviver = preserveResourceIds ? preserveResourceId : undefined;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(bytes.toString('utf8'));
+    parsed = JSON.parse(bytes.toString('utf8'), reviver);
   } catch {
     if (!encryptResponse && protocol !== 'xeapi') throw new UpstreamTransportError(502);
-    parsed = decodeEncryptedBody(bytes);
+    parsed = decodeEncryptedBody(bytes, reviver);
   }
 
   const record = object(parsed);
@@ -385,7 +401,7 @@ neteaseAxios.interceptors.request.use(async (config) => {
   }
   const callerSignal = config.signal;
   if (callerSignal && !(callerSignal instanceof AbortSignal)) throw new UpstreamTransportError(502);
-  const { protocol = 'eapi', encryptResponse, ...requestOptions } = config.neteaseProtocol ?? {};
+  const { protocol = 'eapi', encryptResponse, preserveResourceIds = false, ...requestOptions } = config.neteaseProtocol ?? {};
   delete config.neteaseProtocol;
   const input = config.data ?? {};
   const options = {
@@ -395,7 +411,7 @@ neteaseAxios.interceptors.request.use(async (config) => {
   };
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
-  const context = { callerSignal, timeout, options: { protocol, encryptResponse: options.encryptResponse } };
+  const context = { callerSignal, timeout, options: { protocol, encryptResponse: options.encryptResponse }, preserveResourceIds };
   requestContexts.set(config, context);
   try {
     signal.throwIfAborted();
@@ -424,7 +440,7 @@ neteaseAxios.interceptors.response.use((response: AxiosResponse<ArrayBuffer>) =>
   if (!context) throw new UpstreamTransportError(502);
   let decoded: AxiosResponse<unknown>;
   try {
-    decoded = decodeResponse(response, context.options);
+    decoded = decodeResponse(response, context.options, context.preserveResourceIds);
   } catch (error) {
     return throwTransportError(error, context);
   }

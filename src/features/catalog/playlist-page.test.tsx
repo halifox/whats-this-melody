@@ -38,11 +38,13 @@ test("restores missing public playlist tracks in playlist order and filters the 
   const songs = {
     first: { id: 11, name: "晨间", dt: 90000 },
     second: { id: 12, name: "海边", dt: 95000 },
-    final: { id: 13, name: "日落", dt: 100000, ar: [{ id: 82, name: "合奏" }] },
+    final: { id: "9007199254740993", name: "日落", dt: 100000, ar: [{ id: 82, name: "合奏" }] },
   }
   const missingIds: string[] = []
+  const paths: string[] = []
   vi.stubGlobal("fetch", vi.fn(async (input: Request) => {
     const url = new URL(input.url)
+    paths.push(url.pathname)
     if (url.pathname.endsWith("/playlist/detail")) {
       return Response.json({ playlist: {
         id: 501,
@@ -52,14 +54,10 @@ test("restores missing public playlist tracks in playlist order and filters the 
         tracks: [songs.first],
       } })
     }
-    if (url.pathname.endsWith("/playlist/track/all")) {
-      const page = url.searchParams.get("offset") === "0" ? [songs.second] : []
-      return Response.json({ songs: page })
-    }
-    if (url.pathname.endsWith("/song/detail")) {
+    if (url.pathname.endsWith("/song/detail/eapi")) {
       const ids = new URLSearchParams(await input.text()).get("ids")
       if (ids) missingIds.push(...ids.split(","))
-      return Response.json({ songs: [songs.final] })
+      return Response.json({ songs: [songs.final, songs.second] })
     }
     throw new Error(`Unexpected fixture request: ${url.pathname}`)
   }))
@@ -76,13 +74,14 @@ test("restores missing public playlist tracks in playlist order and filters the 
   const list = await screen.findByRole("list")
   expect(within(list).getAllByRole("button", { name: /^播放 / }).map((button) => button.getAttribute("aria-label")))
     .toEqual(["播放 晨间", "播放 海边", "播放 日落"])
-  expect(missingIds).toEqual(["13"])
+  expect(missingIds).toEqual(["12", "9007199254740993"])
+  expect(paths).toEqual(["/api/netease/playlist/detail", "/api/netease/song/detail/eapi"])
 
   await userEvent.type(screen.getByRole("searchbox", { name: "筛选当前列表" }), "合奏")
   expect(within(list).getAllByRole("button", { name: /^播放 / }).map((button) => button.getAttribute("aria-label")))
     .toEqual(["播放 日落"])
   await userEvent.click(within(list).getByRole("button", { name: "播放 日落" }))
-  const selected = expect.objectContaining({ id: "13", playlistId: "501" })
+  const selected = expect.objectContaining({ id: "9007199254740993", playlistId: "501" })
   expect(player.play).toHaveBeenCalledWith(selected, [selected])
 })
 
