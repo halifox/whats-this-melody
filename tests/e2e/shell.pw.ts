@@ -75,6 +75,37 @@ test('searches settings across categories and opens the matching option', async 
   await expect(page.getByRole('combobox', { name: 'Web Audio 延迟策略' })).toBeInViewport()
 })
 
+test('selecting the same settings result scrolls and highlights it again', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 550 })
+  await page.addInitScript(() => {
+    document.addEventListener('animationstart', (event) => {
+      const setting = event.target
+      if (event.animationName === 'music-setting-focus' && setting instanceof HTMLElement && setting.dataset.settingName === '预载下一首歌曲') {
+        const root = document.documentElement
+        root.dataset.highlightCount = String(Number(root.dataset.highlightCount ?? 0) + 1)
+      }
+    })
+  })
+  await page.goto('/settings/playback')
+  const search = page.getByRole('searchbox', { name: '搜索设置' })
+  const result = page.getByRole('link', { name: /预载下一首歌曲/ })
+  const setting = page.locator('[data-setting-name="预载下一首歌曲"]')
+
+  await search.fill('预载下一首歌曲')
+  await result.click()
+  await expect(setting).toBeInViewport()
+  await expect(page.locator('html')).toHaveAttribute('data-highlight-count', '1')
+  const url = page.url()
+
+  await page.locator('#main-content').evaluate((element) => element.scrollTo(0, 0))
+  await expect(setting).not.toBeInViewport()
+  await search.fill('预载下一首歌曲')
+  await result.click()
+  await expect(page).toHaveURL(url)
+  await expect(setting).toBeInViewport()
+  await expect(page.locator('html')).toHaveAttribute('data-highlight-count', '2')
+})
+
 test('developer code requires confirmation and is disabled after reloading', async ({ page }) => {
   await page.goto('/settings/appearance')
   await page.getByRole('button', { name: '启用开发者模式' }).click()

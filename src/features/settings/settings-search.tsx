@@ -1,7 +1,7 @@
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
+import { usePathname, useSearchParams } from 'next/navigation'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 
 import { settingTabs } from './settings-tabs'
@@ -20,8 +20,12 @@ const indexed: Record<Section, string[]> = {
 export function SettingsSearch() {
   const [search, setSearch] = useState('')
   const [focused, setFocused] = useState(false)
+  const [repeat, setRepeat] = useState(0)
   const field = useRef<HTMLInputElement>(null)
-  const focus = useSearchParams().get('focus')
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const query = params.toString()
+  const focus = params.get('focus')
   const typed = search.trim().toLowerCase()
   const results = typed ? settingTabs.flatMap(([section, group]) => indexed[section]
     .filter((title) => `${group} ${title}`.toLowerCase().includes(typed))
@@ -38,10 +42,15 @@ export function SettingsSearch() {
       const target = row ?? label
       if (!target) return
       target.scrollIntoView?.({ block: 'center' })
+      if (target.classList.contains('music-setting-focus')) {
+        target.classList.remove('music-setting-focus')
+        // Flush the removed class so selecting the same result restarts its animation.
+        void target.offsetWidth
+      }
       target.classList.add('music-setting-focus')
     })
     return () => window.cancelAnimationFrame(animation)
-  }, [focus])
+  }, [focus, query, repeat])
 
   return <div className="relative w-full sm:max-w-64" onBlur={(event) => {
     if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
@@ -58,12 +67,20 @@ export function SettingsSearch() {
         onFocus={() => setFocused(true)} onChange={(event) => setSearch(event.currentTarget.value)} />
     </InputGroup>
     {focused && typed && <div className="absolute z-10 mt-2 max-h-[38dvh] w-full min-w-0 overflow-auto rounded-xl border bg-popover p-2 shadow-lg" aria-label="设置搜索结果">
-      {results.length ? results.map(({ section, group, title }) => <Link
-        key={`${section}-${title}`} href={`/settings/${section}?${new URLSearchParams({ focus: title })}`}
-        className="flex flex-col rounded-lg px-2 py-2 text-sm outline-none hover:bg-accent focus-visible:bg-accent"
-        onClick={() => { setFocused(false); setSearch('') }}>
-        <span className="font-medium">{title}</span><span className="text-xs text-muted-foreground">{group}</span>
-      </Link>) : <p className="p-2 text-sm text-muted-foreground" role="status">未找到相关设置</p>}
+      {results.length ? results.map(({ section, group, title }) => {
+        const path = `/settings/${section}`
+        const targetQuery = new URLSearchParams({ focus: title }).toString()
+        return <Link key={`${section}-${title}`} href={`${path}?${targetQuery}`}
+          className="flex flex-col rounded-lg px-2 py-2 text-sm outline-none hover:bg-accent focus-visible:bg-accent"
+          onClick={() => { setFocused(false); setSearch('') }}
+          onNavigate={(event) => {
+            if (pathname !== path || query !== targetQuery) return
+            event.preventDefault()
+            setRepeat((value) => value + 1)
+          }}>
+          <span className="font-medium">{title}</span><span className="text-xs text-muted-foreground">{group}</span>
+        </Link>
+      }) : <p className="p-2 text-sm text-muted-foreground" role="status">未找到相关设置</p>}
     </div>}
   </div>
 }
