@@ -1,21 +1,16 @@
 import { createHash } from "node:crypto"
 
-import type { Endpoint, EndpointInput } from "@/server/netease/endpoint"
-import { requestUpstream } from "@/server/netease/transport"
+import { type AxiosHeaders, type AxiosResponse } from "axios"
 
-type Result = Awaited<ReturnType<typeof requestUpstream>>
-
-function options({ cookie, clientIp, signal }: EndpointInput, protocol: "weapi" | "eapi") {
-  return { cookie, clientIp, signal, protocol }
-}
+import { describeRequest, type RequestEndpoint } from "./endpoint"
 
 function bodyCode(body: unknown) {
   if (body && typeof body === "object" && "code" in body) return Number(body.code)
 }
 
-function withCookie(result: Result) {
-  const body = result.body && typeof result.body === "object" ? result.body : {}
-  return { ...result, status: 200, body: { ...body, cookie: result.cookies.join(";") } }
+function withCookie({ data, headers }: AxiosResponse<unknown>) {
+  const body = data && typeof data === "object" ? data : {}
+  return { ...body, cookie: (headers as AxiosHeaders).getSetCookie().join(";") }
 }
 
 function normalizeAvatarId(body: unknown) {
@@ -23,77 +18,72 @@ function normalizeAvatarId(body: unknown) {
   return JSON.parse(JSON.stringify(body).replace(/"avatarImgId_str":/g, '"avatarImgIdStr":')) as unknown
 }
 
-export const accountEndpoints: Record<string, Endpoint> = {
-  "/login/qr/key": async (input) => {
-    const result = await requestUpstream("/api/login/qrcode/unikey", { type: 3 }, options(input, "eapi"))
-    if (result.status !== 200) return result
-    return { ...result, body: { data: result.body, code: 200 } }
-  },
+export const accountEndpoints: Record<string, RequestEndpoint> = {
+  "/login/qr/key": describeRequest("/api/login/qrcode/unikey", "eapi",
+    () => ({ type: 3 }), ({ data }) => ({ data, code: 200 })),
 
-  "/login/qr/check": async (input) => {
-    const result = await requestUpstream("/api/login/qrcode/client/login", {
-      key: input.params.key,
-      type: 3,
-    }, options(input, "eapi"))
-    return result.status === 200 ? withCookie(result) : result
-  },
+  "/login/qr/check": describeRequest("/api/login/qrcode/client/login", "eapi",
+    ({ key }) => ({ key, type: 3 }), withCookie),
 
-  "/login/cellphone": async (input) => {
-    const { captcha, countrycode, ctcode, md5_password, password, phone, sca } = input.params
+  "/login/cellphone": ({ params }) => {
+    const { captcha, countrycode, ctcode, md5_password, password, phone, sca } = params
     const passwordHash = md5_password || (!captcha && password !== undefined
       ? createHash("md5").update(password).digest("hex")
       : undefined)
     if (!captcha && !passwordHash) return { status: 400, body: { code: 400, message: "缺少验证码或密码" } }
 
-    const result = await requestUpstream("/api/w/login/cellphone", {
-      type: "1",
-      https: "true",
-      phone,
-      countrycode: countrycode || ctcode || "86",
-      ...(captcha ? { captcha } : { password: passwordHash }),
-      remember: "true",
-      secureCaptcha: sca || "",
-    }, options(input, "weapi"))
-    if (bodyCode(result.body) !== 200) return result
-    const response = withCookie(result)
-    return { ...response, body: normalizeAvatarId(response.body) }
+    return {
+      path: "/api/w/login/cellphone",
+      data: {
+        type: "1",
+        https: "true",
+        phone,
+        countrycode: countrycode || ctcode || "86",
+        ...(captcha ? { captcha } : { password: passwordHash }),
+        remember: "true",
+        secureCaptcha: sca || "",
+      },
+      protocol: { protocol: "weapi" },
+      mapBody: (response) => bodyCode(response.data) === 200
+        ? normalizeAvatarId(withCookie(response))
+        : response.data,
+    }
   },
 
-  "/captcha/sent": (input) => requestUpstream("/api/sms/captcha/sent", {
-    ctcode: input.params.ctcode || "86",
+  "/captcha/sent": describeRequest("/api/sms/captcha/sent", "weapi", ({ ctcode, phone }) => ({
+    ctcode: ctcode || "86",
     secrete: "music_middleuser_pclogin",
-    cellphone: input.params.phone,
-  }, options(input, "weapi")),
+    cellphone: phone,
+  })),
 
-  "/captcha/verify": (input) => requestUpstream("/api/sms/captcha/verify", {
-    ctcode: input.params.ctcode || "86",
-    cellphone: input.params.phone,
-    captcha: input.params.captcha,
-  }, options(input, "weapi")),
+  "/captcha/verify": describeRequest("/api/sms/captcha/verify", "weapi", ({ ctcode, phone, captcha }) => ({
+    ctcode: ctcode || "86",
+    cellphone: phone,
+    captcha,
+  })),
 
-  "/countries/code/list": (input) => requestUpstream("/api/lbs/countries/v1", {}, options(input, "eapi")),
+  "/countries/code/list": describeRequest("/api/lbs/countries/v1", "eapi"),
 
-  "/login/status": async (input) => {
-    const result = await requestUpstream("/api/w/nuser/account/get", {}, options(input, "weapi"))
-    if (bodyCode(result.body) !== 200) return result
-    return { ...result, status: 200, body: { data: result.body } }
-  },
+  "/login/status": describeRequest("/api/w/nuser/account/get", "weapi", undefined,
+    ({ data }) => bodyCode(data) === 200 ? { data } : data),
 
-  "/login/refresh": async (input) => {
-    const result = await requestUpstream("/api/login/token/refresh", {}, options(input, "eapi"))
-    return bodyCode(result.body) === 200 ? withCookie(result) : result
-  },
+  "/login/refresh": describeRequest("/api/login/token/refresh", "eapi", undefined,
+    (response) => bodyCode(response.data) === 200 ? withCookie(response) : response.data),
 
-  "/logout": (input) => requestUpstream("/api/logout", {}, options(input, "eapi")),
+  "/logout": describeRequest("/api/logout", "eapi"),
 
-  "/user/account": (input) => requestUpstream("/api/nuser/account/get", {}, options(input, "weapi")),
+  "/user/account": describeRequest("/api/nuser/account/get", "weapi"),
 
-  "/user/detail": async (input) => {
-    const { uid } = input.params
+  "/user/detail": ({ params: { uid } }) => {
     if (!uid || !/^\d+$/.test(uid)) return { status: 400, body: { code: 400, message: "请输入数字 UID" } }
-    const result = await requestUpstream(`/api/v1/user/detail/${uid}`, {}, options(input, "weapi"))
-    return { ...result, body: normalizeAvatarId(result.body) }
+    return {
+      path: `/api/v1/user/detail/${uid}`,
+      data: {},
+      protocol: { protocol: "weapi" },
+      mapBody: ({ data }) => normalizeAvatarId(data),
+      mapErrorBody: normalizeAvatarId,
+    }
   },
 
-  "/user/subcount": (input) => requestUpstream("/api/subcount", {}, options(input, "weapi")),
+  "/user/subcount": describeRequest("/api/subcount", "weapi"),
 }

@@ -1,7 +1,9 @@
 import { randomInt } from "node:crypto"
 import { isIP } from "node:net"
 
-import type { Endpoint, EndpointInput } from "./endpoint"
+import { isAxiosError } from "axios"
+
+import type { EndpointInput, EndpointWorkflow } from "./endpoint"
 import { UpstreamTransportError } from "./transport"
 
 const upstreamTimeout = 14_000
@@ -76,6 +78,12 @@ function json(body: unknown, status: number) {
   })
 }
 
+function endpointResponse(body: unknown, status: number) {
+  const canSendBody = Number.isInteger(status) && status >= 200 && status <= 599
+    && status !== 204 && status !== 205 && status !== 304
+  return json(body, canSendBody ? status : 502)
+}
+
 function failure(status: number, message: string) {
   return json({ code: status, message }, status)
 }
@@ -134,11 +142,10 @@ async function readInput(request: Request, query: URLSearchParams, signal: Abort
 export async function handleNeteaseRequest(
   request: Request,
   path: string,
-  endpoints: ReadonlyMap<string, Endpoint>,
+  execute: EndpointWorkflow | undefined,
   timeout = upstreamTimeout,
 ) {
-  const endpoint = endpoints.get(path)
-  if (!endpoint) return failure(404, "网易云音乐接口不存在")
+  if (!execute) return failure(404, "网易云音乐接口不存在")
 
   const query = new URL(request.url).searchParams
   if (bodyOnlyFields.get(path)?.some((name) => query.has(name))) {
@@ -159,16 +166,16 @@ export async function handleNeteaseRequest(
 
   try {
     signal.throwIfAborted()
-    const result = await endpoint(input)
-    const status = Number.isInteger(result.status) && result.status >= 200 && result.status <= 599
-      && result.status !== 204 && result.status !== 205 && result.status !== 304
-      ? result.status : 502
-    return json(result.body, status)
+    const result = await execute(input)
+    return endpointResponse(result.body, result.status)
   } catch (error) {
     if (deadline.aborted) return failure(504, "网易云音乐请求超时")
     if (request.signal.aborted) return failure(499, "网易云音乐请求已取消")
     if (error instanceof UpstreamTransportError && error.status === 504) {
       return failure(504, "网易云音乐请求超时")
+    }
+    if (isAxiosError(error) && error.response) {
+      return endpointResponse(error.response.data, error.response.status)
     }
     return failure(502, "网易云音乐服务暂不可用")
   }

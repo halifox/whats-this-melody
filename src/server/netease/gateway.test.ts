@@ -4,7 +4,7 @@ import { isIP } from "node:net"
 
 import { describe, expect, it, vi } from "vitest"
 
-import type { Endpoint, EndpointInput } from "./endpoint"
+import type { EndpointWorkflow, EndpointInput } from "./endpoint"
 import { handleNeteaseRequest } from "./gateway"
 
 const origin = "https://local.example"
@@ -12,12 +12,11 @@ const path = "/song/detail"
 const endpointUrl = `${origin}/api/netease${path}`
 
 function fixture(status = 200, body: unknown = { code: 200 }) {
-  const endpoint = vi.fn<Endpoint>(async () => ({
+  const endpoint = vi.fn<EndpointWorkflow>(async () => ({
     status,
     body,
-    cookies: ["MUSIC_U=upstream-token"],
   }))
-  return { endpoint, routes: new Map([[path, endpoint]]) }
+  return { endpoint }
 }
 
 function streamingRequest(
@@ -37,8 +36,8 @@ function streamingRequest(
 
 describe("Netease request gateway", () => {
   it("routes anonymous queries through the registered endpoint", async () => {
-    const { endpoint, routes } = fixture()
-    const response = await handleNeteaseRequest(new Request(`${endpointUrl}?ids=42`), path, routes)
+    const { endpoint } = fixture()
+    const response = await handleNeteaseRequest(new Request(`${endpointUrl}?ids=42`), path, endpoint)
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ code: 200 })
     expect(endpoint).toHaveBeenCalledWith(expect.objectContaining({
@@ -48,30 +47,29 @@ describe("Netease request gateway", () => {
   })
 
   it("reads the session from the authenticated form and disables caching", async () => {
-    const { endpoint, routes } = fixture(401, { code: 401, message: "expired" })
+    const { endpoint } = fixture(401, { code: 401, message: "expired" })
     const request = new Request(`${endpointUrl}?ids=42&cookie=MUSIC_U%3Dquery-token`, {
       method: "POST",
       headers: { Cookie: "MUSIC_U=ambient-token" },
       body: new URLSearchParams({ ids: "43", cookie: "MUSIC_U=explicit-token;os=pc;" }),
     })
-    const response = await handleNeteaseRequest(request, path, routes)
+    const response = await handleNeteaseRequest(request, path, endpoint)
     expect(endpoint).toHaveBeenCalledWith(expect.objectContaining({
       params: { ids: "43" },
       cookie: "MUSIC_U=explicit-token;os=pc;",
     }))
     expect(response.status).toBe(401)
     expect(response.headers.get("Cache-Control")).toBe("no-store")
-    expect(response.headers.has("Set-Cookie")).toBe(false)
     expect(await response.json()).toEqual({ code: 401, message: "expired" })
   })
 
   it("passes multipart fields and files to the endpoint", async () => {
-    const { endpoint, routes } = fixture()
+    const { endpoint } = fixture()
     const body = new FormData()
     body.set("cookie", "MUSIC_U=session;")
     body.set("name", "fixture")
     body.set("file", new Blob(["file contents"], { type: "audio/mpeg" }), "test.mp3")
-    await handleNeteaseRequest(new Request(endpointUrl, { method: "POST", body }), path, routes)
+    await handleNeteaseRequest(new Request(endpointUrl, { method: "POST", body }), path, endpoint)
     const input = endpoint.mock.calls[0]![0]
     expect(input.cookie).toBe("MUSIC_U=session;")
     expect(input.params).toEqual({ name: "fixture" })
@@ -80,20 +78,20 @@ describe("Netease request gateway", () => {
   })
 
   it("accepts JSON fields and filters forwarding options", async () => {
-    const { endpoint, routes } = fixture()
+    const { endpoint } = fixture()
     const request = new Request(`${endpointUrl}?host=bad.example&other=ok`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ids: [41, 42], crypto: "api", domain: "bad.example" }),
     })
-    await handleNeteaseRequest(request, path, routes)
+    await handleNeteaseRequest(request, path, endpoint)
     expect(endpoint).toHaveBeenCalledWith(expect.objectContaining({
       params: { ids: "[41,42]", other: "ok" },
     }))
   })
 
   it("passes only validated real-IP options to the endpoint", async () => {
-    const { endpoint, routes } = fixture()
+    const { endpoint } = fixture()
     for (const query of [
       "realIP=2001%3Adb8%3A%3A1&randomCNIP=true",
       "realIP=bad.example&randomCNIP=true",
@@ -101,7 +99,7 @@ describe("Netease request gateway", () => {
     ]) {
       await handleNeteaseRequest(new Request(`${endpointUrl}?${query}`, {
         headers: { "X-Forwarded-For": "192.0.2.5" },
-      }), path, routes)
+      }), path, endpoint)
     }
     expect(endpoint.mock.calls[0]?.[0]).toMatchObject({ clientIp: "2001:db8::1", params: {} })
     expect(isIP(endpoint.mock.calls[1]?.[0].clientIp ?? "")).toBe(4)
@@ -109,14 +107,14 @@ describe("Netease request gateway", () => {
   })
 
   it("rejects unregistered paths and bad request data without calling upstream", async () => {
-    const { endpoint, routes } = fixture()
+    const { endpoint } = fixture()
     const request = new Request(endpointUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{",
     })
-    const unknown = await handleNeteaseRequest(request, "/arbitrary/route", routes)
-    const malformed = await handleNeteaseRequest(request, path, routes)
+    const unknown = await handleNeteaseRequest(request, "/arbitrary/route", undefined)
+    const malformed = await handleNeteaseRequest(request, path, endpoint)
     expect(unknown.status).toBe(404)
     expect(malformed.status).toBe(400)
     expect(endpoint).not.toHaveBeenCalled()
@@ -131,9 +129,8 @@ describe("Netease request gateway", () => {
     ["/login/cellphone", "sca"],
   ])("accepts %s %s only in the request body", async (loginPath, field) => {
     const { endpoint } = fixture()
-    const routes = new Map([[loginPath, endpoint]])
     const url = `${origin}/api/netease${loginPath}`
-    const invalid = await handleNeteaseRequest(new Request(`${url}?${field}=private-value`), loginPath, routes)
+    const invalid = await handleNeteaseRequest(new Request(`${url}?${field}=private-value`), loginPath, endpoint)
     expect(invalid.status).toBe(400)
     expect(await invalid.text()).not.toContain("private-value")
     expect(endpoint).not.toHaveBeenCalled()
@@ -142,7 +139,7 @@ describe("Netease request gateway", () => {
       method: "POST",
       body: new URLSearchParams({ [field]: "private-value" }),
     })
-    const valid = await handleNeteaseRequest(request, loginPath, routes)
+    const valid = await handleNeteaseRequest(request, loginPath, endpoint)
     expect(valid.status).toBe(200)
     expect(endpoint).toHaveBeenCalledWith(expect.objectContaining({
       params: { [field]: "private-value" },
@@ -150,13 +147,13 @@ describe("Netease request gateway", () => {
   })
 
   it("rejects a declared oversized request without reading it", async () => {
-    const { endpoint, routes } = fixture()
+    const { endpoint } = fixture()
     const pull = vi.fn()
     const cancel = vi.fn()
     const stream = new ReadableStream({ pull, cancel }, { highWaterMark: 0 })
     const response = await handleNeteaseRequest(streamingRequest(stream, {
       "Content-Length": "1048577",
-    }), path, routes)
+    }), path, endpoint)
     expect(response.status).toBe(413)
     expect(pull).not.toHaveBeenCalled()
     expect(cancel).toHaveBeenCalledOnce()
@@ -164,7 +161,7 @@ describe("Netease request gateway", () => {
   })
 
   it("cancels a chunked request as soon as it exceeds the body limit", async () => {
-    const { endpoint, routes } = fixture()
+    const { endpoint } = fixture()
     const cancel = vi.fn()
     const stream = new ReadableStream({
       pull(controller) {
@@ -172,14 +169,14 @@ describe("Netease request gateway", () => {
       },
       cancel,
     })
-    const response = await handleNeteaseRequest(streamingRequest(stream), path, routes)
+    const response = await handleNeteaseRequest(streamingRequest(stream), path, endpoint)
     expect(response.status).toBe(413)
     expect(cancel).toHaveBeenCalledOnce()
     expect(endpoint).not.toHaveBeenCalled()
   })
 
   it("cancels an unfinished request body at the deadline", async () => {
-    const { endpoint, routes } = fixture()
+    const { endpoint } = fixture()
     const cancel = vi.fn()
     const stream = new ReadableStream({
       start(controller) {
@@ -187,18 +184,18 @@ describe("Netease request gateway", () => {
       },
       cancel,
     })
-    const response = await handleNeteaseRequest(streamingRequest(stream), path, routes, 10)
+    const response = await handleNeteaseRequest(streamingRequest(stream), path, endpoint, 10)
     expect(response.status).toBe(504)
     expect(cancel).toHaveBeenCalledOnce()
     expect(endpoint).not.toHaveBeenCalled()
   })
 
   it("cancels an unfinished request body when the caller aborts", async () => {
-    const { endpoint, routes } = fixture()
+    const { endpoint } = fixture()
     const controller = new AbortController()
     const cancel = vi.fn()
     const stream = new ReadableStream({ cancel })
-    const pending = handleNeteaseRequest(streamingRequest(stream, {}, controller.signal), path, routes)
+    const pending = handleNeteaseRequest(streamingRequest(stream, {}, controller.signal), path, endpoint)
     controller.abort()
     const response = await pending
     expect(response.status).toBe(499)
@@ -207,19 +204,17 @@ describe("Netease request gateway", () => {
   })
 
   it("propagates the deadline and returns a gateway timeout", async () => {
-    const endpoint = vi.fn<Endpoint>((input: EndpointInput) => new Promise((_, reject) => {
+    const endpoint = vi.fn<EndpointWorkflow>((input: EndpointInput) => new Promise((_, reject) => {
       input.signal.addEventListener("abort", () => reject(input.signal.reason), { once: true })
     }))
-    const routes = new Map([[path, endpoint]])
-    const response = await handleNeteaseRequest(new Request(endpointUrl), path, routes, 10)
+    const response = await handleNeteaseRequest(new Request(endpointUrl), path, endpoint, 10)
     expect(response.status).toBe(504)
     expect(await response.json()).toMatchObject({ code: 504 })
   })
 
   it("does not expose transport exceptions in responses", async () => {
-    const endpoint = vi.fn<Endpoint>().mockRejectedValue(new Error("MUSIC_U=private-token"))
-    const routes = new Map([[path, endpoint]])
-    const response = await handleNeteaseRequest(new Request(endpointUrl), path, routes)
+    const endpoint = vi.fn<EndpointWorkflow>().mockRejectedValue(new Error("MUSIC_U=private-token"))
+    const response = await handleNeteaseRequest(new Request(endpointUrl), path, endpoint)
     expect(response.status).toBe(502)
     expect(await response.text()).not.toContain("private-token")
   })

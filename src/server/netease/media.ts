@@ -1,20 +1,17 @@
-import type { Endpoint, EndpointInput } from "./endpoint"
-import { requestUpstream } from "./transport"
+import { describeRequest, type Endpoint, type EndpointInput, type RequestEndpoint } from "./endpoint"
 
 type Params = EndpointInput["params"]
 type Protocol = "eapi" | "weapi" | "xeapi"
 
-function upstream(
+function vividRequest(
   path: string,
   data: (params: Params) => Record<string, unknown>,
-  protocol: Protocol = "eapi",
-  useVividProfile = false,
-): Endpoint {
-  return ({ params, cookie, clientIp, signal }) => requestUpstream(path, data(params), {
-    protocol,
-    cookie: useVividProfile && params.level === "vivid" ? vividCookie(cookie) : cookie,
-    clientIp,
-    signal,
+  protocol: Protocol,
+): RequestEndpoint {
+  return ({ params, cookie }) => ({
+    path,
+    data: data(params),
+    protocol: { protocol, cookie: params.level === "vivid" ? vividCookie(cookie) : cookie },
   })
 }
 
@@ -70,97 +67,106 @@ function songUrlData(params: Params) {
   }
 }
 
-const songUrl: Endpoint = async ({ params, cookie, clientIp, signal }) => {
+const songUrl: RequestEndpoint = ({ params }) => {
   const ids = (params.id ?? "").split(",")
-  const result = await requestUpstream("/api/song/enhance/player/url", {
-    ids: JSON.stringify(ids),
-    br: Number.parseInt(params.br || "999000", 10),
-  }, { protocol: "eapi", cookie, clientIp, signal })
-  const body = result.body as { data?: Array<{ id: number | string }> } | undefined
-  if (!Array.isArray(body?.data)) return result
-  const data = [...body.data].sort((left, right) => ids.indexOf(String(left.id)) - ids.indexOf(String(right.id)))
-  return { ...result, body: { ...body, data } }
-}
-
-const hotComments: Endpoint = ({ params, cookie, clientIp, signal }) => {
-  if (!params.id || !/^[\w-]+$/.test(params.id)) {
-    return Promise.resolve({ status: 400, body: { code: 400, message: "评论资源 ID 无效" } })
+  function sortTracks(body: unknown) {
+    const result = body as { data?: Array<{ id: number | string }> } | undefined
+    if (!Array.isArray(result?.data)) return body
+    const data = [...result.data].sort((left, right) => ids.indexOf(String(left.id)) - ids.indexOf(String(right.id)))
+    return { ...result, data }
   }
-  return requestUpstream(`/api/v1/resource/hotcomments/${threadId(params.type, params.id)}`, {
-    rid: params.id,
-    limit: params.limit || 20,
-    offset: params.offset || 0,
-    beforeTime: params.before || 0,
-  }, { protocol: "weapi", cookie, clientIp, signal })
+
+  return {
+    path: "/api/song/enhance/player/url",
+    data: { ids: JSON.stringify(ids), br: Number.parseInt(params.br || "999000", 10) },
+    protocol: { protocol: "eapi" },
+    mapBody: ({ data }) => sortTracks(data),
+    mapErrorBody: sortTracks,
+  }
 }
 
-const resourceLike: Endpoint = ({ params, cookie, clientIp, signal }) => {
-  const action = Number(params.t) === 1 ? "like" : "unlike"
-  return requestUpstream(`/api/resource/${action}`, {
-    threadId: params.type === "6" ? params.threadId : threadId(params.type, params.id),
-  }, { protocol: "weapi", cookie, clientIp, signal })
+const hotComments: RequestEndpoint = ({ params }) => {
+  if (!params.id || !/^[\w-]+$/.test(params.id)) {
+    return { status: 400, body: { code: 400, message: "评论资源 ID 无效" } }
+  }
+  return {
+    path: `/api/v1/resource/hotcomments/${threadId(params.type, params.id)}`,
+    data: {
+      rid: params.id,
+      limit: params.limit || 20,
+      offset: params.offset || 0,
+      beforeTime: params.before || 0,
+    },
+    protocol: { protocol: "weapi" },
+  }
 }
+
+const resourceLike: RequestEndpoint = ({ params }) => ({
+  path: `/api/resource/${Number(params.t) === 1 ? "like" : "unlike"}`,
+  data: { threadId: params.type === "6" ? params.threadId : threadId(params.type, params.id) },
+  protocol: { protocol: "weapi" },
+})
 
 export const mediaEndpoints = new Map<string, Endpoint>([
   ["/song/url", songUrl],
-  ["/song/url/v1", upstream("/api/song/enhance/player/url/v1", songUrlData, "xeapi", true)],
-  ["/song/download/url/v1", upstream("/api/song/enhance/download/url/v1", ({ id, level }) => ({
+  ["/song/url/v1", vividRequest("/api/song/enhance/player/url/v1", songUrlData, "xeapi")],
+  ["/song/download/url/v1", vividRequest("/api/song/enhance/download/url/v1", ({ id, level }) => ({
     id, immerseType: "c51", level,
-  }), "eapi", true)],
-  ["/song/music/detail", upstream("/api/song/music/detail/get", ({ id }) => ({ songId: id }))],
-  ["/song/dynamic/cover", upstream("/api/songplay/dynamic-cover", ({ id }) => ({ songId: id }))],
-  ["/lyric/new", upstream("/api/song/lyric/v1", ({ id }) => ({
+  }), "eapi")],
+  ["/song/music/detail", describeRequest("/api/song/music/detail/get", "eapi", ({ id }) => ({ songId: id }))],
+  ["/song/dynamic/cover", describeRequest("/api/songplay/dynamic-cover", "eapi", ({ id }) => ({ songId: id }))],
+  ["/lyric/new", describeRequest("/api/song/lyric/v1", "eapi", ({ id }) => ({
     id, cp: false, tv: 0, lv: 0, rv: 0, kv: 0, yv: 0, ytv: 0, yrv: 0,
   }))],
-  ["/mv/detail", upstream("/api/v1/mv/detail", ({ mvid }) => ({ id: mvid }), "weapi")],
-  ["/mv/url", upstream("/api/song/enhance/play/mv/url", ({ id, r }) => ({
+  ["/mv/detail", describeRequest("/api/v1/mv/detail", "weapi", ({ mvid }) => ({ id: mvid }))],
+  ["/mv/url", describeRequest("/api/song/enhance/play/mv/url", "weapi", ({ id, r }) => ({
     id, r: r || 1080,
-  }), "weapi")],
-  ["/mv/detail/info", upstream("/api/comment/commentthread/info", ({ mvid }) => ({
+  }))],
+  ["/mv/detail/info", describeRequest("/api/comment/commentthread/info", "weapi", ({ mvid }) => ({
     threadid: threadId("1", mvid), composeliked: true,
-  }), "weapi")],
-  ["/mv/all", upstream("/api/mv/all", ({ area, type, order, offset, limit }) => ({
+  }))],
+  ["/mv/all", describeRequest("/api/mv/all", "eapi", ({ area, type, order, offset, limit }) => ({
     tags: JSON.stringify({ 地区: area || "全部", 类型: type || "全部", 排序: order || "上升最快" }),
     offset: offset || 0,
     total: "true",
     limit: limit || 30,
   }))],
-  ["/video/detail", upstream("/api/cloudvideo/v1/video/detail", ({ id }) => ({ id }), "weapi")],
-  ["/video/url", upstream("/api/cloudvideo/playurl", ({ id, resolution, res, r }) => ({
+  ["/video/detail", describeRequest("/api/cloudvideo/v1/video/detail", "weapi", ({ id }) => ({ id }))],
+  ["/video/url", describeRequest("/api/cloudvideo/playurl", "weapi", ({ id, resolution, res, r }) => ({
     ids: JSON.stringify([id]),
     resolution: res || resolution || r || 1080,
-  }), "weapi")],
-  ["/video/detail/info", upstream("/api/comment/commentthread/info", ({ vid }) => ({
+  }))],
+  ["/video/detail/info", describeRequest("/api/comment/commentthread/info", "weapi", ({ vid }) => ({
     threadid: threadId("5", vid), composeliked: true,
-  }), "weapi")],
-  ["/dj/catelist", upstream("/api/djradio/category/get", () => ({}), "weapi")],
-  ["/dj/toplist", upstream("/api/djradio/toplist", ({ limit, offset, type }) => ({
+  }))],
+  ["/dj/catelist", describeRequest("/api/djradio/category/get", "weapi")],
+  ["/dj/toplist", describeRequest("/api/djradio/toplist", "weapi", ({ limit, offset, type }) => ({
     limit: limit || 100, offset: offset || 0, type: type === "hot" ? 1 : "0",
-  }), "weapi")],
-  ["/dj/category/recommend", upstream("/api/djradio/home/category/recommend", () => ({}), "weapi")],
-  ["/dj/radio/hot", upstream("/api/djradio/hot", ({ cateId, limit, offset }) => ({
+  }))],
+  ["/dj/category/recommend", describeRequest("/api/djradio/home/category/recommend", "weapi")],
+  ["/dj/radio/hot", describeRequest("/api/djradio/hot", "weapi", ({ cateId, limit, offset }) => ({
     cateId, limit: limit || 30, offset: offset || 0,
-  }), "weapi")],
-  ["/dj/recommend/type", upstream("/api/djradio/recommend", ({ type }) => ({ cateId: type }), "weapi")],
-  ["/dj/detail", upstream("/api/djradio/v2/get", ({ rid }) => ({ id: rid }), "weapi")],
-  ["/dj/program", upstream("/api/dj/program/byradio", ({ rid, limit, offset, asc }) => ({
+  }))],
+  ["/dj/recommend/type", describeRequest("/api/djradio/recommend", "weapi", ({ type }) => ({ cateId: type }))],
+  ["/dj/detail", describeRequest("/api/djradio/v2/get", "weapi", ({ rid }) => ({ id: rid }))],
+  ["/dj/program", describeRequest("/api/dj/program/byradio", "weapi", ({ rid, limit, offset, asc }) => ({
     radioId: rid, limit: limit || 30, offset: offset || 0, asc: asc === "" ? asc : asc === "true" || asc === "1",
-  }), "weapi")],
-  ["/dj/program/detail", upstream("/api/dj/program/detail", ({ id }) => ({ id }), "weapi")],
-  ["/dj/recommend", upstream("/api/djradio/recommend/v1", () => ({}), "weapi")],
-  ["/comment/new", upstream("/api/v2/resource/comments", comments)],
+  }))],
+  ["/dj/program/detail", describeRequest("/api/dj/program/detail", "weapi", ({ id }) => ({ id }))],
+  ["/dj/recommend", describeRequest("/api/djradio/recommend/v1", "weapi")],
+  ["/comment/new", describeRequest("/api/v2/resource/comments", "eapi", comments)],
   ["/comment/hot", hotComments],
-  ["/comment/hug/list", upstream("/api/v2/resource/comments/hug/list", (params) => ({
+  ["/comment/hug/list", describeRequest("/api/v2/resource/comments/hug/list", "eapi", (params) => ({
     ...hugTarget(params),
     cursor: params.cursor || "-1",
     pageNo: params.page || 1,
     idCursor: params.idCursor || -1,
     pageSize: params.pageSize || 100,
   }))],
-  ["/hug/comment", upstream("/api/v2/resource/comments/hug/listener", hugTarget)],
+  ["/hug/comment", describeRequest("/api/v2/resource/comments/hug/listener", "eapi", hugTarget)],
   ["/resource/like", resourceLike],
-  ["/personal_fm", upstream("/api/v1/radio/get", () => ({}), "weapi")],
-  ["/fm_trash", upstream("/api/radio/trash/add", ({ id, time }) => ({
+  ["/personal_fm", describeRequest("/api/v1/radio/get", "weapi")],
+  ["/fm_trash", describeRequest("/api/radio/trash/add", "weapi", ({ id, time }) => ({
     songId: id, alg: "RT", time: time || 25,
-  }), "weapi")],
+  }))],
 ])

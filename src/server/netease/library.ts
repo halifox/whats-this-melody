@@ -1,22 +1,10 @@
-import type { Endpoint, EndpointInput } from "./endpoint"
-import { requestUpstream } from "./transport"
+import { isAxiosError } from "axios"
+
+import { describeRequest, neteaseConfig, upstreamResult, type Endpoint, type EndpointInput, type EndpointWorkflow, type RequestEndpoint } from "./endpoint"
+import { neteaseAxios as axios } from "./transport"
 
 type Params = EndpointInput["params"]
 type Payload = Record<string, unknown>
-type Options = NonNullable<Parameters<typeof requestUpstream>[2]>
-
-function request(
-  input: EndpointInput,
-  path: string,
-  data: Payload,
-  options: Options = {},
-) {
-  return requestUpstream(path, data, { cookie: input.cookie, signal: input.signal, clientIp: input.clientIp, ...options })
-}
-
-function endpoint(path: string, data: (params: Params) => Payload, options?: Options): Endpoint {
-  return (input) => request(input, path, data(input.params), options)
-}
 
 const web = { protocol: "weapi" } as const
 const trackPath = "/api/playlist/manipulate/tracks"
@@ -26,11 +14,15 @@ function pagination({ limit, offset }: Params, defaultLimit: number) {
 }
 
 function collection(path: string, defaultLimit = 25) {
-  return endpoint(path, (params) => ({ ...pagination(params, defaultLimit), total: true }), web)
+  return describeRequest(path, "weapi", (params) => ({ ...pagination(params, defaultLimit), total: true }))
 }
 
-function subscribe(path: string, data: (params: Params) => Payload): Endpoint {
-  return (input) => request(input, `/api/${path}/${input.params.t === "1" ? "sub" : "unsub"}`, data(input.params), web)
+function subscribe(path: string, data: (params: Params) => Payload): RequestEndpoint {
+  return ({ params }) => ({
+    path: `/api/${path}/${params.t === "1" ? "sub" : "unsub"}`,
+    data: data(params),
+    protocol: web,
+  })
 }
 
 function upstreamCode(body: unknown) {
@@ -47,93 +39,95 @@ function updatePlaylist({ id, desc, tags, name }: Params) {
   }
 }
 
-const changeTracks: Endpoint = async (input) => {
+const changeTracks: EndpointWorkflow = async (input) => {
   const { op, pid, tracks } = input.params
   if (!tracks) return { status: 400, body: { code: 400, msg: "缺少歌曲 ID" } }
 
   const trackIds = tracks.split(",")
   const data = { op, pid, trackIds: JSON.stringify(trackIds), imme: "true" }
-  const result = await request(input, trackPath, data)
-  if (result.status === 200) {
+  const config = neteaseConfig(input)
+  try {
+    const result = await axios.post<unknown>(trackPath, data, config)
     // The client checks the nested service code, including partial failures.
-    return { status: 200, body: { status: result.status, body: result.body } }
+    return { status: 200, body: { status: result.status, body: result.data } }
+  } catch (error) {
+    if (!isAxiosError(error) || !error.response) throw error
+    if (upstreamCode(error.response.data) !== 512) return { status: 200, body: error.response.data }
   }
-  if (upstreamCode(result.body) === 512) {
-    // The documented Netease fallback for this explicit rejection repeats the IDs.
-    return request(input, trackPath, { ...data, trackIds: JSON.stringify([...trackIds, ...trackIds]) })
-  }
-  return { status: 200, body: result.body }
+
+  // The documented fallback for code 512 repeats the IDs in a single retry.
+  return upstreamResult(await axios.post<unknown>(trackPath, {
+    ...data, trackIds: JSON.stringify([...trackIds, ...trackIds]),
+  }, config))
 }
 
-const importCloudSong: Endpoint = async (input) => {
+const importCloudSong: EndpointWorkflow = async (input) => {
   const { id, md5, bitrate, fileSize, song, artist, album, fileType } = input.params
-  const check = await request(input, "/api/cloud/upload/check/v2", {
+  const config = neteaseConfig(input)
+  const check = await axios.post<{ code?: number; data?: { songId?: string | number }[] }>("/api/cloud/upload/check/v2", {
     uploadType: 0,
     songs: JSON.stringify([{ md5, songId: id || -2, bitrate, fileSize }]),
-  })
-  if (check.status !== 200 || upstreamCode(check.body) !== 200) return check
+  }, config)
+  if (check.data?.code !== 200) return upstreamResult(check)
 
-  const body = check.body as { data?: { songId?: string | number }[] }
-  const songId = body.data?.[0]?.songId
+  const songId = check.data.data?.[0]?.songId
   if (songId === undefined || songId === null) {
     return { status: 502, body: { code: 502, msg: "网易云音乐未返回可导入的歌曲 ID" } }
   }
 
-  return request(input, "/api/cloud/user/song/import", {
+  return upstreamResult(await axios.post<unknown>("/api/cloud/user/song/import", {
     uploadType: 0,
     songs: JSON.stringify([{
       songId, bitrate, song, artist: artist || "未知", album: album || "未知",
       fileName: `${song}.${fileType}`,
     }]),
-  })
+  }, config))
 }
 
-const scrobble: Endpoint = async (input) => {
+const scrobble: EndpointWorkflow = async (input) => {
   const { id, sourceid, time } = input.params
   const cookie = (input.cookie ?? "").split(";").filter((entry) => entry.trim() && !/^os=/.test(entry.trim()))
   cookie.push("os=osx")
-  const options = { cookie: cookie.join("; "), host: "clientlog" } satisfies Options
+  const config = neteaseConfig(input, { cookie: cookie.join("; "), host: "clientlog" })
   const log = { id, type: "song", mainsite: "1", mainsiteWeb: "1", content: `id=${sourceid}` }
   const path = "/api/feedback/weblog"
-  const startplay = await request(input, path, {
+  const startplay = await axios.post<unknown>(path, {
     logs: JSON.stringify([{ action: "startplay", json: log }]),
-  }, options)
-  if (startplay.status !== 200) return startplay
+  }, config)
 
-  const play = await request(input, path, {
+  const play = await axios.post<unknown>(path, {
     logs: JSON.stringify([{
       action: "play",
       json: { ...log, download: 0, end: "playend", sourceId: sourceid, time, wifi: 0, source: "list" },
     }]),
-  }, options)
-  if (play.status !== 200) return play
+  }, config)
 
   return {
     status: 200,
-    body: { code: 200, data: "success", details: { startplay: startplay.body, play: play.body } },
+    body: { code: 200, data: "success", details: { startplay: startplay.data, play: play.data } },
   }
 }
 
-export const libraryEndpoints: ReadonlyMap<string, Endpoint> = new Map([
-  ["/user/playlist", endpoint("/api/user/playlist", (params) => ({
+export const libraryEndpoints: ReadonlyMap<string, Endpoint> = new Map<string, Endpoint>([
+  ["/user/playlist", describeRequest("/api/user/playlist", "weapi", (params) => ({
     uid: params.uid, ...pagination(params, 30), includeVideo: true,
-  }), web)],
-  ["/likelist", endpoint("/api/song/like/get", ({ uid }) => ({ uid }))],
-  ["/like", endpoint("/api/radio/like", ({ id, like }) => ({
+  }))],
+  ["/likelist", describeRequest("/api/song/like/get", "eapi", ({ uid }) => ({ uid }))],
+  ["/like", describeRequest("/api/radio/like", "weapi", ({ id, like }) => ({
     alg: "itembased", trackId: id, like: like !== "false", time: "3",
-  }), web)],
-  ["/playlist/create", endpoint("/api/playlist/create", ({ name, privacy, type }) => ({
+  }))],
+  ["/playlist/create", describeRequest("/api/playlist/create", "weapi", ({ name, privacy, type }) => ({
     name, privacy: privacy || "0", type: type || "NORMAL",
-  }), web)],
-  ["/playlist/update", endpoint("/api/batch", updatePlaylist)],
-  ["/playlist/delete", endpoint("/api/playlist/remove", ({ id }) => ({ ids: `[${id}]` }), web)],
-  ["/playlist/privacy", endpoint("/api/playlist/update/privacy", ({ id }) => ({ id, privacy: 0 }))],
-  ["/playlist/subscribe", (input) => request(
-    input, `/api/playlist/${input.params.t === "1" ? "subscribe" : "unsubscribe"}`,
-    { id: input.params.id },
-  )],
+  }))],
+  ["/playlist/update", describeRequest("/api/batch", "eapi", updatePlaylist)],
+  ["/playlist/delete", describeRequest("/api/playlist/remove", "weapi", ({ id }) => ({ ids: `[${id}]` }))],
+  ["/playlist/privacy", describeRequest("/api/playlist/update/privacy", "eapi", ({ id }) => ({ id, privacy: 0 }))],
+  ["/playlist/subscribe", ({ params }) => ({
+    path: `/api/playlist/${params.t === "1" ? "subscribe" : "unsubscribe"}`,
+    data: { id: params.id },
+  })],
   ["/playlist/tracks", changeTracks],
-  ["/song/order/update", endpoint(trackPath, ({ pid, ids }) => ({ pid, trackIds: ids, op: "update" }))],
+  ["/song/order/update", describeRequest(trackPath, "eapi", ({ pid, ids }) => ({ pid, trackIds: ids, op: "update" }))],
   ["/album/sub", subscribe("album", ({ id }) => ({ id }))],
   ["/album/sublist", collection("/api/album/sublist")],
   ["/artist/sub", subscribe("artist", ({ id }) => ({ artistId: id, artistIds: `[${id}]` }))],
@@ -142,18 +136,18 @@ export const libraryEndpoints: ReadonlyMap<string, Endpoint> = new Map([
   ["/mv/sublist", collection("/api/cloudvideo/allvideo/sublist")],
   ["/dj/sub", subscribe("djradio", ({ rid }) => ({ id: rid }))],
   ["/dj/sublist", collection("/api/djradio/get/subed", 30)],
-  ["/recommend/songs", endpoint("/api/v3/discovery/recommend/songs", ({ afresh }) => ({ afresh }), web)],
-  ["/recommend/songs/dislike", endpoint("/api/v2/discovery/recommend/dislike", ({ id }) => ({
+  ["/recommend/songs", describeRequest("/api/v3/discovery/recommend/songs", "weapi", ({ afresh }) => ({ afresh }))],
+  ["/recommend/songs/dislike", describeRequest("/api/v2/discovery/recommend/dislike", "weapi", ({ id }) => ({
     resId: id, resType: 4, sceneType: 1,
-  }), web)],
-  ["/playmode/intelligence/list", endpoint("/api/playmode/intelligence/list", ({ id, pid, sid, count }) => ({
+  }))],
+  ["/playmode/intelligence/list", describeRequest("/api/playmode/intelligence/list", "eapi", ({ id, pid, sid, count }) => ({
     songId: id, type: "fromPlayOne", playlistId: pid, startMusicId: sid || id, count: count || 1,
   }))],
-  ["/user/cloud", endpoint("/api/v1/cloud/get", (params) => pagination(params, 30), web)],
-  ["/user/cloud/del", endpoint("/api/cloud/del", ({ id }) => ({ songIds: [id] }), web)],
+  ["/user/cloud", describeRequest("/api/v1/cloud/get", "weapi", (params) => pagination(params, 30))],
+  ["/user/cloud/del", describeRequest("/api/cloud/del", "weapi", ({ id }) => ({ songIds: [id] }))],
   ["/cloud/import", importCloudSong],
-  ["/cloud/match", endpoint("/api/cloud/user/song/match", ({ uid, sid, asid }) => ({
+  ["/cloud/match", describeRequest("/api/cloud/user/song/match", "weapi", ({ uid, sid, asid }) => ({
     userId: uid, songId: sid, adjustSongId: asid,
-  }), web)],
+  }))],
   ["/scrobble", scrobble],
 ])

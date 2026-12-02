@@ -2,38 +2,35 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { EndpointInput } from "./endpoint"
-import { mediaEndpoints } from "./media"
-import { requestUpstream } from "./transport"
+import { axiosReply, axiosRejection, runEndpoint } from "./route-test-fixtures"
+import { neteaseAxios } from "./transport"
 
-vi.mock("./transport", () => ({ requestUpstream: vi.fn() }))
-
-const request = vi.mocked(requestUpstream)
-const signal = new AbortController().signal
-const result = { status: 200, body: { code: 200 }, cookies: [] }
+const request = vi.spyOn(neteaseAxios, "post")
+const signal = expect.any(AbortSignal)
+const result = { status: 200, body: { code: 200 } }
 
 function call(path: string, params: EndpointInput["params"] = {}, cookie?: string, clientIp?: string) {
-  return mediaEndpoints.get(path)!({ params, files: {}, cookie, clientIp, signal })
+  return runEndpoint(path, params, cookie, clientIp)
 }
 
 beforeEach(() => {
   request.mockReset()
-  request.mockResolvedValue(result)
+  request.mockResolvedValue(axiosReply(result.body))
 })
 
 describe("playback", () => {
   it("keeps legacy bitrate requests ordered without hiding upstream errors", async () => {
-    request.mockResolvedValueOnce({
-      ...result,
-      body: { code: 200, data: [{ id: 5, url: null }, { id: 7, url: "https://music.126.net/example" }] },
-    })
+    request.mockResolvedValueOnce(axiosReply({
+      code: 200, data: [{ id: 5, url: null }, { id: 7, url: "https://music.126.net/example" }],
+    }))
     const answer = await call("/song/url", { id: "7,5" })
     expect(request).toHaveBeenCalledWith("/api/song/enhance/player/url", {
       ids: '["7","5"]', br: 999000,
-    }, expect.objectContaining({ protocol: "eapi", signal }))
+    }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "eapi" }), signal }))
     expect(answer.body).toMatchObject({ data: [{ id: 7 }, { id: 5 }] })
 
-    const failure = { status: 403, body: { code: 403, msg: "restricted" }, cookies: [] }
-    request.mockResolvedValueOnce(failure)
+    const failure = { status: 403, body: { code: 403, msg: "restricted" } }
+    request.mockRejectedValueOnce(axiosRejection(failure.body, failure.status))
     await expect(call("/song/url", { id: "5" })).resolves.toEqual(failure)
   })
 
@@ -41,17 +38,17 @@ describe("playback", () => {
     await call("/song/url/v1", { id: "9007199254740993", level: "sky", immerseType: "ste" }, undefined, "203.0.113.10")
     expect(request).toHaveBeenLastCalledWith("/api/song/enhance/player/url/v1", {
       ids: "[9007199254740993]", level: "sky", encodeType: "flac", immerseType: "ste",
-    }, expect.objectContaining({ protocol: "xeapi", clientIp: "203.0.113.10", signal }))
+    }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "xeapi", clientIp: "203.0.113.10" }), signal }))
 
     await call("/song/url/v1", { id: "5", level: "vivid" }, "MUSIC_U=fixture; os=pc; appver=1")
     expect(request).toHaveBeenLastCalledWith("/api/song/enhance/player/url/v1", {
       ids: "[5]", level: "vivid", encodeType: "mp3",
-    }, expect.objectContaining({ protocol: "xeapi", cookie: "MUSIC_U=fixture; os=android; appver=9.5.61" }))
+    }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "xeapi", cookie: "MUSIC_U=fixture; os=android; appver=9.5.61" }), signal }))
 
     await call("/song/download/url/v1", { id: "5", level: "vivid" }, "MUSIC_U=fixture")
     expect(request).toHaveBeenLastCalledWith("/api/song/enhance/download/url/v1", {
       id: "5", level: "vivid", immerseType: "c51",
-    }, expect.objectContaining({ protocol: "eapi", cookie: "MUSIC_U=fixture; os=android; appver=9.5.61" }))
+    }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "eapi", cookie: "MUSIC_U=fixture; os=android; appver=9.5.61" }), signal }))
   })
 })
 
@@ -67,7 +64,7 @@ describe("media discovery", () => {
     ["/dj/program/detail", { id: "13" }, "/api/dj/program/detail", { id: "13" }],
   ] as const)("maps frontend arguments for %s", async (path, params, target, payload) => {
     await expect(call(path, params)).resolves.toEqual(result)
-    expect(request).toHaveBeenCalledWith(target, payload, expect.objectContaining({ protocol: "weapi", signal }))
+    expect(request).toHaveBeenCalledWith(target, payload, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "weapi" }), signal }))
   })
 })
 
@@ -80,7 +77,7 @@ describe("comments and personal FM", () => {
     await call("/comment/new", { id: "12", type: "4", pageNo: "2", sortType, cursor })
     expect(request).toHaveBeenCalledWith("/api/v2/resource/comments", {
       threadId: "A_DJ_1_12", pageNo: "2", pageSize: 20, showInner: true, cursor: upstreamCursor, sortType: upstreamSort,
-    }, expect.objectContaining({ protocol: "eapi", signal }))
+    }, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ protocol: "eapi" }), signal }))
   })
 
   it("rejects a resource ID that could alter the upstream URL", async () => {
@@ -95,9 +92,9 @@ describe("comments and personal FM", () => {
     ["/fm_trash", { id: "12" }, "/api/radio/trash/add", { songId: "12", alg: "RT", time: 25 }],
   ] as const)("passes the authenticated upstream response through for %s", async (path, params, target, payload) => {
     const cookie = "MUSIC_U=fixture; __csrf=fixture"
-    const accountFixture = { status: 301, body: { code: 301, msg: "需要登录" }, cookies: [] }
-    request.mockResolvedValueOnce(accountFixture)
+    const accountFixture = { status: 301, body: { code: 301, msg: "需要登录" } }
+    request.mockRejectedValueOnce(axiosRejection(accountFixture.body, accountFixture.status))
     await expect(call(path, params, cookie)).resolves.toEqual(accountFixture)
-    expect(request).toHaveBeenCalledWith(target, payload, expect.objectContaining({ cookie, signal }))
+    expect(request).toHaveBeenCalledWith(target, payload, expect.objectContaining({ neteaseProtocol: expect.objectContaining({ cookie }), signal }))
   })
 })

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { requestUpstream } from './index';
+import { neteaseAxios } from './index';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -23,12 +23,12 @@ test('decodes an encrypted EAPI lyric response and preserves upstream cookies', 
   });
   vi.stubGlobal('fetch', fetchMock);
 
-  await expect(requestUpstream('/api/song/lyric', { id: 347230, e_r: 'true' }, {
-    anonymous: false,
-  })).resolves.toEqual({
+  await expect(neteaseAxios.post('/api/song/lyric', { id: 347230, e_r: 'true' }, {
+    neteaseProtocol: { anonymous: false },
+  })).resolves.toMatchObject({
     status: 200,
-    body: { code: 200, lrc: { lyric: 'hello' } },
-    cookies: expectedCookies,
+    data: { code: 200, lrc: { lyric: 'hello' } },
+    headers: { 'set-cookie': expectedCookies },
   });
 });
 
@@ -43,14 +43,15 @@ test('returns QR login state as data and sends the caller session only to the fi
   });
   vi.stubGlobal('fetch', fetchMock);
 
-  await expect(requestUpstream('/api/login/qrcode/client/login', {}, {
-    protocol: 'weapi',
-    cookie: 'MUSIC_U=caller-fixture',
-    clientIp: '203.0.113.42',
-  })).resolves.toEqual({
+  await expect(neteaseAxios.post('/api/login/qrcode/client/login', {}, {
+    neteaseProtocol: {
+      protocol: 'weapi',
+      cookie: 'MUSIC_U=caller-fixture',
+      clientIp: '203.0.113.42',
+    },
+  })).resolves.toMatchObject({
     status: 200,
-    body: { code: 802, message: '待确认' },
-    cookies: [],
+    data: { code: 802, message: '待确认' },
   });
 });
 
@@ -61,7 +62,7 @@ test('propagates caller cancellation without sending a request', async () => {
   const reason = new Error('Caller cancelled');
   controller.abort(reason);
 
-  await expect(requestUpstream('/api/song/lyric', {}, {
+  await expect(neteaseAxios.post('/api/song/lyric', {}, {
     signal: controller.signal,
   })).rejects.toBe(reason);
   expect(fetchMock).not.toHaveBeenCalled();
@@ -89,9 +90,9 @@ test('keeps concurrent cold guest setup within each caller’s request', async (
   });
   vi.stubGlobal('fetch', fetchMock);
 
-  const cancelled = requestUpstream('/api/song/lyric', {}, { signal: first.signal });
+  const cancelled = neteaseAxios.post('/api/song/lyric', {}, { signal: first.signal });
   await setupStarted;
-  const concurrent = requestUpstream('/api/song/lyric');
+  const concurrent = neteaseAxios.post('/api/song/lyric');
   const cancelledResult = expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
   first.abort();
 
@@ -108,11 +109,74 @@ test('preserves a manual redirect and cancels its response body', async () => {
   }));
   vi.stubGlobal('fetch', fetchMock);
 
-  await expect(requestUpstream('/api/song/lyric', {}, { anonymous: false })).resolves.toEqual({
-    status: 302,
-    body: { code: 302 },
-    cookies: ['MUSIC_U=fixture; Path=/'],
+  await expect(neteaseAxios.post('/api/song/lyric', {}, {
+    neteaseProtocol: { anonymous: false },
+  })).rejects.toMatchObject({
+    isAxiosError: true,
+    response: {
+      status: 302,
+      data: { code: 302 },
+      headers: { location: 'https://example.com', 'set-cookie': 'MUSIC_U=fixture; Path=/' },
+    },
   });
   expect(cancel).toHaveBeenCalledOnce();
   expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+test('rejects a business failure carried in an HTTP success response', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: '401', message: 'Need login' })));
+
+  await expect(neteaseAxios.post('/api/song/lyric', {}, {
+    neteaseProtocol: { anonymous: false },
+  })).rejects.toMatchObject({
+    isAxiosError: true,
+    response: { status: 401, data: { code: 401, message: 'Need login' } },
+  });
+});
+
+test('preserves the decoded success rule for 201 and 202', async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ code: 201 }, { status: 201 }))
+    .mockResolvedValueOnce(Response.json({ code: 202 }, { status: 202 }));
+  vi.stubGlobal('fetch', fetchMock);
+  const config = { neteaseProtocol: { anonymous: false } };
+
+  await expect(neteaseAxios.post('/api/song/lyric', {}, config)).resolves.toMatchObject({
+    status: 200,
+    data: { code: 201 },
+  });
+  await expect(neteaseAxios.post('/api/song/lyric', {}, config)).rejects.toMatchObject({
+    response: { status: 202, data: { code: 202 } },
+  });
+});
+
+test('preserves the caller abort reason after the Axios fetch starts', async () => {
+  const controller = new AbortController();
+  const reason = new Error('Caller left');
+  vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
+    controller.abort(reason);
+    throw request.signal.reason;
+  }));
+
+  await expect(neteaseAxios.post('/api/song/lyric', {}, {
+    signal: controller.signal,
+    neteaseProtocol: { anonymous: false },
+  })).rejects.toBe(reason);
+});
+
+test('maps cancellation from the transport deadline to a gateway timeout', async () => {
+  const deadline = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+  vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
+    deadline.abort(new DOMException('Transport deadline', 'TimeoutError'));
+    throw request.signal.reason;
+  }));
+
+  try {
+    await expect(neteaseAxios.post('/api/song/lyric', {}, {
+      neteaseProtocol: { anonymous: false },
+    })).rejects.toMatchObject({ name: 'UpstreamTransportError', status: 504 });
+  } finally {
+    timeout.mockRestore();
+  }
 });

@@ -1,7 +1,7 @@
 // Request behavior adapted from NeteaseCloudMusicApiEnhanced 4.40.1 under the MIT license.
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { isIP } from 'node:net';
-import axios, { type AxiosHeaders, type AxiosRequestConfig, type AxiosResponse } from 'axios';
+import axios, { AxiosError, type AxiosHeaders, type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import {
   decodeEncryptedBody,
   decodeXeapiPublicKey,
@@ -24,21 +24,20 @@ const origins = {
 export type UpstreamProtocol = 'api' | 'weapi' | 'eapi' | 'linuxapi' | 'xeapi';
 export type UpstreamHost = keyof typeof origins;
 
-export interface UpstreamRequestOptions {
+export interface UpstreamProtocolOptions {
   protocol?: UpstreamProtocol;
   host?: UpstreamHost;
   cookie?: string;
-  signal?: AbortSignal;
   anonymous?: boolean;
   ua?: string;
   encryptResponse?: boolean;
   clientIp?: string;
 }
 
-export interface UpstreamResponse {
-  status: number;
-  body: unknown;
-  cookies: string[];
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    neteaseProtocol?: UpstreamProtocolOptions;
+  }
 }
 
 export class UpstreamTransportError extends Error {
@@ -76,18 +75,15 @@ const contentType = 'application/x-www-form-urlencoded;charset=utf-8';
 const timeoutMs = 12_000;
 const identityTtlMs = 12 * 60 * 60 * 1000;
 
-type ProtocolOptions = Omit<UpstreamRequestOptions, 'signal' | 'protocol' | 'encryptResponse'> & {
+type ProtocolOptions = Omit<UpstreamProtocolOptions, 'protocol' | 'encryptResponse'> & {
   protocol: UpstreamProtocol;
   encryptResponse: boolean;
 };
-type ProtocolContext = { path: string; options: ProtocolOptions };
-type ProtocolConfig = AxiosRequestConfig & { netease: ProtocolContext };
-
-function protocolContext(config: AxiosRequestConfig): ProtocolContext {
-  const context = (config as Partial<ProtocolConfig>).netease;
-  if (!context) throw new UpstreamTransportError(502);
-  return context;
-}
+const requestContexts = new WeakMap<AxiosRequestConfig, {
+  callerSignal?: AbortSignal;
+  timeout: AbortSignal;
+  options: Pick<ProtocolOptions, 'protocol' | 'encryptResponse'>;
+}>();
 
 const defaults: AxiosRequestConfig = {
   adapter: 'fetch',
@@ -101,13 +97,14 @@ const defaults: AxiosRequestConfig = {
     },
   },
   fetchOptions: { cache: 'no-store', redirect: 'manual' },
+  redact: ['cookie', 'data', 'x-music-u'],
   responseType: 'arraybuffer',
   validateStatus: () => true,
   transformRequest: [(data) => data],
   transformResponse: [(data) => data],
 };
 const bootstrap = axios.create(defaults);
-const upstream = axios.create(defaults);
+export const neteaseAxios = axios.create(defaults);
 
 // Cache completed setup values only. Workers bind pending I/O to the request that started it.
 let guest: { token: string; validUntil: number } | undefined;
@@ -173,16 +170,11 @@ function buildCookies(cookie: Record<string, string>, path: string): Record<stri
   return path.includes('login') ? cookies : { ...cookies, NMTID: randomBytes(16).toString('hex') };
 }
 
-async function postBootstrap(url: URL, headers: Headers, data: URLSearchParams, signal: AbortSignal) {
-  return bootstrap.post<ArrayBuffer>(url.href, data, { headers: Object.fromEntries(headers), signal });
-}
-
 async function retrievePublicKey(id: string, signal: AbortSignal): Promise<XeapiPublicKey> {
   const nonce = Array.from({ length: 16 }, () => randomInt(10)).join('');
   const timestamp = String(Date.now());
-  const response = await postBootstrap(
-    new URL('/api/gorilla/anti/crawler/security/key/get', origins.interface),
-    new Headers({ 'Content-Type': contentType, 'User-Agent': userAgents.android, Cookie: serializeCookies({ deviceId: id }) }),
+  const response = await bootstrap.post<ArrayBuffer>(
+    origins.interface + '/api/gorilla/anti/crawler/security/key/get',
     form({
       appVersion: '9.5.61',
       currentKeyVersion: '',
@@ -196,7 +188,10 @@ async function retrievePublicKey(id: string, signal: AbortSignal): Promise<Xeapi
       timestamp,
       uid: '',
     }),
-    signal,
+    {
+      headers: { 'Content-Type': contentType, 'User-Agent': userAgents.android, Cookie: serializeCookies({ deviceId: id }) },
+      signal,
+    },
   );
   const body = object(JSON.parse(Buffer.from(response.data).toString('utf8')));
   const key = object(body.data);
@@ -227,11 +222,14 @@ async function registerGuest(signal: AbortSignal): Promise<string> {
   const username = Buffer.from(`${deviceId} ${signature}`).toString('base64');
   const options: ProtocolOptions = { protocol: 'xeapi', encryptResponse: false };
   const request = await prepareRequest('/api/register/anonimous', { username }, {}, options, signal);
-  const response = await postBootstrap(request.url, request.headers, request.params, signal);
-  const result = decodeResponse(response, options);
-  const cookie = result.cookies.find((entry) => entry.startsWith('MUSIC_A='));
+  const response = await bootstrap.post<ArrayBuffer>(request.url.href, request.params, {
+    headers: Object.fromEntries(request.headers),
+    signal,
+  });
+  const result = acceptedResponse(decodeResponse(response, options));
+  const cookie = (result.headers as AxiosHeaders).getSetCookie().find((entry) => entry.startsWith('MUSIC_A='));
   const token = parseCookies(cookie).MUSIC_A;
-  if (result.status !== 200 || !token) throw new UpstreamTransportError(502);
+  if (!token) throw new UpstreamTransportError(502);
   return token;
 }
 
@@ -341,11 +339,10 @@ async function prepareRequest(
 
 function decodeResponse(
   response: AxiosResponse<ArrayBuffer>,
-  { encryptResponse, protocol }: ProtocolOptions,
-): UpstreamResponse {
-  const responseCookies = (response.headers as AxiosHeaders).getSetCookie();
+  { encryptResponse, protocol }: Pick<ProtocolOptions, 'protocol' | 'encryptResponse'>,
+): AxiosResponse<unknown> {
   if (response.status >= 300 && response.status < 400) {
-    return { status: response.status, body: { code: response.status }, cookies: responseCookies };
+    return { ...response, data: { code: response.status } };
   }
   const bytes = Buffer.from(response.data);
   let parsed: unknown;
@@ -360,68 +357,82 @@ function decodeResponse(
   const code = Number(record.code);
   if (typeof record.code === 'string' && Number.isFinite(code)) record.code = code;
   const status = statusAsSuccess.has(code) ? 200 : code || response.status;
-  return { status: status >= 100 && status < 600 ? status : 400, body: parsed, cookies: responseCookies };
+  return { ...response, status: status >= 100 && status < 600 ? status : 400, data: parsed };
 }
 
-upstream.interceptors.request.use(async (config) => {
-  const { path, options } = protocolContext(config);
-  const { signal } = config;
-  if (!(signal instanceof AbortSignal)) throw new UpstreamTransportError(502);
-  signal.throwIfAborted();
-  const cookie = parseCookies(options.cookie);
-  if (options.anonymous !== false && !cookie.MUSIC_U && !cookie.MUSIC_A && path !== '/api/register/anonimous') {
-    try {
-      cookie.MUSIC_A = await getGuestToken(signal);
-    } catch {
-      // Public endpoints also accept cookie-free requests if guest registration is unavailable.
-      signal.throwIfAborted();
-    }
+function acceptedResponse(response: AxiosResponse<unknown>): AxiosResponse<unknown> {
+  const { status, config, request } = response;
+  // Multi-step routes continue only when the decoded status represents success.
+  if (status === 200) return response;
+  const code = status >= 500 ? AxiosError.ERR_BAD_RESPONSE : status >= 400 ? AxiosError.ERR_BAD_REQUEST : undefined;
+  throw new AxiosError(`Request failed with status code ${status}`, code, config, request, response);
+}
+
+function throwTransportError(error: unknown, context?: { callerSignal?: AbortSignal; timeout: AbortSignal }): never {
+  context?.callerSignal?.throwIfAborted();
+  if (context?.timeout.aborted || (error instanceof Error && error.name === 'TimeoutError')) {
+    throw new UpstreamTransportError(504);
   }
-  const request = await prepareRequest(path, config.data, cookie, options, signal);
-  config.url = request.url.href;
-  config.headers.set(Object.fromEntries(request.headers));
-  config.data = request.params;
-  return config;
-});
+  if (error instanceof UpstreamTransportError) throw error;
+  throw new UpstreamTransportError(502);
+}
 
-upstream.interceptors.response.use((response: AxiosResponse<ArrayBuffer>): AxiosResponse<UpstreamResponse> => {
-  const { options } = protocolContext(response.config);
-  return { ...response, data: decodeResponse(response, options) };
-});
-
-export async function requestUpstream(
-  path: string,
-  data: Record<string, unknown> = {},
-  options: UpstreamRequestOptions = {},
-): Promise<UpstreamResponse> {
-  if (!/^\/api\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\/?(?:\?[^#\r\n]*)?$/.test(path) ||
+neteaseAxios.interceptors.request.use(async (config) => {
+  const path = config.url;
+  if (!path || !/^\/api\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\/?(?:\?[^#\r\n]*)?$/.test(path) ||
       /(?:^|\/)\.{1,2}(?:[/?]|$)/.test(path.split('?')[0])) {
     throw new UpstreamTransportError(502);
   }
-  const { signal: callerSignal, protocol = 'eapi', encryptResponse, ...requestOptions } = options;
+  const callerSignal = config.signal;
+  if (callerSignal && !(callerSignal instanceof AbortSignal)) throw new UpstreamTransportError(502);
+  const { protocol = 'eapi', encryptResponse, ...requestOptions } = config.neteaseProtocol ?? {};
+  delete config.neteaseProtocol;
+  const input = config.data ?? {};
+  const options = {
+    ...requestOptions,
+    protocol,
+    encryptResponse: encryptResponse ?? (input.e_r === true || input.e_r === 'true'),
+  };
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
+  const context = { callerSignal, timeout, options: { protocol, encryptResponse: options.encryptResponse } };
+  requestContexts.set(config, context);
   try {
     signal.throwIfAborted();
-    const config: ProtocolConfig = {
-      method: 'post',
-      data,
-      signal,
-      netease: {
-        path,
-        options: {
-          ...requestOptions,
-          protocol,
-          encryptResponse: encryptResponse ?? (data.e_r === true || data.e_r === 'true'),
-        },
-      },
-    };
-    const response = await upstream.request<ArrayBuffer, AxiosResponse<UpstreamResponse>>(config);
-    return response.data;
+    const cookie = parseCookies(options.cookie);
+    if (options.anonymous !== false && !cookie.MUSIC_U && !cookie.MUSIC_A && path !== '/api/register/anonimous') {
+      try {
+        cookie.MUSIC_A = await getGuestToken(signal);
+      } catch {
+        // Public endpoints also accept cookie-free requests if guest registration is unavailable.
+        signal.throwIfAborted();
+      }
+    }
+    const request = await prepareRequest(path, input, cookie, options, signal);
+    config.url = request.url.href;
+    config.headers.set(Object.fromEntries(request.headers));
+    config.data = request.params;
+    config.signal = signal;
+    return config;
   } catch (error) {
-    callerSignal?.throwIfAborted();
-    if (timeout.aborted || (error instanceof Error && error.name === 'TimeoutError')) throw new UpstreamTransportError(504);
-    if (error instanceof UpstreamTransportError) throw error;
-    throw new UpstreamTransportError(502);
+    return throwTransportError(error, context);
   }
-}
+});
+
+neteaseAxios.interceptors.response.use((response: AxiosResponse<ArrayBuffer>) => {
+  const context = requestContexts.get(response.config);
+  if (!context) throw new UpstreamTransportError(502);
+  let decoded: AxiosResponse<unknown>;
+  try {
+    decoded = decodeResponse(response, context.options);
+  } catch (error) {
+    return throwTransportError(error, context);
+  }
+  return acceptedResponse(decoded);
+}, (error: unknown) => {
+  if (!axios.isAxiosError(error) || !error.config) throw error;
+  const context = requestContexts.get(error.config);
+  // The request interceptor already restored caller errors that occurred before dispatch.
+  if (!context) throw error;
+  return throwTransportError(error, context);
+});
