@@ -1,0 +1,49 @@
+import { afterEach, expect, test, vi } from "vitest"
+import { fetchCloudSongs, fetchLibraryCollection } from "./library-queries"
+
+afterEach(() => vi.unstubAllGlobals())
+
+test("cloud inventory follows the count through multiple pages and keeps catalog song metadata", async () => {
+  const offsets: string[] = []
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+    const url = new URL(input, "https://music.test")
+    const offset = url.searchParams.get("offset") ?? ""
+    offsets.push(offset)
+    const cloudSong = (id: number, name: string) => ({
+      songId: id, songName: name, simpleSong: { id, name, ar: [{ name: "唱片歌手" }] },
+    })
+    return Response.json({
+      code: 200, count: 501, size: 2000, maxSize: 8000,
+      data: offset === "0"
+        ? Array.from({ length: 500 }, (_, index) => cloudSong(9000 + index, `歌曲 ${index + 1}`))
+        : [cloudSong(9500, "云盘最后一首")],
+    })
+  }))
+
+  const library = await fetchCloudSongs()
+  expect(offsets).toEqual(["0", "500"])
+  expect(library.tracks.length).toBe(501)
+  expect(library).toMatchObject({ count: 501, size: 2000, maxSize: 8000 })
+  expect(library.tracks.at(-1)).toMatchObject({
+    id: "9500", title: "云盘最后一首", artists: [{ name: "唱片歌手" }],
+  })
+})
+
+test("UID collection requests use the public playlist limit and omit authenticated credentials", async () => {
+  let request: URL | undefined
+  let credentials: RequestCredentials | undefined
+  vi.stubGlobal("localStorage", { getItem: () => "another-account" })
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
+    request = new URL(input, "https://music.test")
+    credentials = init.credentials
+    return Response.json({ code: 200, more: true, playlist: [{ id: 501, name: "公开歌单", creator: { userId: 8 } }] })
+  }))
+
+  const collection = await fetchLibraryCollection("playlists", "8", true)
+  expect(collection).toMatchObject([{ id: "501", name: "公开歌单", ownerId: "8" }])
+  expect(request?.pathname).toBe("/api/netease/user/playlist")
+  expect(request?.searchParams.get("limit")).toBe("30")
+  expect(request?.searchParams.get("uid")).toBe("8")
+  expect(request?.searchParams.get("cookie")).toBeNull()
+  expect(credentials).toBe("omit")
+})
