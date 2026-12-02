@@ -148,10 +148,10 @@ interface ProgramResponse {
 
 function RadioDetail({ id }: { id: string }) {
   const player = usePlayer()
-  const { profile } = useLibrary()
+  const { profile, mode } = useLibrary()
   const [search, setSearch] = useState("")
   const detail = useQuery({
-    queryKey: ["radio-detail", id, profile?.id],
+    queryKey: ["radio-detail", id, profile?.id, mode],
     queryFn: ({ signal }) => netease<{ data?: Station; djRadio?: Station; subed?: boolean }>("/dj/detail", { rid: id }, { signal }),
   })
   const station = detail.data?.data ?? detail.data?.djRadio

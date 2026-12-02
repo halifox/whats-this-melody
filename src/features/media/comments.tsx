@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLibrary } from "@/features/library/library-context"
 import { usePreferences } from "@/features/settings/preferences"
 import { usePlayer } from "@/features/player/player-context"
-import { netease, secureMediaUrl, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { getNeteaseCookie, netease, secureMediaUrl, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 import { commentPageParams, compileCommentFilter, episodeTrack, nextCommentPage, parseCommentType, type CommentSort, type CommentType, type RadioProgram } from "./media-model"
 import { MediaStatus } from "./media-status"
 
@@ -35,15 +35,26 @@ interface CommentResponse {
   data?: { comments?: Comment[]; totalCount?: number; hasMore?: boolean; cursor?: string | number }
 }
 
-export function CommentPanel({ id, type, video = false }: { id: string; type: CommentType; video?: boolean }) {
-  const { profile, requireAccount } = useLibrary()
+interface CommentPanelProps {
+  id: string
+  type: CommentType
+  video?: boolean
+}
+
+export function CommentPanel(props: CommentPanelProps) {
+  const { profile, mode } = useLibrary()
+  return <AccountCommentPanel key={JSON.stringify([props.id, props.type, profile?.id, mode])} {...props} />
+}
+
+function AccountCommentPanel({ id, type, video = false }: CommentPanelProps) {
+  const { profile, mode, requireAccount } = useLibrary()
   const cache = useQueryClient()
   const [sort, setSort] = useState<CommentSort>(video ? 2 : 3)
   const { excludedCommentTerms } = usePreferences()
   const visibleComment = compileCommentFilter(excludedCommentTerms)
   const [hugMessage, setHugMessage] = useState("")
   const canHug = /^\d+$/.test(id)
-  const key = ["comments", id, type, profile?.id]
+  const key = ["comments", id, type, profile?.id, mode]
   const comments = useInfiniteQuery({
     queryKey: [...key, "pages", sort],
     initialPageParam: { pageNo: 1, cursor: undefined as number | string | undefined },
@@ -66,13 +77,13 @@ export function CommentPanel({ id, type, video = false }: { id: string; type: Co
     enabled: !video && sort === 3,
   })
   const like = useMutation({
-    mutationFn: async (comment: Comment) => {
+    mutationFn: async ({ comment, cookie }: { comment: Comment; cookie: string }) => {
       const response = await netease<{ code: number; msg?: string }>("/resource/like", {
-        id: comment.commentId, t: comment.liked ? 2 : 1, type, timestamp: Date.now(),
+        id: comment.commentId, t: comment.liked ? 2 : 1, type, cookie, timestamp: Date.now(),
       })
       if (response.code !== 200) throw new Error(response.msg || "评论点赞失败")
     },
-    onSuccess: (_response, comment) => {
+    onSuccess: (_response, { comment }) => {
       // The API does not consistently return the updated like state in subsequent reads.
       const updated = (item: Comment) => item.commentId === comment.commentId
         ? { ...item, liked: !comment.liked, likedCount: Math.max(0, (item.likedCount ?? 0) + (comment.liked ? -1 : 1)) }
@@ -86,9 +97,9 @@ export function CommentPanel({ id, type, video = false }: { id: string; type: Co
     },
   })
   const hug = useMutation({
-    mutationFn: async (comment: Comment) => {
+    mutationFn: async ({ comment, cookie }: { comment: Comment; cookie: string }) => {
       setHugMessage("")
-      const params = { id, uid: profile?.id, cid: comment.commentId, sid: id, timestamp: Date.now() }
+      const params = { id, cookie, uid: profile?.id, cid: comment.commentId, sid: id, timestamp: Date.now() }
       const response = await netease<{ code: number; msg?: string }>("/hug/comment", params)
       if (response.code !== 200) throw new Error(response.msg || "抱一抱失败")
       const result = await netease<{ data?: { total?: number; count?: number; hugComments?: unknown[] } }>(
@@ -99,8 +110,10 @@ export function CommentPanel({ id, type, video = false }: { id: string; type: Co
     onSuccess: (count) => setHugMessage(count ? `抱一抱成功，已有 ${count} 人送出拥抱` : "抱一抱成功"),
   })
 
-  function actionIfLoggedIn(action: () => void) {
-    if (requireAccount()) action()
+  function actionIfLoggedIn(action: (cookie: string) => void) {
+    if (!requireAccount()) return
+    const cookie = getNeteaseCookie()
+    if (cookie) action(cookie)
   }
 
   function list(items: Comment[]) {
@@ -121,10 +134,10 @@ export function CommentPanel({ id, type, video = false }: { id: string; type: Co
           ))}
           <div className="mt-2 flex flex-wrap items-center gap-1">
             <Button size="sm" variant={comment.liked ? "secondary" : "ghost"} aria-pressed={!!comment.liked} aria-label={comment.liked ? "取消点赞" : "点赞"}
-              disabled={like.isPending} onClick={() => actionIfLoggedIn(() => like.mutate(comment))}>
+              disabled={like.isPending} onClick={() => actionIfLoggedIn((cookie) => like.mutate({ comment, cookie }))}>
               <ThumbsUp />{comment.likedCount || 0}
             </Button>
-            {canHug && <Button size="sm" variant="ghost" disabled={hug.isPending} aria-label="抱一抱" onClick={() => actionIfLoggedIn(() => hug.mutate(comment))}>
+            {canHug && <Button size="sm" variant="ghost" disabled={hug.isPending} aria-label="抱一抱" onClick={() => actionIfLoggedIn((cookie) => hug.mutate({ comment, cookie }))}>
               <HeartHandshake />
             </Button>}
           </div>
