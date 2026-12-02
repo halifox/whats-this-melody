@@ -1,4 +1,8 @@
-import { BrowserRouter } from 'react-router-dom'
+'use client'
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { prepareAudioURL } from '@/features/audio-codec/ffmpeg'
 import { FirstRunDialog } from '@/features/first-run'
 import { LibraryProvider } from '@/features/library/library-provider'
@@ -9,7 +13,7 @@ import type { PlayerTrack } from '@/features/player/player-context'
 import { CustomCodeEffects } from '@/features/settings/custom-code'
 import { LastfmPlayback } from '@/features/settings/lastfm-playback'
 import { getPreferences, usePreferences } from '@/features/settings/preferences'
-import { AppRoutes } from '@/features/shell/app-routes'
+import { LoadingPage } from '@/features/shell/loading-page'
 import { AppShell } from '@/features/shell/app-shell'
 import { BrowserEffects } from '@/features/shell/browser-effects'
 import { SleepTimer } from '@/features/shell/sleep-timer'
@@ -28,7 +32,7 @@ async function resolveTrack(track: PlayerTrack, options?: { signal?: AbortSignal
   return resolveNeteaseUrl(track, { level: songLevel, allowTrial, signal: options?.signal })
 }
 
-function MusicApp() {
+function PlaybackApp({ children }: { children: ReactNode }) {
   const { mediaSessionEnabled, rememberPosition, prefetchNext, fadeSeconds, replayGain, audioEngine, audioLatencyHint, skipDjTracks } = usePreferences()
   return <PlayerProvider resolveURL={resolveTrack} resolveArtwork={resolveStreamingArtwork} mediaSessionEnabled={mediaSessionEnabled} prepareURL={audioEngine === 'ffmpeg' ? prepareAudioURL : undefined} preferences={{ rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, skipDjTracks }}>
     <LibraryProvider>
@@ -38,14 +42,29 @@ function MusicApp() {
         <StreamingServerPlaybackGuard />
         <LastfmPlayback />
         <NeteaseScrobblePlayback />
-        <AppShell timer={<SleepTimer />}><AppRoutes /></AppShell>
+        <AppShell timer={<SleepTimer />}>{children}</AppShell>
         <FirstRunDialog />
       </PersonalFmProvider>
     </LibraryProvider>
   </PlayerProvider>
 }
 
-export default function App() {
-  const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || '/'
-  return <BrowserRouter basename={basename}><MusicApp /></BrowserRouter>
+const subscribeToMount = () => () => {}
+const isBrowser = () => true
+const isServer = () => false
+
+export default function MusicApp({ children }: { children: ReactNode }) {
+  const mounted = useSyncExternalStore(subscribeToMount, isBrowser, isServer)
+  const [queryClient] = useState(() => new QueryClient({
+    defaultOptions: { queries: { staleTime: 60_000 } },
+  }))
+
+  // Audio and stored preferences are local to this browser and must agree on the first render.
+  if (!mounted) return <main className="music-page" data-padded><LoadingPage /></main>
+
+  return <QueryClientProvider client={queryClient}>
+    <TooltipProvider>
+      <PlaybackApp>{children}</PlaybackApp>
+    </TooltipProvider>
+  </QueryClientProvider>
 }

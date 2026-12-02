@@ -1,5 +1,8 @@
+'use client'
+
 import { useRef, useState } from "react"
-import { Link, Navigate, useSearchParams } from "react-router-dom"
+import Link from "next/link"
+import { useSearchParams, redirect } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { MessageCircle } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -92,7 +95,7 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
           <h1 className="text-3xl font-semibold break-words">{name}</h1>
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground">
             {metadata.artists?.length
-              ? metadata.artists.map((artist) => <Link key={artist.id} className="hover:text-foreground hover:underline" to={`/artist?id=${artist.id}`}>{artist.name}</Link>)
+              ? metadata.artists.map((artist) => <Link key={artist.id} className="hover:text-foreground hover:underline" href={`/artist?id=${artist.id}`}>{artist.name}</Link>)
               : (metadata.artistName || metadata.creator?.nickname)}
             {metadata.publishTime && <time>{typeof metadata.publishTime === "number" ? new Date(metadata.publishTime).toLocaleDateString("zh-CN") : metadata.publishTime}</time>}
             {numbers.map(([value, label]) => typeof value === "number" && <span key={label}>{value.toLocaleString("zh-CN")} {label}</span>)}
@@ -133,7 +136,7 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
               <SelectTrigger aria-label="视频清晰度"><SelectValue>{resolution}p</SelectValue></SelectTrigger>
               <SelectContent>{resolutions.map((item) => <SelectItem value={String(item)} key={item}>{item}p</SelectItem>)}</SelectContent>
             </Select>}
-            <Button nativeButton={false} render={<Link to={`/comment?${new URLSearchParams({ id, type: String(commentsType) })}`} />} variant="outline" size="sm"><MessageCircle />全部评论</Button>
+            <Button nativeButton={false} render={<Link href={`/comment?${new URLSearchParams({ id, type: String(commentsType) })}`} />} variant="outline" size="sm"><MessageCircle />全部评论</Button>
           </div>
           {(metadata.description || metadata.desc) && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{metadata.description || metadata.desc}</p>}
           {!!tags.length && <div className="flex flex-wrap gap-2">{tags.map((tag) => {
@@ -148,8 +151,8 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
 }
 
 export function VideoPage() {
-  const [params] = useSearchParams()
+  const params = useSearchParams()
   const id = params.get("id")
   const type = params.get("type") === "video" ? "video" : "mv"
-  return id ? <VideoDetail key={`${type}:${id}`} id={id} type={type} /> : <Navigate to="/403" replace />
+  return id ? <VideoDetail key={`${type}:${id}`} id={id} type={type} /> : redirect("/403")
 }

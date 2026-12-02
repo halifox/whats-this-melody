@@ -1,3 +1,5 @@
+'use client'
+
 import { lazy, Suspense } from "react";
 import { ChevronUp, Heart, X } from "lucide-react";
 import { Button } from "@/components/ui/button";

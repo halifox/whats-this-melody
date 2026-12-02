@@ -1,5 +1,7 @@
+'use client'
+
 import { useState } from "react"
-import { Navigate, useSearchParams } from "react-router-dom"
+import { useSearchParams, redirect } from "next/navigation"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { HeartHandshake, Play, ThumbsUp } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -175,7 +177,7 @@ function AccountCommentPanel({ id, type, video = false }: CommentPanelProps) {
 const resourceTitles = ["歌曲", "MV", "歌单", "专辑", "播客节目", "视频", "动态", "播客"]
 
 export function CommentPage() {
-  const [params] = useSearchParams()
+  const params = useSearchParams()
   const id = params.get("id") || ""
   const type = parseCommentType(params.get("type"))
   const player = usePlayer()
@@ -191,7 +193,7 @@ export function CommentPage() {
       return songs?.[0] ? toNeteaseTrack(songs[0]) : null
     },
   })
-  if (!id) return <Navigate to="/403" replace />
+  if (!id) redirect("/403")
   return (
     <div className="grid gap-7">
       <header className="flex flex-wrap items-center gap-4">

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Clock3, Search, TrendingUp, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useRouter, usePathname, useSearchParams } from "next/navigation"
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { usePreferences } from '@/features/settings/preferences'
@@ -26,10 +26,11 @@ function saveHistory(history: string[]) {
 
 export function SiteSearch() {
   const preferences = usePreferences()
-  const location = useLocation()
-  const navigate = useNavigate()
-  const keyword = location.pathname.startsWith('/search') ? new URLSearchParams(location.search).get('keyword') ?? '' : ''
-  const syncKey = preferences.searchInputBehavior === 'sync' ? `${location.pathname}${location.search}` : null
+  const pathname = usePathname()
+  const search = useSearchParams().toString()
+  const router = useRouter()
+  const keyword = pathname.startsWith('/search') ? new URLSearchParams(search).get('keyword') ?? '' : ''
+  const syncKey = preferences.searchInputBehavior === 'sync' ? `${pathname}?${search}` : null
   const [draft, setDraft] = useState({ value: keyword, syncKey })
   const input = syncKey !== null && draft.syncKey !== syncKey ? keyword : draft.value
   const setInput = (value: string) => setDraft({ value, syncKey })
@@ -77,7 +78,7 @@ export function SiteSearch() {
     setFocused(false)
     field.current?.blur()
     setInput(preferences.searchInputBehavior === 'clear' ? '' : term)
-    navigate(`/search/songs?${new URLSearchParams({ keyword: term })}`)
+    router.push(`/search/songs?${new URLSearchParams({ keyword: term })}`)
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {

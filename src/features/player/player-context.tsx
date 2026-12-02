@@ -10,7 +10,6 @@ import {
 import { BrowserAudio } from "./engine/browser-audio";
 import { createPlayer, type PlayerPreferences, type PlayerTrack, type PrepareAudioURL } from "./engine/player";
 
-// eslint-disable-next-line react-refresh/only-export-components -- part of the playback controls interface
 export { equalizerFrequencies } from "./engine/browser-audio";
 export type { PlayerPreferences, PlayerTrack } from "./engine/player";
 
@@ -120,7 +119,6 @@ export function PlayerProvider({ children, resolveURL, mediaSessionEnabled = tru
   return <Context.Provider value={player}>{children}</Context.Provider>;
 }
 
-// eslint-disable-next-line react-refresh/only-export-components -- keep the provider and its public hook at one import path
 export function usePlayer() {
   const player = useContext(Context);
   if (!player) throw new Error("usePlayer requires PlayerProvider");

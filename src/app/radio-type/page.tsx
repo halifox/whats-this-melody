@@ -1,0 +1,6 @@
+import { RequireQuery } from '@/app/require-query'
+import { RadioTypePage } from '@/features/media/radio'
+
+export default function Page() {
+  return <RequireQuery names={['id', 'name']}><RadioTypePage /></RequireQuery>
+}

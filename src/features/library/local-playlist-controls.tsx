@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { Link } from "react-router-dom"
+import Link from "next/link"
 import { ListMusic, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -52,7 +52,7 @@ export function LocalPlaylistSidebar({ onNavigate }: { onNavigate?: () => void }
   return <div className="grid gap-1">
     <Button variant="ghost" size="sm" className="justify-start" onClick={() => setOpen(true)}><Plus />新建本地歌单</Button>
     {playlists.map((playlist) => <Link className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted" key={playlist.id}
-      to={`/playlist?id=${playlist.id}`} onClick={onNavigate}>
+      href={`/playlist?id=${playlist.id}`} onClick={onNavigate}>
       <ListMusic className="size-4 shrink-0" />
       <span className="truncate">{playlist.name}</span>
     </Link>)}

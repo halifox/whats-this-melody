@@ -1,6 +1,9 @@
+'use client'
+
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { useContext } from "react"
-import { Link, useLocation, useSearchParams } from "react-router-dom"
+import Link from "next/link"
+import { useSearchParams, usePathname } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
 import { LibraryContext } from "@/features/library/library-context"
@@ -30,8 +33,8 @@ const limit = 50
 const tabs = Object.fromEntries(Object.entries(searchTypes).map(([key, { label }]) => [key, label]))
 
 export function SearchPage() {
-  const [searchParams] = useSearchParams()
-  const { pathname } = useLocation()
+  const searchParams = useSearchParams()
+  const pathname = usePathname()
   const keyword = searchParams.get("keyword")?.trim() ?? ""
   const segment = pathname.split("/")[2]
   const category = Object.hasOwn(searchTypes, segment) ? segment as Category : "songs"
@@ -86,7 +89,7 @@ export function SearchPage() {
           <ul className="grid gap-2 sm:grid-cols-2">
             {matches.data?.map(({ entry, kind, description }) => (
               <li key={`${kind}-${entry.id}`}>
-                <Link to={catalogHref(kind, entry.id)} className="flex min-w-0 items-center gap-3 rounded-lg border p-2 hover:bg-muted">
+                <Link href={catalogHref(kind, entry.id)} className="flex min-w-0 items-center gap-3 rounded-lg border p-2 hover:bg-muted">
                   <Cover url={catalogCover(entry)} className={`size-10 ${kind === "artist" ? "rounded-full" : "rounded-md"}`} />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{entry.name}</span>

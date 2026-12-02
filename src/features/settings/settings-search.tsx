@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 
 import { settingTabs } from './settings-tabs'
@@ -20,8 +21,7 @@ export function SettingsSearch() {
   const [search, setSearch] = useState('')
   const [focused, setFocused] = useState(false)
   const field = useRef<HTMLInputElement>(null)
-  const location = useLocation()
-  const focus = new URLSearchParams(location.search).get('focus')
+  const focus = useSearchParams().get('focus')
   const typed = search.trim().toLowerCase()
   const results = typed ? settingTabs.flatMap(([section, group]) => indexed[section]
     .filter((title) => `${group} ${title}`.toLowerCase().includes(typed))
@@ -41,7 +41,7 @@ export function SettingsSearch() {
       target.classList.add('music-setting-focus')
     })
     return () => window.cancelAnimationFrame(animation)
-  }, [focus, location.key])
+  }, [focus])
 
   return <div className="relative w-full sm:max-w-64" onBlur={(event) => {
     if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
@@ -59,7 +59,7 @@ export function SettingsSearch() {
     </InputGroup>
     {focused && typed && <div className="absolute z-10 mt-2 max-h-[38dvh] w-full min-w-0 overflow-auto rounded-xl border bg-popover p-2 shadow-lg" aria-label="设置搜索结果">
       {results.length ? results.map(({ section, group, title }) => <Link
-        key={`${section}-${title}`} to={`/settings/${section}?${new URLSearchParams({ focus: title })}`}
+        key={`${section}-${title}`} href={`/settings/${section}?${new URLSearchParams({ focus: title })}`}
         className="flex flex-col rounded-lg px-2 py-2 text-sm outline-none hover:bg-accent focus-visible:bg-accent"
         onClick={() => { setFocused(false); setSearch('') }}>
         <span className="font-medium">{title}</span><span className="text-xs text-muted-foreground">{group}</span>

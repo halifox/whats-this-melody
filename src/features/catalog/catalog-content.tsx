@@ -1,6 +1,7 @@
 import { AudioLinesIcon, Disc3Icon, ListPlusIcon, PlayIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import { Link, NavLink } from "react-router-dom"
+import Link from "next/link"
+import { NavLink } from "@/features/shell/nav-link"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -31,7 +32,7 @@ export function CatalogGrid({ entries, kind }: { entries: CatalogEntry[]; kind: 
     <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
       {entries.map((entry) => (
         <li key={entry.id} className="min-w-0">
-          <Link to={catalogHref(kind, entry.id)} className="group block rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+          <Link href={catalogHref(kind, entry.id)} className="group block rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
             <Cover
               url={catalogCover(entry)}
               className={`${kind === "video" ? "aspect-video" : "aspect-square"} transition-[filter] group-hover:brightness-90 ${kind === "artist" ? "rounded-full" : "rounded-lg"}`}
@@ -55,7 +56,7 @@ export function CatalogTabs({ root, tabs, query }: { root: string; tabs: Record<
       {Object.entries(tabs).map(([key, label]) => (
         <NavLink
           key={key}
-          to={`${root}/${key}${query?.size ? `?${query}` : ""}`}
+          href={`${root}/${key}${query?.size ? `?${query}` : ""}`}
           end
           className={({ isActive }) => `rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring ${isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
         >{label}</NavLink>
@@ -164,7 +165,7 @@ export function CatalogTracks({
                       <span key={`${artist.id ?? artist.name}-${index}`}>
                         {index > 0 && " / "}
                         {artist.id
-                          ? <Link to={catalogHref("artist", artist.id)} className="hover:underline">{label(artist.name)}</Link>
+                          ? <Link href={catalogHref("artist", artist.id)} className="hover:underline">{label(artist.name)}</Link>
                           : label(artist.name)}
                       </span>
                     ))}
@@ -173,7 +174,7 @@ export function CatalogTracks({
               </div>
               {showSongAlbum && <div className="hidden truncate text-xs text-muted-foreground md:block">
                 {track.album?.id
-                  ? <Link to={catalogHref("album", track.album.id)} className="hover:underline">{label(track.album.name)}</Link>
+                  ? <Link href={catalogHref("album", track.album.id)} className="hover:underline">{label(track.album.name)}</Link>
                   : track.album?.name && label(track.album.name)}
               </div>}
               <div className="flex items-center gap-1">

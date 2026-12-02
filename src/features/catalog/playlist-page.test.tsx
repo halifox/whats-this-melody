@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter } from "react-router-dom"
+import { MemoryNavigation } from '../../../tests/support/next-navigation'
 import { afterEach, expect, test, vi } from "vitest"
 
 import { saveLocalPlaylist } from "@/features/library/local-playlists"
@@ -66,9 +66,9 @@ test("restores missing public playlist tracks in playlist order and filters the 
 
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={["/playlist?id=501"]}>
+      <MemoryNavigation initialPath={"/playlist?id=501"}>
         <PlaylistPage />
-      </MemoryRouter>
+      </MemoryNavigation>
     </QueryClientProvider>,
   )
 
@@ -93,9 +93,9 @@ test("resolves a locally stored playlist on the same detail route without a NetE
 
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[`/playlist?id=${playlist.id}`]}>
+      <MemoryNavigation initialPath={`/playlist?id=${playlist.id}`}>
         <PlaylistPage />
-      </MemoryRouter>
+      </MemoryNavigation>
     </QueryClientProvider>,
   )
 

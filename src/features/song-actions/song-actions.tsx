@@ -1,7 +1,7 @@
 import { QueryClientContext } from "@tanstack/react-query"
 import { useContext, useState } from "react"
 import { Album, AudioLines, Clipboard, Download, Heart, Info, Link2, ListEnd, ListPlus, ListStart, MessageCircle, MoreHorizontal, Play, Search, Trash2, User, Video } from "lucide-react"
-import { useNavigate } from "react-router-dom"
+import { useRouter } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -42,7 +42,7 @@ export function SongActions({
   const player = usePlayer()
   const library = useContext(LibraryContext)
   const queryClient = useContext(QueryClientContext)
-  const navigate = useNavigate()
+  const router = useRouter()
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [feedback, setFeedback] = useState("")
   const catalogTrack = isCatalogTrack(track)
@@ -84,7 +84,7 @@ export function SongActions({
   }
 
   function goTo(path: string, params: Record<string, string>) {
-    void navigate(catalogLink(path, params))
+    router.push(catalogLink(path, params))
   }
 
   return (

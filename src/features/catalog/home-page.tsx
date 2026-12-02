@@ -1,6 +1,8 @@
+'use client'
+
 import { useQuery } from "@tanstack/react-query"
 import { CalendarDaysIcon, ChevronRightIcon, HeartIcon, RadioIcon } from "lucide-react"
-import { Link } from "react-router-dom"
+import Link from "next/link"
 
 import { useLibrary } from "@/features/library/library-context"
 import { usePreferences } from "@/features/settings/preferences"
@@ -68,7 +70,7 @@ function HomeRecommendations({ section }: { section: HomeSection }) {
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">{definition.heading}</h2>
         {definition.path && (
-          <Link to={definition.path} className="flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground">
+          <Link href={definition.path} className="flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground">
             查看全部 <ChevronRightIcon className="size-4" aria-hidden />
           </Link>
         )}
@@ -100,7 +102,7 @@ export function HomePage() {
             { href: "/like-songs", label: "我喜欢的音乐", icon: HeartIcon, show: true },
             { href: "/personal-fm", label: "私人 FM", icon: RadioIcon, show: canManageLibrary },
           ].filter(({ show }) => show).map(({ href, label, icon: Icon }) => (
-            <Link key={href} to={href} className="flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium hover:bg-muted">
+            <Link key={href} href={href} className="flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium hover:bg-muted">
               <Icon size={17} aria-hidden />{label}
             </Link>
           ))}

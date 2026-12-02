@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useRouter } from "next/navigation"
 import { Pencil, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -13,7 +13,7 @@ import { PlaylistSortButton } from "./playlist-sort-button"
 export function LocalPlaylistPage({ id }: { id: string }) {
   const playlists = useLocalPlaylists()
   const { showNotice } = useLibrary()
-  const navigate = useNavigate()
+  const router = useRouter()
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null)
   const [error, setError] = useState("")
   const playlist = playlists.find((item) => item.id === id)
@@ -23,7 +23,7 @@ export function LocalPlaylistPage({ id }: { id: string }) {
     try {
       removeLocalPlaylist(id)
       showNotice("已删除本地歌单")
-      void navigate("/")
+      router.push("/")
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "删除歌单失败")
     }

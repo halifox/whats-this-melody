@@ -2,7 +2,9 @@ import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, C
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import Link from "next/link"
+import { NavLink } from "@/features/shell/nav-link"
+import { useRouter, usePathname, useSearchParams } from "next/navigation"
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -25,11 +27,12 @@ function NavigationLink({ item, collapsed, onNavigate, children }: {
   item: NavItem; collapsed: boolean; onNavigate?: () => void; children?: ReactNode
 }) {
   const Icon = item.icon
-  const location = useLocation()
+  const pathname = usePathname()
+  const search = useSearchParams().toString()
   const hasQuery = item.path.includes('?')
-  const queryActive = `${location.pathname}${location.search}` === item.path
+  const queryActive = `${pathname}?${search}` === item.path
   return (
-    <NavLink to={item.path} end={item.path === '/'} aria-current={hasQuery && !queryActive ? false : 'page'} aria-label={collapsed ? item.label : undefined}
+    <NavLink href={item.path} end={item.path === '/'} aria-current={hasQuery && !queryActive ? false : 'page'} aria-label={collapsed ? item.label : undefined}
       title={collapsed ? item.label : undefined} onClick={onNavigate}
       className={({ isActive }) => `music-nav-link ${(hasQuery ? queryActive : isActive) ? 'music-nav-link-active' : ''} ${collapsed ? 'justify-center' : ''}`}>
       {children ?? <Icon aria-hidden="true" className="size-[18px] flex-none" />}
@@ -39,7 +42,7 @@ function NavigationLink({ item, collapsed, onNavigate, children }: {
 }
 
 function Brand({ collapsed = false }: { collapsed?: boolean }) {
-  return <Link to="/" className="flex min-w-0 items-center gap-2.5" aria-label="SPlayer 首页">
+  return <Link href="/" className="flex min-w-0 items-center gap-2.5" aria-label="SPlayer 首页">
     <span className="grid size-8 flex-none place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/25">
       <AudioLines aria-hidden="true" className="size-[18px]" />
     </span>
@@ -129,17 +132,18 @@ function Navigation({ collapsed = false, onNavigate }: { collapsed?: boolean; on
 export function AppShell({ children, timer }: { children: ReactNode; timer: ReactNode }) {
   const preferences = usePreferences()
   const [menuOpen, setMenuOpen] = useState(false)
-  const navigate = useNavigate()
-  const location = useLocation()
+  const router = useRouter()
+  const pathname = usePathname()
+  const search = useSearchParams().toString()
   const scroll = useRef<HTMLElement>(null)
   const collapsed = preferences.sidebarCollapsed
-  const hasPageSpacing = location.pathname.startsWith('/settings') || /^\/(403|404|500)$/.test(location.pathname)
+  const hasPageSpacing = pathname.startsWith('/settings') || /^\/(403|404|500)$/.test(pathname)
 
   useEffect(() => {
     scroll.current?.scrollTo({ top: 0 })
-  }, [location.pathname, location.search])
+  }, [pathname, search])
 
-  const settingsLink = <NavLink to="/settings" aria-label="设置" title="设置"
+  const settingsLink = <NavLink href="/settings" aria-label="设置" title="设置"
     className={({ isActive }) => `music-nav-link ${isActive ? 'music-nav-link-active' : ''} ${collapsed ? 'justify-center' : ''}`}>
     <Settings2 aria-hidden="true" className="size-[18px] flex-none" />{!collapsed && <span>设置</span>}
   </NavLink>
@@ -172,15 +176,15 @@ export function AppShell({ children, timer }: { children: ReactNode; timer: Reac
           <div className="hidden flex-none items-center gap-1 md:flex">
             {collapsed && <Button variant="ghost" size="icon-sm" title="展开侧边栏" aria-label="展开侧边栏"
               onClick={() => updatePreferences({ sidebarCollapsed: false })}><PanelLeftOpen /></Button>}
-            <Button variant="ghost" size="icon-sm" title="返回" aria-label="返回" onClick={() => navigate(-1)}><ArrowLeft /></Button>
-            <Button variant="ghost" size="icon-sm" title="前进" aria-label="前进" onClick={() => navigate(1)}><ArrowRight /></Button>
+            <Button variant="ghost" size="icon-sm" title="返回" aria-label="返回" onClick={() => router.back()}><ArrowLeft /></Button>
+            <Button variant="ghost" size="icon-sm" title="前进" aria-label="前进" onClick={() => router.forward()}><ArrowRight /></Button>
           </div>
           <SiteSearch />
         </div>
         <div className="flex flex-none items-center gap-1 sm:gap-2">{timer}<AccountControl /></div>
       </header>
       <main id="main-content" ref={scroll} className="music-main">
-        <div key={location.pathname} className="music-page" data-motion={preferences.routeAnimation} data-padded={hasPageSpacing ? undefined : true}>{children}</div>
+        <div key={pathname} className="music-page" data-motion={preferences.routeAnimation} data-padded={hasPageSpacing ? undefined : true}>{children}</div>
       </main>
       <div className="music-player"><PlayerBar /></div>
     </div>

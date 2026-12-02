@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect } from 'react'
+import { useEffectEvent, useLayoutEffect } from 'react'
 import { usePlayer } from '@/features/player/player-context'
 import { usePreferences } from '@/features/settings/preferences'
 import { shortcutAction } from './shortcuts'
@@ -49,7 +49,7 @@ export function BrowserEffects() {
     event.preventDefault()
   })
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const listener = (event: KeyboardEvent) => handleKey(event)
     window.addEventListener('keydown', listener)
     return () => window.removeEventListener('keydown', listener)

@@ -1,7 +1,11 @@
+'use client'
+
 import { useEffect, useMemo, useState } from "react"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Disc3, ListMusic, ListPlus, Music2, Play, Plus, RefreshCw, Server } from "lucide-react"
-import { Link, NavLink, useSearchParams } from "react-router-dom"
+import Link from "next/link"
+import { NavLink } from "@/features/shell/nav-link"
+import { useSearchParams } from "next/navigation"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -186,7 +190,7 @@ function PlaylistCards({ server }: { server: ActiveServer }) {
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
       {playlists.data.map((list) => (
-        <Link key={list.id} to={{ pathname: "/streaming-playlist", search: new URLSearchParams({ id: list.id }).toString() }}
+        <Link key={list.id} href={`/streaming-playlist?${new URLSearchParams({ id: list.id })}`}
           className="block min-w-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Artwork url={resolveStreamingCollectionArtwork(server.id, list.artwork)} className="aspect-square w-full border" />
           <p className="mt-2 truncate font-medium" title={list.name}>{list.name}</p>
@@ -244,7 +248,7 @@ export function StreamingLibrary({ section }: { section: Section }) {
         <ServerError error={connection.error} />
         <nav aria-label="流媒体分类" className="flex flex-wrap gap-1 border-b pb-2">
           {Object.entries(sections).map(([key, title]) => (
-            <NavLink key={key} to={`/streaming/${key}`} className={({ isActive }) => buttonVariants({ variant: isActive ? "secondary" : "ghost" })}>
+            <NavLink key={key} href={`/streaming/${key}`} className={({ isActive }) => buttonVariants({ variant: isActive ? "secondary" : "ghost" })}>
               {title}
             </NavLink>
           ))}
@@ -307,13 +311,13 @@ function PlaylistDetail({ server, id }: { server: ActiveServer; id: string }) {
 }
 
 export function StreamingPlaylist() {
-  const [params] = useSearchParams()
+  const params = useSearchParams()
   const id = params.get("id")
   const { servers, activeServerId } = useStreamingServers()
   const server = servers.find((item) => item.id === activeServerId)
   return (
     <section className="space-y-5">
-      <Link to="/streaming/playlists" className={buttonVariants({ variant: "ghost" })}><ArrowLeft /> 流媒体歌单</Link>
+      <Link href="/streaming/playlists" className={buttonVariants({ variant: "ghost" })}><ArrowLeft /> 流媒体歌单</Link>
       {server && id ? <PlaylistDetail key={`${server.id}:${id}`} server={server} id={id} /> : (
         <div className="flex items-center gap-2 text-sm text-muted-foreground"><ListMusic />{id ? "请先连接流媒体服务器。" : "缺少歌单 ID。"}</div>
       )}

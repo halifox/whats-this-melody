@@ -1,7 +1,10 @@
+'use client'
+
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
 import { MessageCircleIcon } from "lucide-react"
 import type { ReactNode } from "react"
-import { Link, useLocation, useSearchParams } from "react-router-dom"
+import Link from "next/link"
+import { useSearchParams, usePathname } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -56,7 +59,7 @@ export function ResourceHeader({
 
 function CommentLink({ id, type }: { id: string; type: number }) {
   return (
-    <Button variant="outline" nativeButton={false} render={<Link to={`/comment?${new URLSearchParams({ id, type: String(type) })}`} />}>
+    <Button variant="outline" nativeButton={false} render={<Link href={`/comment?${new URLSearchParams({ id, type: String(type) })}`} />}>
       <MessageCircleIcon data-icon="inline-start" />评论
     </Button>
   )
@@ -67,7 +70,7 @@ function formattedDate(timestamp?: number) {
 }
 
 export function AlbumPage() {
-  const [params] = useSearchParams()
+  const params = useSearchParams()
   const id = params.get("id")
   const { profile, mode, canManageLibrary } = useLibrary()
   const album = useQuery({
@@ -134,7 +137,7 @@ async function playlistTracks(id: string, playlist: Resource, signal: AbortSigna
 }
 
 export function PlaylistPage() {
-  const [params] = useSearchParams()
+  const params = useSearchParams()
   const id = params.get("id")
   const local = useLocalPlaylists()
 
@@ -206,8 +209,8 @@ const artistCollections = {
 type ArtistTab = keyof typeof artistTabs
 
 export function ArtistPage() {
-  const [params] = useSearchParams()
-  const { pathname } = useLocation()
+  const params = useSearchParams()
+  const pathname = usePathname()
   const id = params.get("id")
   const { profile, mode } = useLibrary()
   const segment = pathname.split("/")[2]

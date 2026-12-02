@@ -2,7 +2,8 @@
 
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter, useLocation } from "react-router-dom"
+import { MemoryNavigation } from '../../../tests/support/next-navigation'
+import { usePathname, useSearchParams } from "next/navigation"
 import { afterEach, expect, test, vi } from "vitest"
 
 import type { PlayerTrack } from "@/features/player/player-context"
@@ -15,8 +16,9 @@ const first: PlayerTrack = { id: "1", title: "雨", artists: [{ id: "11", name: 
 const other: PlayerTrack = { id: "2", title: "晴", artists: [{ name: "鼓" }] }
 
 function Location() {
-  const { pathname, search } = useLocation()
-  return <output aria-label="当前页面">{pathname}{search}</output>
+  const pathname = usePathname()
+  const search = useSearchParams().toString()
+  return <output aria-label="当前页面">{pathname}{search ? `?${search}` : ""}</output>
 }
 
 afterEach(() => {
@@ -26,7 +28,7 @@ afterEach(() => {
 
 test("puts a track next and links to its artist from the row menu", async () => {
   const user = userEvent.setup()
-  render(<MemoryRouter><SongActions track={first} /><Location /></MemoryRouter>)
+  render(<MemoryNavigation><SongActions track={first} /><Location /></MemoryNavigation>)
   await user.click(screen.getByRole("button", { name: "雨 的操作" }))
   await user.click(await screen.findByRole("menuitem", { name: "下一首播放" }))
   expect(player.playNext).toHaveBeenCalledWith(first)
@@ -37,7 +39,7 @@ test("puts a track next and links to its artist from the row menu", async () => 
 
 test("opens the quality download dialog for only the chosen row", async () => {
   const user = userEvent.setup()
-  render(<MemoryRouter><SongActions track={first} /></MemoryRouter>)
+  render(<MemoryNavigation><SongActions track={first} /></MemoryNavigation>)
   await user.click(screen.getByRole("button", { name: "雨 的操作" }))
   await user.click(await screen.findByRole("menuitem", { name: "下载歌曲" }))
   const dialog = await screen.findByRole("dialog", { name: "下载歌曲" })
@@ -47,7 +49,7 @@ test("opens the quality download dialog for only the chosen row", async () => {
 test("selects the filtered songs, preserves selections across filters, and passes them to playlist actions", async () => {
   const user = userEvent.setup()
   const add = vi.fn()
-  render(<MemoryRouter><BatchSongActions tracks={[first, other]} onAddToPlaylist={add} /></MemoryRouter>)
+  render(<MemoryNavigation><BatchSongActions tracks={[first, other]} onAddToPlaylist={add} /></MemoryNavigation>)
   await user.click(screen.getByRole("button", { name: "批量操作" }))
   const dialog = await screen.findByRole("dialog", { name: "批量操作" })
   const filter = within(dialog).getByRole("textbox", { name: "筛选歌曲" })

@@ -1,8 +1,11 @@
+'use client'
+
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, RotateCcw } from 'lucide-react'
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -278,15 +281,15 @@ function ShortcutSettings() {
 }
 
 export function SettingsPage() {
-  const location = useLocation()
-  const section = location.pathname.split('/')[2] || 'general'
+  const pathname = usePathname()
+  const section = pathname.split('/')[2] || 'general'
   return <div className="mx-auto max-w-4xl px-4 py-7 sm:px-8 sm:py-10">
     <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">设置</h1>
       <SettingsSearch />
     </header>
     <nav aria-label="设置分类" className="my-5 flex flex-wrap gap-2 border-b pb-4">
-      {settingTabs.map(([value, label]) => <Link key={value} to={`/settings/${value}`} aria-current={section === value ? 'page' : undefined} className={buttonVariants({ variant: section === value ? 'secondary' : 'ghost' })}>{label}</Link>)}
+      {settingTabs.map(([value, label]) => <Link key={value} href={`/settings/${value}`} aria-current={section === value ? 'page' : undefined} className={buttonVariants({ variant: section === value ? 'secondary' : 'ghost' })}>{label}</Link>)}
     </nav>
     <div className="space-y-6">
       {section === 'appearance' ? <AppearanceSettings /> : section === 'playback' ? <PlaybackSettings /> : section === 'lyrics' ? <div className="rounded-2xl border bg-card p-4 sm:p-5"><LyricSettings /></div> : section === 'network' ? <NetworkSettings /> : section === 'shortcuts' ? <ShortcutSettings /> : section === 'about' ? (

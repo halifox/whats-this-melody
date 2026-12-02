@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown, CloudUpload, Ellipsis, Heart, ListPlus, Pencil, Plus, Trash2, UserRound } from "lucide-react"
 import type { PlayerTrack } from "@/features/player/engine/player"
@@ -79,11 +80,11 @@ export function AccountControl() {
             {mode === "uid" && <p className="mt-2 text-xs text-muted-foreground">UID 登录，可浏览公开歌单</p>}
           </div>
           <DropdownMenuSeparator />
-          <DropdownMenuItem render={<Link to="/like/playlists" />}>我的歌单{playlistCount != null && <span className="ml-auto text-muted-foreground">{playlistCount}</span>}</DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/like/playlists" />}>我的歌单{playlistCount != null && <span className="ml-auto text-muted-foreground">{playlistCount}</span>}</DropdownMenuItem>
           {mode !== "uid" && <>
-            <DropdownMenuItem render={<Link to="/like-songs" />}>我喜欢的音乐</DropdownMenuItem>
-            <DropdownMenuItem render={<Link to="/like/albums" />}>收藏的专辑{count?.albumCount != null && <span className="ml-auto text-muted-foreground">{count.albumCount}</span>}</DropdownMenuItem>
-            <DropdownMenuItem render={<Link to="/like/artists" />}>收藏的歌手{count?.artistCount != null && <span className="ml-auto text-muted-foreground">{count.artistCount}</span>}</DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/like-songs" />}>我喜欢的音乐</DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/like/albums" />}>收藏的专辑{count?.albumCount != null && <span className="ml-auto text-muted-foreground">{count.albumCount}</span>}</DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/like/artists" />}>收藏的歌手{count?.artistCount != null && <span className="ml-auto text-muted-foreground">{count.artistCount}</span>}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <SavedAccountMenu currentId={profile.id} />
             <DropdownMenuItem onClick={() => { if (accounts.length < 3) openLogin(true); else showNotice("最多只能保留 3 个账号") }}><Plus />添加账号</DropdownMenuItem>
@@ -158,7 +159,7 @@ export function PlaylistLibraryActions({ playlistId, ownerId, subscribed, name, 
   const id = String(playlistId)
   const { canManageLibrary, profile, getActiveAccount, showNotice } = useLibrary()
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
+  const router = useRouter()
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null)
   const [pending, setPending] = useState(false)
   const collection = useLibraryCollection("playlists")
@@ -176,7 +177,7 @@ export function PlaylistLibraryActions({ playlistId, ownerId, subscribed, name, 
       await queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
       setDialog(null)
       showNotice("已删除歌单")
-      navigate("/like/playlists")
+      router.push("/like/playlists")
     } catch (error) {
       showNotice(error instanceof Error ? error.message : "删除歌单失败")
     } finally {

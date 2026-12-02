@@ -13,7 +13,6 @@ import { exportLrc } from "./lyrics";
 import { loadTrackLyrics } from "./lyric-query";
 import { resolveStreamingUrl } from "@/features/streaming/servers";
 import { saveFile } from "./file-download";
-// eslint-disable-next-line react-refresh/only-export-components -- public download helper shares this entry point.
 export { saveFile } from "./file-download";
 
 function filename(name: string) {

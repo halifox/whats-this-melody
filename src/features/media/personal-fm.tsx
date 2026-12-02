@@ -1,3 +1,5 @@
+'use client'
+
 import { useCallback, useEffect, useRef, type ReactNode } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { AudioLines, LogIn, Pause, Play, Radio, RefreshCw, SkipForward, ThumbsDown } from "lucide-react"

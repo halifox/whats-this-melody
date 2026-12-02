@@ -75,7 +75,6 @@ function authenticatedBody(body: BodyInit | undefined, cookie: string) {
 
 export async function netease<T>(path: string, params: NeteaseParams = {}, options: RequestOptions = {}) {
   const { useRealIP, realIP } = getPreferences()
-  const base = (import.meta.env.VITE_API_URL?.trim() || "/api/netease").replace(/\/$/, "")
   const query = new URLSearchParams()
   const { cookie: explicitCookie, ...requestParams } = params
 
@@ -90,27 +89,14 @@ export async function netease<T>(path: string, params: NeteaseParams = {}, optio
   const noCookie = options.noCookie || requestParams.noCookie === true
   const cookie = typeof explicitCookie === "string" ? explicitCookie : noCookie ? "" : getNeteaseCookie()
   const body = cookie ? authenticatedBody(options.body, cookie) : options.body
-  let headers: HeadersInit | undefined
-  if (cookie) {
-    const origin = globalThis.location?.origin ?? "http://localhost"
-    const crossOrigin = new URL(base, origin).origin !== origin
-
-    // The API cache keys on the URL and browser cookie header, with a bypass header for same-origin requests.
-    if (crossOrigin) {
-      query.set("_request", Array.from(crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(16).padStart(8, "0")).join(""))
-    } else {
-      headers = { "x-apicache-bypass": "true" }
-    }
-  }
   const search = query.size ? `?${query}` : ""
   const deadline = AbortSignal.timeout(15000)
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
-  const response = await fetch(`${base}/${path.replace(/^\//, "")}${search}`, {
+  const response = await fetch(`/api/netease/${path.replace(/^\//, "")}${search}`, {
     method: cookie ? "POST" : options.method ?? "GET",
     body,
     signal,
     credentials: "omit",
-    headers,
   })
   const data: unknown = await response.json().catch((error: unknown) => {
     if (response.ok) throw error

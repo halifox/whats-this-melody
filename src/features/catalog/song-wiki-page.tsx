@@ -1,7 +1,10 @@
+'use client'
+
 import { useQuery } from "@tanstack/react-query"
 import { PlayIcon } from "lucide-react"
 import { useState } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -78,7 +81,7 @@ function SheetPreview({ sheet }: { sheet: Sheet }) {
 }
 
 export function SongWikiPage() {
-  const [params] = useSearchParams()
+  const params = useSearchParams()
   const id = params.get("id")
   const { profile, mode, canManageLibrary } = useLibrary()
   const { play } = usePlayer()
@@ -149,9 +152,9 @@ export function SongWikiPage() {
           cover={track.cover}
           details={<>
             {track.artists.map((artist) => artist.id
-              ? <Link key={artist.id} to={catalogHref("artist", artist.id)} className="hover:underline">{artist.name}</Link>
+              ? <Link key={artist.id} href={catalogHref("artist", artist.id)} className="hover:underline">{artist.name}</Link>
               : <span key={artist.name}>{artist.name}</span>)}
-            {track.album?.id && <Link to={catalogHref("album", track.album.id)} className="hover:underline">{track.album.name}</Link>}
+            {track.album?.id && <Link href={catalogHref("album", track.album.id)} className="hover:underline">{track.album.name}</Link>}
           </>}
           actions={<><Button onClick={() => void play(track)}><PlayIcon data-icon="inline-start" />播放</Button><SongActions track={track} /></>}
         />}

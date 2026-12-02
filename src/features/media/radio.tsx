@@ -1,5 +1,8 @@
+'use client'
+
 import { useEffect, useRef, useState } from "react"
-import { Link, Navigate, useSearchParams } from "react-router-dom"
+import Link from "next/link"
+import { useSearchParams, redirect } from "next/navigation"
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query"
 import { ArrowLeft, AudioLines, CirclePlay, ListPlus, Play, RadioTower } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -30,7 +33,7 @@ const count = new Intl.NumberFormat("zh-CN", { notation: "compact" })
 
 function CategoryLink({ category }: { category: { id: number; name: string } }) {
   const query = new URLSearchParams({ id: String(category.id), name: category.name })
-  return <Link className="rounded-md border px-3 py-2 text-sm transition-colors hover:bg-muted" to={`/radio-type?${query}`}>{category.name}</Link>
+  return <Link className="rounded-md border px-3 py-2 text-sm transition-colors hover:bg-muted" href={`/radio-type?${query}`}>{category.name}</Link>
 }
 
 function RadioGrid({ stations }: { stations: Station[] }) {
@@ -38,7 +41,7 @@ function RadioGrid({ stations }: { stations: Station[] }) {
     <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
       {stations.map((item) => (
         <li key={item.id} className="min-w-0">
-          <Link className="group grid gap-2 rounded-lg focus-visible:outline-ring" to={`/radio?id=${item.id}`}>
+          <Link className="group grid gap-2 rounded-lg focus-visible:outline-ring" href={`/radio?id=${item.id}`}>
             <div className="relative grid aspect-square place-items-center overflow-hidden rounded-lg bg-muted">
               {item.picUrl || item.coverUrl
                 ? <img className="size-full object-cover transition-transform group-hover:scale-105" loading="lazy" src={secureMediaUrl(item.picUrl || item.coverUrl)} alt="" />
@@ -90,7 +93,7 @@ export function RadioHotPage() {
       {recommended.data?.data?.filter((category) => category.radios?.length).map((category) => (
         <section key={category.categoryId} className="grid gap-4">
           <h2 className="text-xl font-semibold">
-            <Link className="hover:underline" to={`/radio-type?${new URLSearchParams({ id: String(category.categoryId), name: category.categoryName })}`}>{category.categoryName}</Link>
+            <Link className="hover:underline" href={`/radio-type?${new URLSearchParams({ id: String(category.categoryId), name: category.categoryName })}`}>{category.categoryName}</Link>
           </h2>
           <RadioGrid stations={category.radios ?? []} />
         </section>
@@ -100,7 +103,7 @@ export function RadioHotPage() {
 }
 
 export function RadioTypePage() {
-  const [params] = useSearchParams()
+  const params = useSearchParams()
   const id = params.get("id") || ""
   const name = params.get("name")
   const hot = useInfiniteQuery({
@@ -116,10 +119,10 @@ export function RadioTypePage() {
     queryFn: ({ signal }) => netease<{ djRadios?: Station[] }>("/dj/recommend/type", { type: id }, { signal }),
   })
   const stations = hot.data?.pages.flatMap((page) => page.djRadios ?? [])
-  if (!id || !name) return <Navigate to="/403" replace />
+  if (!id || !name) redirect("/403")
   return (
     <div className="grid gap-5">
-      <Link className="inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground" to="/radio-hot"><ArrowLeft className="size-4" />全部分类</Link>
+      <Link className="inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground" href="/radio-hot"><ArrowLeft className="size-4" />全部分类</Link>
       <h1 className="text-3xl font-semibold">{name}</h1>
       <Tabs defaultValue="hot">
           <TabsList>
@@ -193,7 +196,7 @@ function RadioDetail({ id }: { id: string }) {
 
   return (
     <div className="grid gap-6">
-      <Link className="inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground" to="/radio-hot"><ArrowLeft className="size-4" />播客</Link>
+      <Link className="inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground" href="/radio-hot"><ArrowLeft className="size-4" />播客</Link>
       <MediaStatus pending={detail.isPending} error={detail.error} retry={() => { void detail.refetch() }} />
       {station && (
         <header className="flex flex-wrap gap-5">
@@ -230,7 +233,7 @@ function RadioDetail({ id }: { id: string }) {
                   </div>
                   {track.duration !== undefined && <span className="text-xs text-muted-foreground">{Math.floor(track.duration / 60)}:{String(Math.floor(track.duration % 60)).padStart(2, "0")}</span>}
                   <Button variant="ghost" size="icon-sm" aria-label={`将 ${episode.name} 加入播放队列`} onClick={() => player.enqueue(track)}><ListPlus /></Button>
-                  <Link className="p-1 text-xs text-muted-foreground hover:text-foreground" to={`/comment?id=${episode.id}&type=4`}>评论</Link>
+                  <Link className="p-1 text-xs text-muted-foreground hover:text-foreground" href={`/comment?id=${episode.id}&type=4`}>评论</Link>
                 </li>
               )
             })}
@@ -244,7 +247,7 @@ function RadioDetail({ id }: { id: string }) {
 }
 
 export function RadioPage() {
-  const [params] = useSearchParams()
+  const params = useSearchParams()
   const id = params.get("id")
-  return id ? <RadioDetail key={id} id={id} /> : <Navigate to="/403" replace />
+  return id ? <RadioDetail key={id} id={id} /> : redirect("/403")
 }

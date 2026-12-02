@@ -1,18 +1,14 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 
 import { catalogRequest, netease, NeteaseHttpError, resolveNeteaseUrl, setNeteaseCookie, toNeteaseTrack } from "./netease"
 
-beforeEach(() => {
-  vi.stubEnv("VITE_API_URL", "/api/netease")
-})
 afterEach(() => {
   setNeteaseCookie()
   vi.unstubAllGlobals()
-  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
-test("uses only the active tab's session in a cache-bypassed POST body", async () => {
+test("uses only the active tab's session in a POST body", async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => Response.json({ code: 200 }))
   vi.stubGlobal("fetch", fetch)
   const storage = { getItem: vi.fn(() => "different-tab-session") }
@@ -25,7 +21,6 @@ test("uses only the active tab's session in a cache-bypassed POST body", async (
   expect(url).toBe("/api/netease/song/detail?timestamp=1")
   expect(options?.method).toBe("POST")
   expect(options?.credentials).toBe("omit")
-  expect(options?.headers).toEqual({ "x-apicache-bypass": "true" })
   expect((options?.body as URLSearchParams).get("cookie")).toBe("MUSIC_U=active-tab-session;os=pc;")
   expect((options?.body as URLSearchParams).get("ids")).toBe("15,17")
   expect(data.has("cookie")).toBe(false)
@@ -35,8 +30,7 @@ test("uses only the active tab's session in a cache-bypassed POST body", async (
   expect(fetch.mock.calls[1][1]).toMatchObject({ method: "GET", body: undefined, credentials: "omit" })
 })
 
-test("preserves multipart payloads and isolates cross-origin body-authenticated cache keys", async () => {
-  vi.stubEnv("VITE_API_URL", "https://service.example.org")
+test("preserves multipart payloads and keeps tokens out of the gateway URL", async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => Response.json({ code: 200 }))
   vi.stubGlobal("fetch", fetch)
   setNeteaseCookie("MUSIC_U=default-token")
@@ -49,10 +43,8 @@ test("preserves multipart payloads and isolates cross-origin body-authenticated 
 
   const [firstUrl, firstOptions] = fetch.mock.calls[0]
   const [secondUrl, secondOptions] = fetch.mock.calls[1]
-  expect(firstUrl).not.toBe(secondUrl)
-  expect(firstUrl).toMatch(/^https:\/\/service\.example\.org\/cloud\?_request=[0-9a-f]{32}$/)
-  expect(secondUrl).not.toContain("default-token")
-  expect(firstOptions?.headers).toBeUndefined()
+  expect(firstUrl).toBe("/api/netease/cloud")
+  expect(secondUrl).toBe(firstUrl)
   expect((firstOptions?.body as FormData).get("cookie")).toBe("MUSIC_U=explicit-token;")
   expect((secondOptions?.body as FormData).get("cookie")).toBe("MUSIC_U=default-token;os=pc;")
   expect((firstOptions?.body as FormData).get("songFile")).toMatchObject({ name: "song.mp3", type: "audio/mpeg" })

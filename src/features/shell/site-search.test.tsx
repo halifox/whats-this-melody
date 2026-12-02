@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { Link, MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryNavigation } from '../../../tests/support/next-navigation'
+import Link from "next/link"
+import { usePathname, useSearchParams } from "next/navigation"
 import { afterEach, expect, it } from 'vitest'
 import { resetPreferences, updatePreferences } from '@/features/settings/preferences'
 import { SiteSearch } from './site-search'
@@ -9,13 +11,14 @@ import { SiteSearch } from './site-search'
 afterEach(() => { cleanup(); resetPreferences(); localStorage.clear() })
 
 function Location() {
-  const { pathname, search } = useLocation()
-  return <output data-testid="route">{pathname}{search}</output>
+  const pathname = usePathname()
+  const search = useSearchParams().toString()
+  return <output data-testid="route">{pathname}{search ? `?${search}` : ""}</output>
 }
 
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={client}><MemoryRouter><SiteSearch /><Location /><Link to="/search/albums?keyword=海边">查看专辑</Link></MemoryRouter></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><MemoryNavigation><SiteSearch /><Location /><Link href="/search/albums?keyword=海边">查看专辑</Link></MemoryNavigation></QueryClientProvider>)
   return screen.getByRole<HTMLInputElement>('textbox', { name: '搜索音乐' })
 }
 

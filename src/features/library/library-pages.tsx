@@ -1,5 +1,7 @@
+'use client'
+
 import { useState, type FormEvent, type ReactNode } from "react"
-import { Link } from "react-router-dom"
+import Link from "next/link"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Heart, ListMusic, RefreshCw, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -64,7 +66,7 @@ export function LibraryPage({ kind }: { kind: LibraryKind }) {
     <CatalogState pending={collection.isPending} error={collection.error} empty={entries.length === 0} retry={collection.refetch}>
       <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         {entries.map((item) => <li key={item.id} className="min-w-0">
-          <Link to={itemUrl(kind, item)} className="group block rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+          <Link href={itemUrl(kind, item)} className="group block rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
             <Cover url={item.image} className={kind === "artists" ? "aspect-square rounded-full" : kind === "videos" ? "aspect-video rounded-lg" : "aspect-square rounded-lg"} />
             <span className="mt-2 block truncate text-sm font-medium group-hover:underline" title={item.name}>{item.name}</span>
             {item.detail && <span className="block truncate text-xs text-muted-foreground">{item.detail}</span>}

@@ -7,6 +7,7 @@ test.beforeEach(async ({ page }) => {
 test('search, navigation, and theme preference survive normal application transitions', async ({ page }) => {
   await page.goto('/')
   const search = page.getByRole('textbox', { name: '搜索音乐' })
+  await expect(search).toBeVisible()
   await page.keyboard.press('/')
   await expect(search).toBeFocused()
   await search.fill('夜曲')
@@ -100,4 +101,18 @@ test('quality preferences remove AI-enhanced levels while retaining Dolby', asyn
   await quality.click()
   await expect(page.getByRole('option', { name: '超清母带' })).toHaveCount(0)
   await expect(page.getByRole('option', { name: '杜比全景声' })).toBeVisible()
+})
+
+test('preserves query parameters on legacy route aliases and handles invalid routes', async ({ page }) => {
+  await page.goto(`/search?${new URLSearchParams({ keyword: '夜曲' })}`)
+  await expect(page).toHaveURL((url) => url.pathname === '/search/songs' && url.searchParams.get('keyword') === '夜曲')
+  await expect(page.getByRole('textbox', { name: '搜索音乐' })).toHaveValue('夜曲')
+
+  await page.goto('/playlist?id=%20')
+  await expect(page).toHaveURL(/\/403$/)
+  await expect(page.getByRole('heading', { name: '无法打开此页面' })).toBeVisible()
+
+  await page.goto('/discover/unknown')
+  await expect(page).toHaveURL(/\/404$/)
+  await expect(page.getByRole('heading', { name: '找不到此页面' })).toBeVisible()
 })

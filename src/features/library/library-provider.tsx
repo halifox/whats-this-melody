@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useNavigate } from "react-router-dom"
+import { useRouter } from "next/navigation"
 import { NeteaseHttpError, setNeteaseCookie } from "@/lib/netease"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { AddToPlaylistDialog } from "./playlist-dialogs"
@@ -37,7 +37,7 @@ async function fetchLikes(account: AccountSession, signal?: AbortSignal) {
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
+  const router = useRouter()
   const [session, setSession] = useState(() => {
     const stored = readStoredSession()
     setNeteaseCookie(sessionCookie(stored))
@@ -159,7 +159,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       remember(current)
       void libraryRequest("/logout", { cookie: current.cookie }, { noCookie: true }).catch(() => {})
     }
-    void navigate("/")
+    router.push("/")
     setNotice("已退出登录")
   }
 
@@ -173,7 +173,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const next = await restoreSession(account, controller.signal)
       if (controller.signal.aborted || !sameSession(previous, readStoredSession())) return
       await activate(next)
-      void navigate("/")
+      router.push("/")
     } catch (error) {
       if (!controller.signal.aborted) setNotice(error instanceof Error ? error.message : "切换账号失败")
     } finally {

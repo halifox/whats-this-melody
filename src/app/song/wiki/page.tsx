@@ -1,0 +1,6 @@
+import { RequireQuery } from '@/app/require-query'
+import { SongWikiPage } from '@/features/catalog/song-wiki-page'
+
+export default function Page() {
+  return <RequireQuery names={['id']}><SongWikiPage /></RequireQuery>
+}
