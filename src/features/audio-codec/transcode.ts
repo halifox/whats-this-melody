@@ -1,8 +1,9 @@
-import { FFmpeg } from '@ffmpeg/ffmpeg'
-
 export async function transcodeAudio(input: Uint8Array, outputLimit: number, signal: AbortSignal) {
   signal.throwIfAborted()
   const assets = new URL('/ffmpeg/', window.location.origin)
+  // Keep the browser module and its relative worker imports together.
+  const { FFmpeg } = await import(/* webpackIgnore: true */ new URL('index.js', assets).href) as typeof import('@ffmpeg/ffmpeg')
+  signal.throwIfAborted()
   const ffmpeg = new FFmpeg()
   const terminate = () => ffmpeg.terminate()
   signal.addEventListener('abort', terminate, { once: true })
@@ -11,7 +12,6 @@ export async function transcodeAudio(input: Uint8Array, outputLimit: number, sig
     await ffmpeg.load({
       coreURL: new URL('ffmpeg-core.js', assets).href,
       wasmURL: new URL('ffmpeg-core.wasm', assets).href,
-      classWorkerURL: new URL('worker.js', assets).href,
     })
     await ffmpeg.writeFile('input', input)
     const status = await ffmpeg.exec([

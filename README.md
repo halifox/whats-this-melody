@@ -1,54 +1,29 @@
 # SPlayer Web
 
-SPlayer Web 是基于 React、TypeScript、Vite、TanStack Query 和 shadcn/ui Base UI 的浏览器音乐播放器。网易云音乐接口由独立 API 服务提供。上游行为基线和功能范围见 [网页功能规格](docs/web-parity.md)。
+SPlayer Web 是基于 Next.js App Router、TypeScript、TanStack Query 和 shadcn/ui Base UI 的浏览器音乐播放器。网页和同源 `/api/netease` 接口由同一个 Next.js Node.js 服务提供。接口处理器直接请求网易云音乐上游，接口行为基线见 [网易云 API 对照](docs/netease-api-parity.md)，页面功能范围见 [网页功能规格](docs/web-parity.md)。
 
 ## 本地启动
 
-使用 Node.js 24 和 pnpm 12。先安装锁定的依赖。
+使用 Node.js 24 和 pnpm 12。运行以下命令，然后打开终端显示的地址。
 
 ```sh
 pnpm install --frozen-lockfile
-cp .env.example .env.local
-```
-
-启动已有的网易云音乐 API 服务，或在单独的终端启动基线使用的独立 API。
-
-```sh
-PORT=3000 pnpm dlx @neteasecloudmusicapienhanced/api@4.40.1
-```
-
-在 `.env.local` 中将 `VITE_NETEASE_PROXY_TARGET` 指向该服务。
-
-```dotenv
-VITE_API_URL=/api/netease
-VITE_NETEASE_PROXY_TARGET=http://127.0.0.1:3000
-```
-
-```sh
 pnpm dev
 ```
 
-按终端输出打开 Vite 地址。代理会在转发时去掉 `/api/netease` 前缀。真实播放依赖上游返回浏览器可访问的音源地址。曲目权限、地区、账号状态和 API 服务配置都会影响可用音源。需要登录的功能通过页面提供的登录入口使用账号会话。流媒体服务器需要浏览器可直接访问，并允许播放器站点跨域请求。
+默认使用 3000 端口。可用 `pnpm dev --port 16815` 指定其他端口。需要登录的功能使用页面中的网易云登录入口。真实播放依赖上游返回浏览器可访问的音源地址，并受曲目权限、地区和账号状态影响。配置自建流媒体服务器时，服务器需要允许播放器站点跨域访问音源。
 
 ## 部署
 
+在部署环境使用 Node.js 24 运行 Next.js 服务。
+
 ```sh
+pnpm install --frozen-lockfile
 pnpm build
+pnpm start --hostname 0.0.0.0 --port 3000
 ```
 
-将 `dist/` 发布到静态服务器。对前端页面路径回退到 `index.html`，使直接访问及刷新详情页时仍可进入应用。生产环境的 API 路由由部署平台负责。默认情况下，将 `/api/netease/*` 反向代理到网易云 API 服务的 `/*`，保留请求参数。下面是 Nginx 配置片段。
-
-```nginx
-location ^~ /api/netease/ {
-    proxy_pass http://127.0.0.1:3000/;
-}
-
-location / {
-    try_files $uri $uri/ /index.html;
-}
-```
-
-也可以在构建前设置 `VITE_API_URL=https://api.example.com`，由浏览器直接请求 API。跨域部署需要在 API 服务配置播放器站点的 CORS 来源及凭据支持。HTTPS 页面使用 HTTPS API 和音源。以 `VITE_` 开头的值会暴露给浏览器，应只填公开配置。
+反向代理应将网页及 `/api/netease/*` 转发至同一个 Next.js 监听端口，保留路径和查询参数。Node.js 服务需要能访问网易云音乐上游，浏览器需要能访问上游返回的音源地址。部署目录需包含 `.next/`、`public/`、项目配置和运行依赖。生产环境使用 HTTPS 站点时，音源也须支持 HTTPS。
 
 ## 可选的 FFmpeg 音频转换
 
@@ -71,7 +46,7 @@ pnpm build
 PLAYWRIGHT_CHANNEL=chrome pnpm exec playwright test
 ```
 
-也可执行 `pnpm exec playwright install chromium` 后运行 `pnpm exec playwright test`。浏览器测试会启动独立的 Vite 实例，在 HTTP 请求层提供固定的搜索结果、音源地址和测试音频，并由浏览器实际解码和播放。首次启动测试从空白浏览器状态开始，其他场景预先确认首次使用说明。验证真实服务时，按本地启动步骤连接 API，搜索有权限的曲目并确认可播放。
+也可执行 `pnpm exec playwright install chromium` 后运行 `pnpm exec playwright test`。浏览器测试会在 4179 端口启动独立的 Next.js 开发实例，在 HTTP 请求层提供固定的搜索结果、音源地址和测试音频，并由浏览器实际解码和播放。首次启动测试从空白浏览器状态开始，其他场景预先确认首次使用说明。可以用 `PLAYWRIGHT_BASE_URL` 指向已启动的开发或生产实例。验证真实服务时，打开播放器，搜索有权限的曲目并确认可播放。
 
 ## 对照上游
 
@@ -81,3 +56,5 @@ PLAYWRIGHT_CHANNEL=chrome pnpm exec playwright test
 git clone --filter=blob:none --no-checkout https://github.com/ITManCHINA/SPlayer-Server.git .reference/SPlayer-Server
 git -C .reference/SPlayer-Server checkout --detach 46dfcef46f78a8849323543e5b58ab1cdb96f645
 ```
+
+网易云接口参考 SPlayer-Server 锁定的 Enhanced 4.40.1。发布源归档、校验值和各端点出处见 [网易云 API 对照](docs/netease-api-parity.md)。
