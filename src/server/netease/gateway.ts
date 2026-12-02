@@ -1,10 +1,11 @@
 import { randomInt } from "node:crypto"
 import { isIP } from "node:net"
 
-import { isAxiosError } from "axios"
+import { isAxiosError, type AxiosRequestConfig } from "axios"
 
-import type { EndpointInput, EndpointRequest, EndpointResult, RequestEndpoint } from "./endpoint"
-import { UpstreamTransportError } from "./transport"
+import { NeteaseRequestError } from "./request-error"
+import { type NeteaseParams, requestInterceptors, responseInterceptors } from "./routes"
+import { neteaseAxios as axios, UpstreamTransportError } from "./transport"
 
 const upstreamTimeout = 14_000
 const maxBodyBytes = 1024 * 1024
@@ -72,22 +73,8 @@ async function readBody(request: Request, stream: ReadableStream<Uint8Array>, si
   return new Response(bytes.subarray(0, size), { headers: contentType ? { "Content-Type": contentType } : {} })
 }
 
-function json(body: unknown, status: number) {
-  return Response.json(body, {
-    status,
-    headers: { "Cache-Control": "no-store" },
-  })
-}
-
-function endpointResponse(body: unknown, status: number) {
-  const canSendBody = Number.isInteger(status) && status >= 200 && status <= 599
-    && status !== 204 && status !== 205 && status !== 304
-  return json(body, canSendBody ? status : 502)
-}
-
-async function readInput(request: Request, query: URLSearchParams, signal: AbortSignal): Promise<EndpointInput> {
-  const params: EndpointInput["params"] = Object.create(null)
-  const files: EndpointInput["files"] = Object.create(null)
+async function readInput(request: Request, query: URLSearchParams, signal: AbortSignal) {
+  const params: NeteaseParams = Object.create(null)
   let cookie: string | undefined
   let realIp = ""
   let randomChineseIp = false
@@ -111,8 +98,6 @@ async function readInput(request: Request, query: URLSearchParams, signal: Abort
           cookie = value
         } else if (typeof value === "string") {
           readField(name, value)
-        } else if (!reservedFields.has(name)) {
-          files[name] = value
         }
       }
     } else if (type === "application/json") {
@@ -133,60 +118,82 @@ async function readInput(request: Request, query: URLSearchParams, signal: Abort
   }
 
   const clientIp = isIP(realIp) ? realIp : randomChineseIp ? getChineseIp() : undefined
-  return { params, files, cookie: cookie || undefined, clientIp, signal }
+  return { params, cookie: cookie || undefined, clientIp }
 }
 
-function failure(status: number, message: string) {
-  return json({ code: status, message }, status)
+function failure(status: number, message: string, allow?: string) {
+  return new NeteaseRequestError(status, { code: status, message }, allow)
 }
 
-type DispatchRequest = (upstream: EndpointRequest, input: EndpointInput) => Promise<EndpointResult>
+const responsePaths = new WeakMap<AxiosRequestConfig, string>()
 
-export async function handleNeteaseRequest(
-  request: Request,
-  path: string,
-  describe: RequestEndpoint | undefined,
-  dispatch: DispatchRequest,
-  timeout = upstreamTimeout,
-) {
-  if (!describe) return failure(404, "网易云音乐接口不存在")
+// Axios runs request interceptors in reverse registration order. Resolve the public
+// route before the transport encrypts the resulting provider request.
+axios.interceptors.request.use(async (config) => {
+  const request = config.data
+  if (!(request instanceof Request)) return config
+
+  const path = config.url
+  const configure = path ? requestInterceptors.get(path) : undefined
+  if (!path || !configure) throw failure(404, "网易云音乐接口不存在")
   if (postOnlyPaths.has(path) && request.method !== "POST") {
-    const response = failure(405, "此网易云音乐接口需要使用 POST")
-    response.headers.set("Allow", "POST")
-    return response
+    throw failure(405, "此网易云音乐接口需要使用 POST", "POST")
   }
 
   const query = new URL(request.url).searchParams
   if (bodyOnlyFields.get(path)?.some((name) => query.has(name))) {
-    return failure(400, "网易云音乐登录参数需要通过请求体提交")
+    throw failure(400, "网易云音乐登录参数需要通过请求体提交")
   }
 
-  const deadline = AbortSignal.timeout(timeout)
-  const signal = AbortSignal.any([request.signal, deadline])
-  let input: EndpointInput
-  try {
-    input = await readInput(request, query, signal)
-  } catch (error) {
-    if (deadline.aborted) return failure(504, "网易云音乐请求超时")
-    if (request.signal.aborted) return failure(499, "网易云音乐请求已取消")
-    if (error instanceof RequestBodyTooLarge) return failure(413, "网易云音乐请求体过大")
-    return failure(400, "网易云音乐请求数据无效")
-  }
+  const deadline = AbortSignal.timeout(upstreamTimeout)
+  const caller = new AbortController()
+  const cancel = () => caller.abort(failure(499, "网易云音乐请求已取消"))
+  if (request.signal.aborted) cancel()
+  else request.signal.addEventListener("abort", cancel, { once: true, signal: deadline })
+  const signal = AbortSignal.any([caller.signal, deadline])
 
+  let input: Awaited<ReturnType<typeof readInput>>
   try {
     signal.throwIfAborted()
-    const upstream = describe(input)
-    const result = "path" in upstream ? await dispatch(upstream, input) : upstream
-    return endpointResponse(result.body, result.status)
+    input = await readInput(request, query, signal)
+    signal.throwIfAborted()
   } catch (error) {
-    if (deadline.aborted) return failure(504, "网易云音乐请求超时")
-    if (request.signal.aborted) return failure(499, "网易云音乐请求已取消")
-    if (error instanceof UpstreamTransportError && error.status === 504) {
-      return failure(504, "网易云音乐请求超时")
-    }
-    if (isAxiosError(error) && error.response) {
-      return endpointResponse(error.response.data, error.response.status)
-    }
-    return failure(502, "网易云音乐服务暂不可用")
+    signal.throwIfAborted()
+    if (error instanceof RequestBodyTooLarge) throw failure(413, "网易云音乐请求体过大")
+    throw failure(400, "网易云音乐请求数据无效")
   }
-}
+
+  const { params, cookie, clientIp } = input
+  const upstream = Object.assign(config, {
+    data: {},
+    neteaseProtocol: { cookie, clientIp },
+    signal,
+  })
+  configure(upstream, params)
+  responsePaths.set(config, path)
+  return config
+})
+
+axios.interceptors.response.use((response) => {
+  const path = responsePaths.get(response.config)
+  if (path) responseInterceptors.get(path)?.(response)
+  return response
+})
+
+axios.interceptors.response.use(undefined, (error: unknown) => {
+  if (error instanceof NeteaseRequestError) throw error
+  if (isAxiosError<unknown>(error) && error.response) {
+    throw new NeteaseRequestError(error.response.status, error.response.data)
+  }
+
+  const reason = isAxiosError(error) && error.config?.signal instanceof AbortSignal
+    ? error.config.signal.reason : error
+  if (reason instanceof NeteaseRequestError) throw reason
+  if ((reason instanceof Error && reason.name === "TimeoutError")
+      || (error instanceof UpstreamTransportError && error.status === 504)) {
+    throw failure(504, "网易云音乐请求超时")
+  }
+  throw failure(502, "网易云音乐服务暂不可用")
+})
+
+export { axios as neteaseAxios }

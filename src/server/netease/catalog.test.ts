@@ -1,13 +1,11 @@
-import { beforeEach, expect, test, vi } from 'vitest'
-import type { EndpointInput } from './endpoint'
-import { axiosReply, axiosRejection, runEndpoint } from "./route-test-fixtures"
-import { neteaseAxios } from "./transport"
+import { beforeEach, expect, test } from 'vitest'
+import { axiosReply, axiosRejection, runEndpoint, upstream } from './route-test-fixtures'
+import type { NeteaseParams } from './routes'
 
-const upstream = vi.spyOn(neteaseAxios, "post")
 const signal = expect.any(AbortSignal)
 const cookie = 'MUSIC_U=example'
 const clientIp = '203.0.113.4'
-const call = (path: string, params: EndpointInput['params'] = {}) => runEndpoint(path, params, cookie, clientIp)
+const call = (path: string, params: NeteaseParams = {}) => runEndpoint(path, params, cookie, clientIp)
 
 beforeEach(() => {
   upstream.mockReset()

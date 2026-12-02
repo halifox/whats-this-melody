@@ -1,12 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { EndpointInput } from "./endpoint"
-import { axiosReply, axiosRejection, runEndpoint } from "./route-test-fixtures"
-import { neteaseAxios } from "./transport"
+import { beforeEach, describe, expect, it } from "vitest"
 
-const upstream = vi.spyOn(neteaseAxios, "post")
+import { axiosReply, axiosRejection, runEndpoint, upstream } from "./route-test-fixtures"
+import type { NeteaseParams } from "./routes"
+
 const success = { status: 200, body: { code: 200 } }
 
-function run(path: string, params: EndpointInput["params"] = {}) {
+function run(path: string, params: NeteaseParams = {}) {
   return runEndpoint(path, params, "MUSIC_U=fixture; os=pc")
 }
 

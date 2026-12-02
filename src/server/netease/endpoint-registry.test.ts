@@ -2,22 +2,25 @@
 
 import { expect, it } from "vitest"
 
-import { accountEndpoints } from "./account"
-import { catalogEndpoints } from "./catalog"
-import { libraryEndpoints } from "./library"
-import { mediaEndpoints } from "./media"
-import { neteaseEndpoints } from "./routes"
+import { accountInterceptors } from "./account"
+import { catalogInterceptors } from "./catalog"
+import { libraryInterceptors } from "./library"
+import { mediaInterceptors } from "./media"
+import { requestInterceptors, responseInterceptors } from "./routes"
 
-it("registers every endpoint group without duplicate paths", () => {
-  const declaredEndpoints = [
-    ...Object.entries(accountEndpoints),
-    ...Object.entries(catalogEndpoints),
-    ...libraryEndpoints,
-    ...mediaEndpoints,
+it("registers every request interceptor without duplicate paths", () => {
+  const declaredInterceptors = [
+    ...Object.entries(accountInterceptors),
+    ...Object.entries(catalogInterceptors),
+    ...Object.entries(libraryInterceptors),
+    ...Object.entries(mediaInterceptors),
   ]
 
-  expect(neteaseEndpoints.size).toBe(declaredEndpoints.length)
-  for (const [path, endpoint] of declaredEndpoints) {
-    expect(neteaseEndpoints.get(path), path).toBe(endpoint)
+  expect(requestInterceptors.size).toBe(declaredInterceptors.length)
+  for (const [path, interceptor] of declaredInterceptors) {
+    expect(requestInterceptors.get(path), path).toBe(interceptor)
+  }
+  for (const path of responseInterceptors.keys()) {
+    expect(requestInterceptors.has(path), path).toBe(true)
   }
 })

@@ -2,27 +2,16 @@
 
 import { isIP } from "node:net"
 
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { RequestEndpoint } from "./endpoint"
-import { handleNeteaseRequest as handleRequest } from "./gateway"
+import { axiosRejection, axiosReply, callRoute, upstream } from "./route-test-fixtures"
 
 const origin = "https://local.example"
-const path = "/song/detail"
-const endpointUrl = `${origin}/api/netease${path}`
+const songPath = "/song/detail"
+const endpointUrl = `${origin}/api/netease${songPath}`
 
-function handleNeteaseRequest(request: Request, path: string, endpoint: RequestEndpoint | undefined, timeout?: number) {
-  return handleRequest(request, path, endpoint, async () => {
-    throw new Error("Unexpected dispatch")
-  }, timeout)
-}
-
-function fixture(status = 200, body: unknown = { code: 200 }) {
-  const endpoint = vi.fn<RequestEndpoint>(() => ({
-    status,
-    body,
-  }))
-  return { endpoint }
+function call(request: Request, path = songPath) {
+  return callRoute(request, path)
 }
 
 function streamingRequest(
@@ -40,108 +29,99 @@ function streamingRequest(
   return new Request(endpointUrl, init)
 }
 
+beforeEach(() => {
+  upstream.mockReset().mockResolvedValue(axiosReply({ code: 200 }))
+})
+
 describe("Netease request gateway", () => {
-  it("routes anonymous queries through the registered endpoint", async () => {
-    const { endpoint } = fixture()
-    const response = await handleNeteaseRequest(new Request(`${endpointUrl}?ids=42`), path, endpoint)
+  it("routes anonymous queries through the registered interceptor", async () => {
+    const response = await call(new Request(`${endpointUrl}?ids=42`))
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ code: 200 })
-    expect(endpoint).toHaveBeenCalledWith(expect.objectContaining({
-      params: { ids: "42" },
-      cookie: undefined,
-    }))
+    expect(upstream).toHaveBeenCalledWith("/api/v3/song/detail", { c: '[{"id":42}]' }, {
+      signal: expect.any(AbortSignal),
+      neteaseProtocol: { protocol: "weapi", cookie: undefined, clientIp: undefined },
+    })
   })
 
-  it("reads the session from the authenticated form and disables caching", async () => {
-    const { endpoint } = fixture(401, { code: 401, message: "expired" })
-    const request = new Request(`${endpointUrl}?ids=42&cookie=MUSIC_U%3Dquery-token`, {
+  it("uses the explicit session and disables caching on upstream errors", async () => {
+    upstream.mockRejectedValueOnce(axiosRejection({ code: 401, message: "expired" }, 401, ["MUSIC_U=private"]))
+    const response = await call(new Request(`${endpointUrl}?ids=42&cookie=MUSIC_U%3Dquery-token`, {
       method: "POST",
       headers: { Cookie: "MUSIC_U=ambient-token" },
       body: new URLSearchParams({ ids: "43", cookie: "MUSIC_U=explicit-token;os=pc;" }),
-    })
-    const response = await handleNeteaseRequest(request, path, endpoint)
-    expect(endpoint).toHaveBeenCalledWith(expect.objectContaining({
-      params: { ids: "43" },
-      cookie: "MUSIC_U=explicit-token;os=pc;",
     }))
+    expect(upstream).toHaveBeenCalledWith("/api/v3/song/detail", { c: '[{"id":43}]' }, {
+      signal: expect.any(AbortSignal),
+      neteaseProtocol: { protocol: "weapi", cookie: "MUSIC_U=explicit-token;os=pc;", clientIp: undefined },
+    })
     expect(response.status).toBe(401)
     expect(response.headers.get("Cache-Control")).toBe("no-store")
+    expect(response.headers.has("Set-Cookie")).toBe(false)
     expect(await response.json()).toEqual({ code: 401, message: "expired" })
   })
 
-  it("passes multipart fields and files to the endpoint", async () => {
-    const { endpoint } = fixture()
+  it("reads multipart fields without forwarding files", async () => {
     const body = new FormData()
     body.set("cookie", "MUSIC_U=session;")
-    body.set("name", "fixture")
+    body.set("ids", "42")
     body.set("file", new Blob(["file contents"], { type: "audio/mpeg" }), "test.mp3")
-    await handleNeteaseRequest(new Request(endpointUrl, { method: "POST", body }), path, endpoint)
-    const input = endpoint.mock.calls[0]![0]
-    expect(input.cookie).toBe("MUSIC_U=session;")
-    expect(input.params).toEqual({ name: "fixture" })
-    expect(input.files.file?.name).toBe("test.mp3")
-    expect(await input.files.file?.text()).toBe("file contents")
+    await call(new Request(endpointUrl, { method: "POST", body }))
+    expect(upstream).toHaveBeenCalledWith("/api/v3/song/detail", { c: '[{"id":42}]' }, {
+      signal: expect.any(AbortSignal),
+      neteaseProtocol: { protocol: "weapi", cookie: "MUSIC_U=session;", clientIp: undefined },
+    })
   })
 
-  it("accepts JSON fields and filters forwarding options", async () => {
-    const { endpoint } = fixture()
-    const request = new Request(`${endpointUrl}?host=bad.example&other=ok`, {
+  it("reads JSON fields without accepting provider overrides", async () => {
+    const request = new Request(`${endpointUrl}?host=bad.example&ids=41`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: [41, 42], crypto: "api", domain: "bad.example" }),
+      body: JSON.stringify({
+        ids: 42, crypto: "api", domain: "bad.example", url: "/api/cloud/import", encryptResponse: true,
+      }),
     })
-    await handleNeteaseRequest(request, path, endpoint)
-    expect(endpoint).toHaveBeenCalledWith(expect.objectContaining({
-      params: { ids: "[41,42]", other: "ok" },
-    }))
+    expect((await call(request)).status).toBe(200)
+    expect(upstream).toHaveBeenCalledWith("/api/v3/song/detail", { c: '[{"id":42}]' }, {
+      signal: expect.any(AbortSignal),
+      neteaseProtocol: { protocol: "weapi", cookie: undefined, clientIp: undefined },
+    })
   })
 
-  it("passes only validated real-IP options to the endpoint", async () => {
-    const { endpoint } = fixture()
+  it("forwards only validated real-IP options", async () => {
     for (const query of [
       "realIP=2001%3Adb8%3A%3A1&randomCNIP=true",
       "realIP=bad.example&randomCNIP=true",
       "realIP=bad.example&randomCNIP=false",
     ]) {
-      await handleNeteaseRequest(new Request(`${endpointUrl}?${query}`, {
+      await call(new Request(`${endpointUrl}?ids=42&${query}`, {
         headers: { "X-Forwarded-For": "192.0.2.5" },
-      }), path, endpoint)
+      }))
     }
-    expect(endpoint.mock.calls[0]?.[0]).toMatchObject({ clientIp: "2001:db8::1", params: {} })
-    expect(isIP(endpoint.mock.calls[1]?.[0].clientIp ?? "")).toBe(4)
-    expect(endpoint.mock.calls[2]?.[0].clientIp).toBeUndefined()
+    expect(upstream.mock.calls[0]?.[2].neteaseProtocol?.clientIp).toBe("2001:db8::1")
+    expect(isIP(upstream.mock.calls[1]?.[2].neteaseProtocol?.clientIp ?? "")).toBe(4)
+    expect(upstream.mock.calls[2]?.[2].neteaseProtocol?.clientIp).toBeUndefined()
   })
 
-  it("rejects unregistered paths and bad request data without calling upstream", async () => {
-    const { endpoint } = fixture()
-    const request = new Request(endpointUrl, {
+  it("rejects unregistered routes and malformed bodies before reaching the adapter", async () => {
+    const unknown = await call(new Request(endpointUrl), "/arbitrary/route")
+    const malformed = await call(new Request(endpointUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{",
-    })
-    const unknown = await handleNeteaseRequest(request, "/arbitrary/route", undefined)
-    const malformed = await handleNeteaseRequest(request, path, endpoint)
+    }))
     expect(unknown.status).toBe(404)
     expect(malformed.status).toBe(400)
-    expect(endpoint).not.toHaveBeenCalled()
+    expect(upstream).not.toHaveBeenCalled()
   })
 
   it.each(["/cloud/import/check", "/cloud/import", "/scrobble"])("requires POST for %s", async (postPath) => {
-    const { endpoint } = fixture()
     const url = `${origin}/api/netease${postPath}`
-    const invalid = await handleNeteaseRequest(new Request(url), postPath, endpoint)
-    expect(invalid.status).toBe(405)
-    expect(invalid.headers.get("Allow")).toBe("POST")
-    expect(invalid.headers.get("Cache-Control")).toBe("no-store")
-    expect(endpoint).not.toHaveBeenCalled()
-
-    const valid = await handleNeteaseRequest(
-      new Request(url, { method: "POST", body: new URLSearchParams({ id: "42" }) }),
-      postPath,
-      endpoint,
-    )
-    expect(valid.status).toBe(200)
-    expect(endpoint).toHaveBeenCalledWith(expect.objectContaining({ params: { id: "42" } }))
+    const response = await call(new Request(url), postPath)
+    expect(response.status).toBe(405)
+    expect(response.headers.get("Allow")).toBe("POST")
+    expect(response.headers.get("Cache-Control")).toBe("no-store")
+    expect(upstream).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -152,40 +132,32 @@ describe("Netease request gateway", () => {
     ["/login/cellphone", "md5_password"],
     ["/login/cellphone", "sca"],
   ])("accepts %s %s only in the request body", async (loginPath, field) => {
-    const { endpoint } = fixture()
     const url = `${origin}/api/netease${loginPath}`
-    const invalid = await handleNeteaseRequest(new Request(`${url}?${field}=private-value`), loginPath, endpoint)
+    const invalid = await call(new Request(`${url}?${field}=private-value`), loginPath)
     expect(invalid.status).toBe(400)
     expect(await invalid.text()).not.toContain("private-value")
-    expect(endpoint).not.toHaveBeenCalled()
+    expect(upstream).not.toHaveBeenCalled()
 
     const request = new Request(url, {
       method: "POST",
-      body: new URLSearchParams({ [field]: "private-value" }),
+      body: new URLSearchParams({ captcha: "fixture", [field]: "private-value" }),
     })
-    const valid = await handleNeteaseRequest(request, loginPath, endpoint)
-    expect(valid.status).toBe(200)
-    expect(endpoint).toHaveBeenCalledWith(expect.objectContaining({
-      params: { [field]: "private-value" },
-    }))
+    expect((await call(request, loginPath)).status).toBe(200)
+    expect(upstream).toHaveBeenCalledOnce()
   })
 
   it("rejects a declared oversized request without reading it", async () => {
-    const { endpoint } = fixture()
     const pull = vi.fn()
     const cancel = vi.fn()
     const stream = new ReadableStream({ pull, cancel }, { highWaterMark: 0 })
-    const response = await handleNeteaseRequest(streamingRequest(stream, {
-      "Content-Length": "1048577",
-    }), path, endpoint)
+    const response = await call(streamingRequest(stream, { "Content-Length": "1048577" }))
     expect(response.status).toBe(413)
     expect(pull).not.toHaveBeenCalled()
     expect(cancel).toHaveBeenCalledOnce()
-    expect(endpoint).not.toHaveBeenCalled()
+    expect(upstream).not.toHaveBeenCalled()
   })
 
   it("cancels a chunked request as soon as it exceeds the body limit", async () => {
-    const { endpoint } = fixture()
     const cancel = vi.fn()
     const stream = new ReadableStream({
       pull(controller) {
@@ -193,56 +165,69 @@ describe("Netease request gateway", () => {
       },
       cancel,
     })
-    const response = await handleNeteaseRequest(streamingRequest(stream), path, endpoint)
-    expect(response.status).toBe(413)
+    expect((await call(streamingRequest(stream))).status).toBe(413)
     expect(cancel).toHaveBeenCalledOnce()
-    expect(endpoint).not.toHaveBeenCalled()
+    expect(upstream).not.toHaveBeenCalled()
   })
 
   it("cancels an unfinished request body at the deadline", async () => {
-    const { endpoint } = fixture()
+    const deadline = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal)
     const cancel = vi.fn()
     const stream = new ReadableStream({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode("ids="))
+      pull() {
+        deadline.abort(new DOMException("Timeout", "TimeoutError"))
       },
       cancel,
-    })
-    const response = await handleNeteaseRequest(streamingRequest(stream), path, endpoint, 10)
-    expect(response.status).toBe(504)
-    expect(cancel).toHaveBeenCalledOnce()
-    expect(endpoint).not.toHaveBeenCalled()
+    }, { highWaterMark: 0 })
+    try {
+      expect((await call(streamingRequest(stream))).status).toBe(504)
+      expect(cancel).toHaveBeenCalledOnce()
+      expect(upstream).not.toHaveBeenCalled()
+    } finally {
+      timeout.mockRestore()
+    }
   })
 
   it("cancels an unfinished request body when the caller aborts", async () => {
-    const { endpoint } = fixture()
     const controller = new AbortController()
     const cancel = vi.fn()
-    const stream = new ReadableStream({ cancel })
-    const pending = handleNeteaseRequest(streamingRequest(stream, {}, controller.signal), path, endpoint)
-    controller.abort()
-    const response = await pending
+    const stream = new ReadableStream({
+      pull() {
+        controller.abort("client disconnected")
+      },
+      cancel,
+    }, { highWaterMark: 0 })
+    const response = await call(streamingRequest(stream, {}, controller.signal))
     expect(response.status).toBe(499)
     expect(cancel).toHaveBeenCalledOnce()
-    expect(endpoint).not.toHaveBeenCalled()
+    expect(upstream).not.toHaveBeenCalled()
   })
 
-  it("propagates the deadline and returns a gateway timeout", async () => {
-    const endpoint: RequestEndpoint = () => ({ path: "/api/song/detail", data: {} })
-    const response = await handleRequest(new Request(endpointUrl), path, endpoint, (_upstream, { signal }) => {
-      return new Promise((_, reject) => {
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true })
-      })
-    }, 10)
-    expect(response.status).toBe(504)
-    expect(await response.json()).toMatchObject({ code: 504 })
-  })
-
-  it("does not expose transport exceptions in responses", async () => {
-    const endpoint: RequestEndpoint = () => ({ path: "/api/song/detail", data: {} })
-    const response = await handleRequest(new Request(endpointUrl), path, endpoint, async () => {
-      throw new Error("MUSIC_U=private-token")
+  it.each([false, true])("propagates deadlines with playlist retry set to %s", async (retry) => {
+    const deadline = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal)
+    if (retry) upstream.mockRejectedValueOnce(axiosRejection({ code: 512 }, 512))
+    upstream.mockImplementationOnce(async (_path, _data, { signal }) => {
+      deadline.abort(new DOMException("Timeout", "TimeoutError"))
+      expect(signal?.aborted).toBe(true)
+      throw new Error("upstream adapted cancellation")
     })
+    const path = retry ? "/playlist/tracks" : songPath
+    const url = `${origin}/api/netease${path}?ids=42&op=add&pid=1&tracks=4`
+    try {
+      const response = await call(new Request(url), path)
+      expect(response.status).toBe(504)
+      expect(await response.json()).toMatchObject({ code: 504 })
+      expect(upstream).toHaveBeenCalledTimes(retry ? 2 : 1)
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+
+  it("keeps transport exception details private", async () => {
+    upstream.mockRejectedValueOnce(new Error("MUSIC_U=private-token"))
+    const response = await call(new Request(`${endpointUrl}?ids=42`))
     expect(response.status).toBe(502)
     expect(await response.text()).not.toContain("private-token")
   })

@@ -1,13 +1,45 @@
-import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios"
-import { expect } from "vitest"
+import { AxiosError, AxiosHeaders, isAxiosError, type AxiosRequestConfig, type AxiosResponse } from "axios"
+import { expect, vi } from "vitest"
 
-import { GET } from "@/app/api/netease/[...endpoint]/route"
+import { GET, POST } from "@/app/api/netease/[...endpoint]/route"
 
-import type { EndpointInput } from "./endpoint"
+import type { NeteaseParams } from "./routes"
+
+const { upstream } = vi.hoisted(() => ({
+  upstream: vi.fn<(path: string, data: unknown, config: AxiosRequestConfig) => Promise<AxiosResponse<unknown>>>(),
+}))
+export { upstream }
+
+vi.mock("./transport", async (importOriginal) => {
+  const transport = await importOriginal<typeof import("./transport")>()
+  const { default: axios } = await import("axios")
+  return {
+    ...transport,
+    neteaseAxios: axios.create({
+      transformRequest: [(data) => data],
+      transformResponse: [(data) => data],
+      adapter: async (config) => {
+        const { url = "", data, signal, neteaseProtocol } = config
+        try {
+          const response = await upstream(url, data, { signal, neteaseProtocol })
+          return { ...response, config }
+        } catch (error) {
+          if (isAxiosError(error) && error.response) error.response.config = config
+          throw error
+        }
+      },
+    }),
+  }
+})
+
+export function callRoute(request: Request, path: string) {
+  const handler = request.method === "POST" ? POST : GET
+  return handler(request, { params: Promise.resolve({ endpoint: path.slice(1).split("/") }) })
+}
 
 export async function runEndpoint(
   path: string,
-  params: EndpointInput["params"] = {},
+  params: NeteaseParams = {},
   cookie?: string,
   clientIp?: string,
 ) {
@@ -17,9 +49,9 @@ export async function runEndpoint(
   }
   if (cookie !== undefined) body.set("cookie", cookie)
   if (clientIp !== undefined) body.set("realIP", clientIp)
-  const response = await GET(new Request(`https://local.example/api/netease${path}`, {
+  const response = await callRoute(new Request(`https://local.example/api/netease${path}`, {
     method: "POST", body,
-  }), { params: Promise.resolve({ endpoint: path.slice(1).split("/") }) })
+  }), path)
   expect(response.headers.has("Set-Cookie")).toBe(false)
   return { status: response.status, body: await response.json() as unknown }
 }

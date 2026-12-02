@@ -1,14 +1,26 @@
-import { accountEndpoints } from "./account"
-import { catalogEndpoints } from "./catalog"
-import type { Endpoint } from "./endpoint"
-import { libraryEndpoints } from "./library"
-import { mediaEndpoints } from "./media"
+import type { AxiosResponse, InternalAxiosRequestConfig } from "axios"
 
-export const neteaseEndpoints = new Map<string, Endpoint>(
-  [
-    ...Object.entries(accountEndpoints),
-    ...Object.entries(catalogEndpoints),
-    ...libraryEndpoints,
-    ...mediaEndpoints,
-  ],
-)
+import { accountInterceptors, accountResponseInterceptors } from "./account"
+import { catalogInterceptors } from "./catalog"
+import { libraryInterceptors, libraryResponseInterceptors } from "./library"
+import { mediaInterceptors } from "./media"
+import type { UpstreamProtocolOptions } from "./transport"
+
+export type NeteaseParams = Record<string, string | undefined>
+export type NeteaseRequestInterceptor = (
+  config: InternalAxiosRequestConfig & { neteaseProtocol: UpstreamProtocolOptions },
+  params: NeteaseParams,
+) => void
+export type NeteaseResponseInterceptor = (response: AxiosResponse<unknown>) => void
+
+export const requestInterceptors = new Map<string, NeteaseRequestInterceptor>([
+  ...Object.entries(accountInterceptors),
+  ...Object.entries(catalogInterceptors),
+  ...Object.entries(libraryInterceptors),
+  ...Object.entries(mediaInterceptors),
+])
+
+export const responseInterceptors = new Map<string, NeteaseResponseInterceptor>([
+  ...Object.entries(accountResponseInterceptors),
+  ...Object.entries(libraryResponseInterceptors),
+])

@@ -1,9 +1,7 @@
-import { beforeEach, expect, test, vi } from "vitest"
+import { beforeEach, expect, test } from "vitest"
 
-import { axiosRejection, axiosReply, runEndpoint } from "./route-test-fixtures"
-import { neteaseAxios } from "./transport"
+import { axiosRejection, axiosReply, runEndpoint, upstream } from "./route-test-fixtures"
 
-const upstream = vi.spyOn(neteaseAxios, "post")
 const signal = expect.any(AbortSignal)
 const sessionCookie = "MUSIC_U=fixture;os=pc;"
 const returnedCookies = ["MUSIC_U=refreshed-fixture; Path=/; HttpOnly", "NMTID=fixture; Path=/"]

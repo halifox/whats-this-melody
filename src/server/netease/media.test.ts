@@ -1,15 +1,14 @@
 // @vitest-environment node
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { EndpointInput } from "./endpoint"
-import { axiosReply, axiosRejection, runEndpoint } from "./route-test-fixtures"
-import { neteaseAxios } from "./transport"
+import { beforeEach, describe, expect, it } from "vitest"
 
-const request = vi.spyOn(neteaseAxios, "post")
+import { axiosRejection, axiosReply, runEndpoint, upstream as request } from "./route-test-fixtures"
+import type { NeteaseParams } from "./routes"
+
 const signal = expect.any(AbortSignal)
 const result = { status: 200, body: { code: 200 } }
 
-function call(path: string, params: EndpointInput["params"] = {}, cookie?: string, clientIp?: string) {
+function call(path: string, params: NeteaseParams = {}, cookie?: string, clientIp?: string) {
   return runEndpoint(path, params, cookie, clientIp)
 }
 

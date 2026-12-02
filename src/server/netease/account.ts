@@ -2,7 +2,8 @@ import { createHash } from "node:crypto"
 
 import { type AxiosHeaders, type AxiosResponse } from "axios"
 
-import { describeRequest, type RequestEndpoint } from "./endpoint"
+import { NeteaseRequestError } from "./request-error"
+import type { NeteaseRequestInterceptor, NeteaseResponseInterceptor } from "./routes"
 
 function bodyCode(body: unknown) {
   if (body && typeof body === "object" && "code" in body) return Number(body.code)
@@ -13,70 +14,105 @@ function withCookie({ data, headers }: AxiosResponse<unknown>) {
   return { ...body, cookie: (headers as AxiosHeaders).getSetCookie().join(";") }
 }
 
-export const accountEndpoints: Record<string, RequestEndpoint> = {
-  "/login/qr/key": describeRequest("/api/login/qrcode/unikey", "eapi",
-    () => ({ type: 3 }), ({ data }) => ({ data, code: 200 })),
+export const accountInterceptors: Record<string, NeteaseRequestInterceptor> = {
+  "/login/qr/key": (config) => {
+    config.url = "/api/login/qrcode/unikey"
+    config.neteaseProtocol.protocol = "eapi"
+    config.data = { type: 3 }
+  },
 
-  "/login/qr/check": describeRequest("/api/login/qrcode/client/login", "eapi",
-    ({ key }) => ({ key, type: 3 }), withCookie),
+  "/login/qr/check": (config, { key }) => {
+    config.url = "/api/login/qrcode/client/login"
+    config.neteaseProtocol.protocol = "eapi"
+    config.data = { key, type: 3 }
+  },
 
-  "/login/cellphone": ({ params }) => {
-    const { captcha, countrycode, ctcode, md5_password, password, phone, sca } = params
+  "/login/cellphone": (config, { captcha, countrycode, ctcode, md5_password, password, phone, sca }) => {
     const passwordHash = md5_password || (!captcha && password !== undefined
       ? createHash("md5").update(password).digest("hex")
       : undefined)
-    if (!captcha && !passwordHash) return { status: 400, body: { code: 400, message: "缺少验证码或密码" } }
+    if (!captcha && !passwordHash) throw new NeteaseRequestError(400, { code: 400, message: "缺少验证码或密码" })
 
-    return {
-      path: "/api/w/login/cellphone",
-      data: {
-        type: "1",
-        https: "true",
-        phone,
-        countrycode: countrycode || ctcode || "86",
-        ...(captcha ? { captcha } : { password: passwordHash }),
-        remember: "true",
-        secureCaptcha: sca || "",
-      },
-      protocol: { protocol: "weapi" },
-      mapBody: (response) => bodyCode(response.data) === 200
-        ? withCookie(response)
-        : response.data,
+    config.url = "/api/w/login/cellphone"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = {
+      type: "1",
+      https: "true",
+      phone,
+      countrycode: countrycode || ctcode || "86",
+      ...(captcha ? { captcha } : { password: passwordHash }),
+      remember: "true",
+      secureCaptcha: sca || "",
     }
   },
 
-  "/captcha/sent": describeRequest("/api/sms/captcha/sent", "weapi", ({ ctcode, phone }) => ({
-    ctcode: ctcode || "86",
-    secrete: "music_middleuser_pclogin",
-    cellphone: phone,
-  })),
-
-  "/captcha/verify": describeRequest("/api/sms/captcha/verify", "weapi", ({ ctcode, phone, captcha }) => ({
-    ctcode: ctcode || "86",
-    cellphone: phone,
-    captcha,
-  })),
-
-  "/countries/code/list": describeRequest("/api/lbs/countries/v1", "eapi"),
-
-  "/login/status": describeRequest("/api/w/nuser/account/get", "weapi", undefined,
-    ({ data }) => bodyCode(data) === 200 ? { data } : data),
-
-  "/login/refresh": describeRequest("/api/login/token/refresh", "eapi", undefined,
-    (response) => bodyCode(response.data) === 200 ? withCookie(response) : response.data),
-
-  "/logout": describeRequest("/api/logout", "eapi"),
-
-  "/user/account": describeRequest("/api/nuser/account/get", "weapi"),
-
-  "/user/detail": ({ params: { uid } }) => {
-    if (!uid || !/^\d+$/.test(uid)) return { status: 400, body: { code: 400, message: "请输入数字 UID" } }
-    return {
-      path: `/api/v1/user/detail/${uid}`,
-      data: {},
-      protocol: { protocol: "weapi" },
-    }
+  "/captcha/sent": (config, { ctcode, phone }) => {
+    config.url = "/api/sms/captcha/sent"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { ctcode: ctcode || "86", secrete: "music_middleuser_pclogin", cellphone: phone }
   },
 
-  "/user/subcount": describeRequest("/api/subcount", "weapi"),
+  "/captcha/verify": (config, { ctcode, phone, captcha }) => {
+    config.url = "/api/sms/captcha/verify"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { ctcode: ctcode || "86", cellphone: phone, captcha }
+  },
+
+  "/countries/code/list": (config) => {
+    config.url = "/api/lbs/countries/v1"
+    config.neteaseProtocol.protocol = "eapi"
+  },
+
+  "/login/status": (config) => {
+    config.url = "/api/w/nuser/account/get"
+    config.neteaseProtocol.protocol = "weapi"
+  },
+
+  "/login/refresh": (config) => {
+    config.url = "/api/login/token/refresh"
+    config.neteaseProtocol.protocol = "eapi"
+  },
+
+  "/logout": (config) => {
+    config.url = "/api/logout"
+    config.neteaseProtocol.protocol = "eapi"
+  },
+
+  "/user/account": (config) => {
+    config.url = "/api/nuser/account/get"
+    config.neteaseProtocol.protocol = "weapi"
+  },
+
+  "/user/detail": (config, { uid }) => {
+    if (!uid || !/^\d+$/.test(uid)) throw new NeteaseRequestError(400, { code: 400, message: "请输入数字 UID" })
+    config.url = `/api/v1/user/detail/${uid}`
+    config.neteaseProtocol.protocol = "weapi"
+  },
+
+  "/user/subcount": (config) => {
+    config.url = "/api/subcount"
+    config.neteaseProtocol.protocol = "weapi"
+  },
+}
+
+export const accountResponseInterceptors: Record<string, NeteaseResponseInterceptor> = {
+  "/login/qr/key": (response) => {
+    response.data = { data: response.data, code: 200 }
+  },
+
+  "/login/qr/check": (response) => {
+    response.data = withCookie(response)
+  },
+
+  "/login/cellphone": (response) => {
+    if (bodyCode(response.data) === 200) response.data = withCookie(response)
+  },
+
+  "/login/status": (response) => {
+    if (bodyCode(response.data) === 200) response.data = { data: response.data }
+  },
+
+  "/login/refresh": (response) => {
+    if (bodyCode(response.data) === 200) response.data = withCookie(response)
+  },
 }

@@ -1,19 +1,5 @@
-import { describeRequest, type Endpoint, type EndpointInput, type RequestEndpoint } from "./endpoint"
-
-type Params = EndpointInput["params"]
-type Protocol = "eapi" | "weapi" | "xeapi"
-
-function vividRequest(
-  path: string,
-  data: (params: Params) => Record<string, unknown>,
-  protocol: Protocol,
-): RequestEndpoint {
-  return ({ params, cookie }) => ({
-    path,
-    data: data(params),
-    protocol: { protocol, cookie: params.level === "vivid" ? vividCookie(cookie) : cookie },
-  })
-}
+import { NeteaseRequestError } from "./request-error"
+import type { NeteaseParams, NeteaseRequestInterceptor } from "./routes"
 
 function vividCookie(cookie?: string) {
   const entries = (cookie ?? "").split(";").map((entry) => entry.trim())
@@ -30,7 +16,7 @@ function threadId(type: string | undefined, id: string | undefined) {
   return `${resourceTypes.get(type || "0")}${id}`
 }
 
-function hugTarget(params: Params) {
+function hugTarget(params: NeteaseParams) {
   return {
     targetUserId: params.uid,
     commentId: params.cid,
@@ -38,120 +24,183 @@ function hugTarget(params: Params) {
   }
 }
 
-function comments(params: Params) {
-  const pageNo = params.pageNo || 1
-  const pageSize = params.pageSize || 20
-  const requestedSort = Number(params.sortType) || 99
-  const sortType = requestedSort === 1 ? 99 : requestedSort
-  const offset = (Number(pageNo) - 1) * Number(pageSize)
-  let cursor: string | number = ""
-  if (sortType === 99) cursor = offset
-  if (sortType === 2) cursor = `normalHot#${offset}`
-  if (sortType === 3) cursor = params.cursor || "0"
-  return {
-    threadId: threadId(params.type, params.id),
-    pageNo,
-    pageSize,
-    showInner: params.showInner || true,
-    cursor,
-    sortType,
-  }
+export const mediaInterceptors: Record<string, NeteaseRequestInterceptor> = {
+  "/song/url": (config, { id, br }) => {
+    config.url = "/api/song/enhance/player/url"
+    config.neteaseProtocol.protocol = "eapi"
+    config.data = { ids: JSON.stringify((id ?? "").split(",")), br: Number.parseInt(br || "999000", 10) }
+  },
+  "/song/url/v1": (config, { id, level, immerseType }) => {
+    config.url = "/api/song/enhance/player/url/v1"
+    config.neteaseProtocol.protocol = "xeapi"
+    if (level === "vivid") config.neteaseProtocol.cookie = vividCookie(config.neteaseProtocol.cookie)
+    config.data = {
+      ids: `[${id}]`,
+      level,
+      encodeType: level === "vivid" ? "mp3" : "flac",
+      ...(level === "sky" ? { immerseType: immerseType || "c51" } : {}),
+    }
+  },
+  "/song/download/url/v1": (config, { id, level }) => {
+    config.url = "/api/song/enhance/download/url/v1"
+    config.neteaseProtocol.protocol = "eapi"
+    if (level === "vivid") config.neteaseProtocol.cookie = vividCookie(config.neteaseProtocol.cookie)
+    config.data = { id, immerseType: "c51", level }
+  },
+  "/song/music/detail": (config, { id }) => {
+    config.url = "/api/song/music/detail/get"
+    config.neteaseProtocol.protocol = "eapi"
+    config.data = { songId: id }
+  },
+  "/song/dynamic/cover": (config, { id }) => {
+    config.url = "/api/songplay/dynamic-cover"
+    config.neteaseProtocol.protocol = "eapi"
+    config.data = { songId: id }
+  },
+  "/lyric/new": (config, { id }) => {
+    config.url = "/api/song/lyric/v1"
+    config.neteaseProtocol.protocol = "eapi"
+    config.data = { id, cp: false, tv: 0, lv: 0, rv: 0, kv: 0, yv: 0, ytv: 0, yrv: 0 }
+  },
+  "/mv/detail": (config, { mvid }) => {
+    config.url = "/api/v1/mv/detail"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { id: mvid }
+  },
+  "/mv/url": (config, { id, r }) => {
+    config.url = "/api/song/enhance/play/mv/url"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { id, r: r || 1080 }
+  },
+  "/mv/detail/info": (config, { mvid }) => {
+    config.url = "/api/comment/commentthread/info"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { threadid: threadId("1", mvid), composeliked: true }
+  },
+  "/mv/all": (config, { area, type, order, offset, limit }) => {
+    config.url = "/api/mv/all"
+    config.neteaseProtocol.protocol = "eapi"
+    config.data = {
+      tags: JSON.stringify({ 地区: area || "全部", 类型: type || "全部", 排序: order || "上升最快" }),
+      offset: offset || 0,
+      total: "true",
+      limit: limit || 30,
+    }
+  },
+  "/video/detail": (config, { id }) => {
+    config.url = "/api/cloudvideo/v1/video/detail"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { id }
+  },
+  "/video/url": (config, { id, resolution, res, r }) => {
+    config.url = "/api/cloudvideo/playurl"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { ids: JSON.stringify([id]), resolution: res || resolution || r || 1080 }
+  },
+  "/video/detail/info": (config, { vid }) => {
+    config.url = "/api/comment/commentthread/info"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { threadid: threadId("5", vid), composeliked: true }
+  },
+  "/dj/catelist": (config) => {
+    config.url = "/api/djradio/category/get"
+    config.neteaseProtocol.protocol = "weapi"
+  },
+  "/dj/toplist": (config, { limit, offset, type }) => {
+    config.url = "/api/djradio/toplist"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { limit: limit || 100, offset: offset || 0, type: type === "hot" ? 1 : "0" }
+  },
+  "/dj/category/recommend": (config) => {
+    config.url = "/api/djradio/home/category/recommend"
+    config.neteaseProtocol.protocol = "weapi"
+  },
+  "/dj/radio/hot": (config, { cateId, limit, offset }) => {
+    config.url = "/api/djradio/hot"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { cateId, limit: limit || 30, offset: offset || 0 }
+  },
+  "/dj/recommend/type": (config, { type }) => {
+    config.url = "/api/djradio/recommend"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { cateId: type }
+  },
+  "/dj/detail": (config, { rid }) => {
+    config.url = "/api/djradio/v2/get"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { id: rid }
+  },
+  "/dj/program": (config, { rid, limit, offset, asc }) => {
+    config.url = "/api/dj/program/byradio"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = {
+      radioId: rid, limit: limit || 30, offset: offset || 0, asc: asc === "" ? asc : asc === "true" || asc === "1",
+    }
+  },
+  "/dj/program/detail": (config, { id }) => {
+    config.url = "/api/dj/program/detail"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { id }
+  },
+  "/dj/recommend": (config) => {
+    config.url = "/api/djradio/recommend/v1"
+    config.neteaseProtocol.protocol = "weapi"
+  },
+  "/comment/new": (config, params) => {
+    config.url = "/api/v2/resource/comments"
+    config.neteaseProtocol.protocol = "eapi"
+    const pageNo = params.pageNo || 1
+    const pageSize = params.pageSize || 20
+    const requestedSort = Number(params.sortType) || 99
+    const sortType = requestedSort === 1 ? 99 : requestedSort
+    const offset = (Number(pageNo) - 1) * Number(pageSize)
+    let cursor: string | number = ""
+    if (sortType === 99) cursor = offset
+    if (sortType === 2) cursor = `normalHot#${offset}`
+    if (sortType === 3) cursor = params.cursor || "0"
+    config.data = {
+      threadId: threadId(params.type, params.id),
+      pageNo,
+      pageSize,
+      showInner: params.showInner || true,
+      cursor,
+      sortType,
+    }
+  },
+  "/comment/hot": (config, { id, type, limit, offset, before }) => {
+    if (!id || !/^[\w-]+$/.test(id)) throw new NeteaseRequestError(400, { code: 400, message: "评论资源 ID 无效" })
+    config.url = `/api/v1/resource/hotcomments/${threadId(type, id)}`
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { rid: id, limit: limit || 20, offset: offset || 0, beforeTime: before || 0 }
+  },
+  "/comment/hug/list": (config, params) => {
+    config.url = "/api/v2/resource/comments/hug/list"
+    config.neteaseProtocol.protocol = "eapi"
+    config.data = {
+      ...hugTarget(params),
+      cursor: params.cursor || "-1",
+      pageNo: params.page || 1,
+      idCursor: params.idCursor || -1,
+      pageSize: params.pageSize || 100,
+    }
+  },
+  "/hug/comment": (config, params) => {
+    config.url = "/api/v2/resource/comments/hug/listener"
+    config.neteaseProtocol.protocol = "eapi"
+    config.data = hugTarget(params)
+  },
+  "/resource/like": (config, { type, id, t, threadId: eventThreadId }) => {
+    config.url = `/api/resource/${Number(t) === 1 ? "like" : "unlike"}`
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { threadId: type === "6" ? eventThreadId : threadId(type, id) }
+  },
+  "/personal_fm": (config) => {
+    config.url = "/api/v1/radio/get"
+    config.neteaseProtocol.protocol = "weapi"
+  },
+  "/fm_trash": (config, { id, time }) => {
+    config.url = "/api/radio/trash/add"
+    config.neteaseProtocol.protocol = "weapi"
+    config.data = { songId: id, alg: "RT", time: time || 25 }
+  },
 }
-
-function songUrlData(params: Params) {
-  return {
-    ids: `[${params.id}]`,
-    level: params.level,
-    encodeType: params.level === "vivid" ? "mp3" : "flac",
-    ...(params.level === "sky" ? { immerseType: params.immerseType || "c51" } : {}),
-  }
-}
-
-const hotComments: RequestEndpoint = ({ params }) => {
-  if (!params.id || !/^[\w-]+$/.test(params.id)) {
-    return { status: 400, body: { code: 400, message: "评论资源 ID 无效" } }
-  }
-  return {
-    path: `/api/v1/resource/hotcomments/${threadId(params.type, params.id)}`,
-    data: {
-      rid: params.id,
-      limit: params.limit || 20,
-      offset: params.offset || 0,
-      beforeTime: params.before || 0,
-    },
-    protocol: { protocol: "weapi" },
-  }
-}
-
-const resourceLike: RequestEndpoint = ({ params }) => ({
-  path: `/api/resource/${Number(params.t) === 1 ? "like" : "unlike"}`,
-  data: { threadId: params.type === "6" ? params.threadId : threadId(params.type, params.id) },
-  protocol: { protocol: "weapi" },
-})
-
-export const mediaEndpoints = new Map<string, Endpoint>([
-  ["/song/url", describeRequest("/api/song/enhance/player/url", "eapi", ({ id, br }) => ({
-    ids: JSON.stringify((id ?? "").split(",")),
-    br: Number.parseInt(br || "999000", 10),
-  }))],
-  ["/song/url/v1", vividRequest("/api/song/enhance/player/url/v1", songUrlData, "xeapi")],
-  ["/song/download/url/v1", vividRequest("/api/song/enhance/download/url/v1", ({ id, level }) => ({
-    id, immerseType: "c51", level,
-  }), "eapi")],
-  ["/song/music/detail", describeRequest("/api/song/music/detail/get", "eapi", ({ id }) => ({ songId: id }))],
-  ["/song/dynamic/cover", describeRequest("/api/songplay/dynamic-cover", "eapi", ({ id }) => ({ songId: id }))],
-  ["/lyric/new", describeRequest("/api/song/lyric/v1", "eapi", ({ id }) => ({
-    id, cp: false, tv: 0, lv: 0, rv: 0, kv: 0, yv: 0, ytv: 0, yrv: 0,
-  }))],
-  ["/mv/detail", describeRequest("/api/v1/mv/detail", "weapi", ({ mvid }) => ({ id: mvid }))],
-  ["/mv/url", describeRequest("/api/song/enhance/play/mv/url", "weapi", ({ id, r }) => ({
-    id, r: r || 1080,
-  }))],
-  ["/mv/detail/info", describeRequest("/api/comment/commentthread/info", "weapi", ({ mvid }) => ({
-    threadid: threadId("1", mvid), composeliked: true,
-  }))],
-  ["/mv/all", describeRequest("/api/mv/all", "eapi", ({ area, type, order, offset, limit }) => ({
-    tags: JSON.stringify({ 地区: area || "全部", 类型: type || "全部", 排序: order || "上升最快" }),
-    offset: offset || 0,
-    total: "true",
-    limit: limit || 30,
-  }))],
-  ["/video/detail", describeRequest("/api/cloudvideo/v1/video/detail", "weapi", ({ id }) => ({ id }))],
-  ["/video/url", describeRequest("/api/cloudvideo/playurl", "weapi", ({ id, resolution, res, r }) => ({
-    ids: JSON.stringify([id]),
-    resolution: res || resolution || r || 1080,
-  }))],
-  ["/video/detail/info", describeRequest("/api/comment/commentthread/info", "weapi", ({ vid }) => ({
-    threadid: threadId("5", vid), composeliked: true,
-  }))],
-  ["/dj/catelist", describeRequest("/api/djradio/category/get", "weapi")],
-  ["/dj/toplist", describeRequest("/api/djradio/toplist", "weapi", ({ limit, offset, type }) => ({
-    limit: limit || 100, offset: offset || 0, type: type === "hot" ? 1 : "0",
-  }))],
-  ["/dj/category/recommend", describeRequest("/api/djradio/home/category/recommend", "weapi")],
-  ["/dj/radio/hot", describeRequest("/api/djradio/hot", "weapi", ({ cateId, limit, offset }) => ({
-    cateId, limit: limit || 30, offset: offset || 0,
-  }))],
-  ["/dj/recommend/type", describeRequest("/api/djradio/recommend", "weapi", ({ type }) => ({ cateId: type }))],
-  ["/dj/detail", describeRequest("/api/djradio/v2/get", "weapi", ({ rid }) => ({ id: rid }))],
-  ["/dj/program", describeRequest("/api/dj/program/byradio", "weapi", ({ rid, limit, offset, asc }) => ({
-    radioId: rid, limit: limit || 30, offset: offset || 0, asc: asc === "" ? asc : asc === "true" || asc === "1",
-  }))],
-  ["/dj/program/detail", describeRequest("/api/dj/program/detail", "weapi", ({ id }) => ({ id }))],
-  ["/dj/recommend", describeRequest("/api/djradio/recommend/v1", "weapi")],
-  ["/comment/new", describeRequest("/api/v2/resource/comments", "eapi", comments)],
-  ["/comment/hot", hotComments],
-  ["/comment/hug/list", describeRequest("/api/v2/resource/comments/hug/list", "eapi", (params) => ({
-    ...hugTarget(params),
-    cursor: params.cursor || "-1",
-    pageNo: params.page || 1,
-    idCursor: params.idCursor || -1,
-    pageSize: params.pageSize || 100,
-  }))],
-  ["/hug/comment", describeRequest("/api/v2/resource/comments/hug/listener", "eapi", hugTarget)],
-  ["/resource/like", resourceLike],
-  ["/personal_fm", describeRequest("/api/v1/radio/get", "weapi")],
-  ["/fm_trash", describeRequest("/api/radio/trash/add", "weapi", ({ id, time }) => ({
-    songId: id, alg: "RT", time: time || 25,
-  }))],
-])
