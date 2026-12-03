@@ -60,6 +60,7 @@ const preferencesSchema = z.object({
   excludedCommentTerms: z.array(z.string()).catch([]),
   shareUrlFormat: z.enum(['web', 'mobile']).catch('web'),
   songLevel: z.preprocess((value) => value === 'jysurround' ? 'vivid' : value, songLevelSchema.catch('exhigh')),
+  audioEngine: z.enum(['browser', 'ffmpeg']).catch('browser'),
   audioLatencyHint: z.enum(['interactive', 'playback']).catch('interactive'),
   audioDelayCompensation: z.number().catch(0),
   disableAiAudio: z.boolean().catch(false),

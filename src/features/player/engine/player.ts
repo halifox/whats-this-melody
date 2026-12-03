@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createStore } from "zustand/vanilla";
 import { defaultEqualizer, normalizeEqualizer, type Equalizer } from "./browser-audio";
+import { decodeFFmpegAudio, supportsFFmpegAudio, type AudioEngine } from "./ffmpeg-audio";
 import { playerTrackSchema, type PlayerTrack } from "./player-track";
 
 export type { PlayerTrack } from "./player-track";
@@ -15,6 +16,8 @@ type AudioPort = Pick<HTMLAudioElement,
   canApplyEqualizer?(): boolean;
   equalizerActive?(): boolean;
   getSpectrumData?(): Uint8Array | undefined;
+  getLowFrequencyLevel?(): number | undefined;
+  setAnalysisEnabled?(enabled: boolean): boolean;
   setTrackGain?(decibels: number): void;
   setLatencyHint?(hint: AudioContextLatencyCategory): void;
   releaseResources?(): void;
@@ -27,6 +30,7 @@ interface Snapshot {
   index: number;
   current: PlayerTrack | undefined;
   status: Status;
+  activeAudioEngine: AudioEngine | "fallback" | undefined;
   mode: "normal" | "fm" | "heartbeat";
   error: string | undefined;
   position: number;
@@ -112,6 +116,8 @@ export interface PlayerPreferences {
   fadeSeconds?: number;
   replayGain?: "off" | "track" | "album";
   audioLatencyHint?: "interactive" | "playback";
+  audioEngine?: AudioEngine;
+  audioAnalysisEnabled?: boolean;
 }
 
 const djTerms = ["DJ", "抖音", "0.9", "0.8", "网红", "车载", "热歌", "慢摇"];
@@ -162,6 +168,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     index: -1,
     current: undefined,
     status: "idle",
+    activeAudioEngine: undefined,
     mode: "normal",
     error: undefined,
     position: 0,
@@ -224,8 +231,10 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   audio.playbackRate = initial.rate;
   audio.setEqualizer?.(initial.equalizer);
   audio.setLatencyHint?.(preferences().audioLatencyHint ?? "interactive");
+  audio.setAnalysisEnabled?.(preferences().audioAnalysisEnabled === true);
 
   let abort: AbortController | undefined;
+  let decodedURL: string | undefined;
   let prefetched: {
     track: PlayerTrack;
     abort: AbortController;
@@ -347,6 +356,8 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     audio.pause();
     audio.removeAttribute("src");
     audio.load();
+    if (decodedURL) URL.revokeObjectURL(decodedURL);
+    decodedURL = undefined;
   }
 
   async function select(index: number, {
@@ -355,12 +366,14 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     start = 0,
     recovery = false,
     retainSession = false,
+    fallback = false,
   }: {
     queue?: readonly PlayerTrack[];
     autoplay?: boolean;
     start?: number;
     recovery?: boolean;
     retainSession?: boolean;
+    fallback?: boolean;
   } = {}): Promise<void> {
     if (!queue[index]) return;
     if (!retainSession && !recovery && shouldSkip(queue[index])) {
@@ -383,7 +396,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     shouldPlay = autoplay;
     detachSource();
     update({
-      queue, index, current, status: "loading", error: undefined, equalizerActive: false, outputLatency: 0,
+      queue, index, current, status: "loading", error: undefined, activeAudioEngine: undefined, equalizerActive: false, outputLatency: 0,
       playbackId: retainSession || (recovery && sameTrack(getState().current, current))
         ? getState().playbackId
         : getState().playbackId + 1,
@@ -396,7 +409,14 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
       const url = directURL(current) || cached || await resolveURL(current, { signal: controller.signal });
       if (token !== request) return;
       if (!url) throw new Error("没有可用的播放地址");
-      audio.src = url;
+      const useFFmpeg = preferences().audioEngine === "ffmpeg";
+      const decoded = useFFmpeg && !fallback && current.source !== "streaming" && supportsFFmpegAudio()
+        ? await decodeFFmpegAudio(url, controller.signal).catch(() => undefined)
+        : undefined;
+      if (token !== request) return;
+      if (decoded) decodedURL = URL.createObjectURL(decoded);
+      audio.src = decodedURL ?? url;
+      update({ activeAudioEngine: decodedURL ? "ffmpeg" : useFFmpeg ? "fallback" : "browser" });
       applyReplayGain(current);
       if (getState().position) audio.currentTime = getState().position;
       if (shouldPlay) await startAudio(token);
@@ -495,9 +515,15 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     const { current, index, queue } = getState();
     if (!current) return;
 
+    if (decodedURL) {
+      retriedMedia = true;
+      return select(index, { queue, start: getState().position, autoplay: shouldPlay, recovery: true, fallback: true });
+    }
     if (shouldPlay && mediaError && !retriedMedia && !directURL(current)) {
       retriedMedia = true;
-      return select(index, { queue, start: getState().position, recovery: true });
+      return select(index, {
+        queue, start: getState().position, recovery: true, fallback: getState().activeAudioEngine === "fallback",
+      });
     }
 
     failedTracks.add(current);
@@ -604,7 +630,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     discardPrefetch();
     shouldPlay = false;
     detachSource();
-    update({ queue: [], index: -1, current: undefined, status: "idle", error: undefined, position: 0, duration: 0, range: undefined, equalizerActive: false, outputLatency: 0 });
+    update({ queue: [], index: -1, current: undefined, status: "idle", error: undefined, position: 0, duration: 0, range: undefined, activeAudioEngine: undefined, equalizerActive: false, outputLatency: 0 });
   }
 
   function removeAt(index: number) {
@@ -776,12 +802,27 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     getSnapshot: getState,
     save: () => save(),
     configure(resolver: typeof resolveURL, nextPreferences: typeof preferences) {
+      const engineChanged = (preferences().audioEngine ?? "browser") !== (nextPreferences().audioEngine ?? "browser");
       if (resolveURL !== resolver || !nextPreferences().prefetchNext) discardPrefetch();
       resolveURL = resolver;
       preferences = nextPreferences;
       applyReplayGain(getState().current);
       audio.setLatencyHint?.(preferences().audioLatencyHint ?? "interactive");
-      prefetch();
+      const enableCurrentAnalysis = audio.setAnalysisEnabled?.(preferences().audioAnalysisEnabled === true);
+      const { index, position, status } = getState();
+      if (engineChanged && (status === "loading" || audio.src)) {
+        void select(index, { autoplay: shouldPlay, start: position, retainSession: true });
+      } else if (enableCurrentAnalysis && status !== "error") {
+        // Reuse the resolved URL, including a decoded Blob, when requesting CORS
+        // and attaching Web Audio to a source loaded before analysis was enabled.
+        const { src, currentTime } = audio;
+        audio.src = src;
+        if (currentTime) audio.currentTime = currentTime;
+        if (shouldPlay) void startAudio();
+        else update({ outputLatency: audio.getOutputLatency?.() ?? 0 });
+      } else {
+        prefetch();
+      }
     },
     shutdown() {
       save();
@@ -791,7 +832,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
       shouldPlay = false;
       detachSource();
       audio.releaseResources?.();
-      if (getState().current) update({ status: "paused", equalizerActive: false, outputLatency: 0 });
+      if (getState().current) update({ status: "paused", activeAudioEngine: undefined, equalizerActive: false, outputLatency: 0 });
     },
     setEqualizer(options: Equalizer) {
       const equalizer = normalizeEqualizer(options);
@@ -802,6 +843,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
       }
     },
     getSpectrumData: () => audio.getSpectrumData?.(),
+    getLowFrequencyLevel: () => audio.getLowFrequencyLevel?.(),
     setVolume(value: number) {
       const volume = bounded(value, 0, 1, getState().volume);
       audio.volume = volume;

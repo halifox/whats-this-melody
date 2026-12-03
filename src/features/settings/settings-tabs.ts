@@ -51,6 +51,7 @@ export const settingFields = [
   { id: 'appearance-song-actions', section: 'appearance', title: '显示操作' },
   { id: 'appearance-song-quality', section: 'appearance', title: '显示歌曲音质' },
   { id: 'playback-song-quality', section: 'playback', title: '在线歌曲音质' },
+  { id: 'audio-engine', section: 'playback', title: '音频引擎' },
   { id: 'playback-hide-ai', section: 'playback', title: '隐藏 AI 增强音质' },
   { id: 'playback-skip-dj', section: 'playback', title: '跳过 DJ 与短视频改编' },
   { id: 'playback-uncensor-lyrics', section: 'playback', title: '还原歌词屏蔽词' },

@@ -53,7 +53,7 @@ it('reads existing plain JSON from another tab and defaults only invalid fields'
     playlistPageElements: { tags: false, creator: true, time: true, description: true },
     sidebarHidden: [],
   })
-  expect(getPreferences()).not.toHaveProperty('audioEngine')
+  expect(getPreferences().audioEngine).toBe('ffmpeg')
   expect(getPreferences()).not.toHaveProperty('accent')
   expect(getPreferences()).not.toHaveProperty('playerFollowCoverColor')
   localStorage.clear()

@@ -32,6 +32,7 @@ import { usePlayer } from '@/features/player/player-context'
 import { StreamingServerSettings } from '@/features/streaming/server-settings'
 import { ipAddressSchema } from '@/lib/ip-address'
 import { isAiEnhancedQuality } from '@/lib/netease-quality'
+import { AudioEngineSettings } from './audio-engine-settings'
 import { DeveloperSettings } from './custom-code'
 import { LastfmSettings } from './lastfm-settings'
 import { getPreferences, resetPreferences, songLevels, updatePreferences, usePreferences } from './preferences'
@@ -242,6 +243,7 @@ function PlaybackSettings() {
   const { volume, setVolume, reload } = usePlayer()
   return <>
     <Section title="音频">
+      <AudioEngineSettings />
       <Choice control="select" key={preferences.disableAiAudio ? 'filtered-quality' : 'all-quality'} title={settingTitle('playback-song-quality')} value={preferences.songLevel} choices={preferences.disableAiAudio ? songLevels.filter(({ value }) => !isAiEnhancedQuality(value)) : songLevels}
         onChange={(songLevel) => { updatePreferences({ songLevel }); void reload() }} />
       <Setting title={settingTitle('playback-hide-ai')} description="隐藏 AI 增强选项，保留杜比全景声。" id="disable-ai-audio">

@@ -30,8 +30,10 @@ export class BrowserAudio extends EventTarget {
     source: MediaElementAudioSourceNode;
     filters: BiquadFilterNode[];
     analyser: AnalyserNode;
+    analysis: Uint8Array<ArrayBuffer>;
     volume: GainNode;
   } | undefined;
+  private analysisEnabled = false;
   private equalizer = defaultEqualizer();
   private unprocessedURLs = new Set<string>();
   private effectsLoading = false;
@@ -51,7 +53,8 @@ export class BrowserAudio extends EventTarget {
   set src(url: string) {
     this.clearGraph();
     this.generation += 1;
-    if ((this.equalizer.enabled || this.latencyHint === "playback") && !this.unprocessedURLs.has(url)) {
+    if ((this.equalizer.enabled || this.analysisEnabled || this.latencyHint === "playback") &&
+      !this.unprocessedURLs.has(new URL(url, document.baseURI).href)) {
       this.initializeGraph();
     }
     this.effectsLoading = !!this.graph;
@@ -134,6 +137,13 @@ export class BrowserAudio extends EventTarget {
     this.latencyHint = hint;
   }
 
+  setAnalysisEnabled(enabled: boolean) {
+    const changed = enabled !== this.analysisEnabled;
+    this.analysisEnabled = enabled;
+    return changed && enabled && typeof AudioContext !== "undefined" &&
+      !this.graph && !!this.src && !this.unprocessedURLs.has(this.src);
+  }
+
   releaseResources() {
     this.clearGraph();
     void this.context?.close().catch(() => {});
@@ -150,6 +160,20 @@ export class BrowserAudio extends EventTarget {
     const frequencies = new Uint8Array(this.graph.analyser.frequencyBinCount);
     this.graph.analyser.getByteFrequencyData(frequencies);
     return frequencies;
+  }
+
+  getLowFrequencyLevel() {
+    if (!this.graph || !this.context || !this.analysisEnabled || this.paused || this.muted || this.context.state !== "running") return undefined;
+    const { analyser, analysis } = this.graph;
+    const binWidth = this.context.sampleRate / analyser.fftSize;
+    const start = Math.max(1, Math.ceil(20 / binWidth));
+    const end = Math.min(analysis.length - 1, Math.floor(180 / binWidth));
+    analyser.getByteFrequencyData(analysis);
+    let peak = 0;
+    for (let bin = start; bin <= end; bin++) {
+      peak = Math.max(peak, analysis[bin]);
+    }
+    return peak / 255;
   }
 
   setTrackGain(decibels: number) {
@@ -231,12 +255,12 @@ export class BrowserAudio extends EventTarget {
         return filter;
       });
       const analyser = context.createAnalyser();
-      analyser.fftSize = 256;
+      analyser.fftSize = 2048;
       let output: AudioNode = source;
       for (const filter of filters) output = output.connect(filter);
       const volume = context.createGain();
       output.connect(volume).connect(analyser).connect(context.destination);
-      this.graph = { source, filters, analyser, volume };
+      this.graph = { source, filters, analyser, volume, analysis: new Uint8Array(analyser.frequencyBinCount) };
       this.syncEqualizer();
       this.applyVolume();
     } catch {

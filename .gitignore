@@ -16,3 +16,4 @@
 /.wrangler/
 /.dev.vars
 /.dev.vars.*
+/public/ffmpeg/

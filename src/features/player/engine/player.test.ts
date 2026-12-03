@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 
+import * as ffmpegAudio from "./ffmpeg-audio";
 import { createPlayer, type PlayerTrack } from "./player";
 
 const first = { id: "1", title: "First", artists: [], duration: 120 } satisfies PlayerTrack;
@@ -79,6 +80,103 @@ test("a slower earlier request cannot replace the track chosen after it", async 
 
   expect(audio.src).toBe("https://example.test/new.mp3");
   expect(player.getSnapshot().current).toBe(second);
+});
+
+test("switching the audio engine aborts an in-flight decode and ignores its result", async () => {
+  const supports = vi.spyOn(ffmpegAudio, "supportsFFmpegAudio").mockReturnValue(true);
+  let finishDecode: (blob: Blob) => void = () => {};
+  const decode = vi.spyOn(ffmpegAudio, "decodeFFmpegAudio").mockImplementation(() =>
+    new Promise((resolve) => { finishDecode = resolve; }),
+  );
+  try {
+    const audio = new BrowserAudio();
+    const resolveURL = () => Promise.resolve("https://example.test/first.mp3");
+    const player = createPlayer({ audio, resolveURL, preferences: () => ({ audioEngine: "ffmpeg" }) });
+    const pending = player.play({ ...first, url: "https://example.test/first.mp3" });
+    expect(decode).toHaveBeenCalledOnce();
+    const signal = decode.mock.calls[0][1];
+
+    player.configure(resolveURL, () => ({ audioEngine: "browser" }));
+    finishDecode(new Blob(["stale decoded media"]));
+    await pending;
+
+    expect(signal.aborted).toBe(true);
+    expect(audio.src).toBe("https://example.test/first.mp3");
+    expect(player.getSnapshot()).toMatchObject({ status: "playing", activeAudioEngine: "browser", playbackId: 1 });
+  } finally {
+    decode.mockRestore();
+    supports.mockRestore();
+  }
+});
+
+test.each([true, false])("enabling live analysis reuses the decoded source and stays in the same session (playing: %s)", async (playing) => {
+  const supports = vi.spyOn(ffmpegAudio, "supportsFFmpegAudio").mockReturnValue(true);
+  const decode = vi.spyOn(ffmpegAudio, "decodeFFmpegAudio").mockResolvedValue(new Blob(["decoded WAV"]));
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:decoded"; }
+  });
+  try {
+    class AnalysisAudio extends BrowserAudio {
+      setAnalysisEnabled(enabled: boolean) { return enabled && !!this.src; }
+    }
+    const audio = new AnalysisAudio();
+    const resolveURL = vi.fn(async () => "https://example.test/first.mp3");
+    const player = createPlayer({ audio, resolveURL, preferences: () => ({ audioEngine: "ffmpeg" }) });
+    await player.play(first);
+    player.seek(37);
+    if (!playing) player.pause();
+    const play = vi.spyOn(audio, "play");
+
+    player.configure(resolveURL, () => ({ audioEngine: "ffmpeg", audioAnalysisEnabled: true }));
+    await Promise.resolve();
+
+    expect(audio.src).toBe("blob:decoded");
+    expect(audio.currentTime).toBe(37);
+    expect(audio.paused).toBe(!playing);
+    expect(play).toHaveBeenCalledTimes(playing ? 1 : 0);
+    expect(decode).toHaveBeenCalledOnce();
+    expect(resolveURL).toHaveBeenCalledOnce();
+    expect(player.getSnapshot()).toMatchObject({ playbackId: 1, position: 37, activeAudioEngine: "ffmpeg" });
+  } finally {
+    vi.unstubAllGlobals();
+    decode.mockRestore();
+    supports.mockRestore();
+  }
+});
+
+test("an unsupported decoded source falls back to the native URL without attempting another decode", async () => {
+  const supports = vi.spyOn(ffmpegAudio, "supportsFFmpegAudio").mockReturnValue(true);
+  const decode = vi.spyOn(ffmpegAudio, "decodeFFmpegAudio").mockResolvedValue(new Blob(["decoded WAV"]));
+  const revoke = vi.fn();
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:decoded"; }
+    static revokeObjectURL = revoke;
+  });
+  try {
+    const audio = new BrowserAudio();
+    const resolveURL = vi.fn(async () => "https://example.test/first.mp3");
+    const player = createPlayer({ audio, resolveURL, preferences: () => ({ audioEngine: "ffmpeg" }) });
+    await player.play(first);
+    player.seek(28);
+    audio.error = { code: 4 } as MediaError;
+    audio.dispatchEvent(new Event("error"));
+
+    await vi.waitFor(() => expect(player.getSnapshot()).toMatchObject({
+      status: "playing", activeAudioEngine: "fallback", playbackId: 1, position: 28,
+    }));
+    expect(audio.src).toBe("https://example.test/first.mp3");
+    expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:decoded");
+
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event("error"));
+    expect(player.getSnapshot().status).toBe("error");
+    expect(decode).toHaveBeenCalledOnce();
+    expect(resolveURL).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+    decode.mockRestore();
+    supports.mockRestore();
+  }
 });
 
 test("the listener can pause, seek, and resume from the new position", async () => {

@@ -138,27 +138,68 @@ test('distinguishes cancelling from clearing playback history', async ({ page })
   await expect(page.getByText('暂无播放记录')).toBeVisible()
 })
 
-test('plays the original media URL with a legacy FFmpeg preference', async ({ page }) => {
+async function seedAudioEngineTrack(page: Page, audioEngine = 'browser') {
+  await page.addInitScript(({ title, url, duration, audioEngine }) => {
+    localStorage.setItem('music.preferences', JSON.stringify({ audioEngine }))
+    localStorage.setItem('music.playback.v1', JSON.stringify({
+      queue: [{ id: '100', title, artists: [], url, duration }],
+      history: [],
+      index: 0,
+    }))
+  }, { title: track.name, url: audioPath, duration: toneDuration, audioEngine })
+}
+
+test('decodes audio with FFmpeg WASM and switches back at the same position', async ({ page }) => {
   await prepare(page)
   await observeAudio(page)
-  await page.addInitScript(() => {
-    localStorage.setItem('music.preferences', JSON.stringify({ audioEngine: 'ffmpeg' }))
-  })
-  await page.goto('/settings/playback')
-  await expect(page.getByLabel('音频处理引擎', { exact: true })).toHaveCount(0)
-  await page.getByRole('group', { name: 'Web Audio 延迟策略', exact: true }).getByRole('button', { name: '高效能模式', exact: true }).click()
-  await expect.poll(() => page.evaluate(() =>
-    JSON.parse(localStorage.getItem('music.preferences') ?? '{}'),
-  )).toMatchObject({ audioLatencyHint: 'playback' })
-  expect(await page.evaluate(() =>
-    Object.hasOwn(JSON.parse(localStorage.getItem('music.preferences') ?? '{}'), 'audioEngine'),
-  )).toBe(false)
+  await seedAudioEngineTrack(page)
+  await page.goto('/settings/playback', { waitUntil: 'domcontentloaded' })
+  const engine = page.getByRole('group', { name: '音频引擎', exact: true })
+  await engine.getByRole('button', { name: 'FFmpeg (WASM)', exact: true }).click()
+  await expect(engine.getByRole('button', { name: 'FFmpeg (WASM)', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
-  await searchForTrack(page)
-  const audioResponse = page.waitForResponse((response) => new URL(response.url()).pathname === audioPath)
-  await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
-  expect((await audioResponse).request().resourceType()).toBe('media')
+  const player = page.getByRole('contentinfo', { name: '播放器' })
+  const coreResponse = page.waitForResponse('**/ffmpeg/ffmpeg-core.wasm.gz')
+  await player.getByRole('button', { name: '播放', exact: true }).click()
+  expect((await coreResponse).ok()).toBeTruthy()
+  const decodedAudio = () => page.evaluate(() => {
+    const playing = (window as ObservedWindow).observedAudio?.find((audio) => !audio.paused && audio.currentSrc.startsWith('blob:'))
+    return { source: playing?.currentSrc ?? '', time: playing?.currentTime ?? 0 }
+  })
+  await expect.poll(async () => (await decodedAudio()).time, { timeout: 15_000 }).toBeGreaterThan(0.25)
+  const decoded = await decodedAudio()
+  const header = await page.evaluate(async (url) => {
+    const bytes = await fetch(url).then((response) => response.arrayBuffer())
+    const view = new DataView(bytes)
+    const format = view.getUint16(20, true)
+    return {
+      riff: view.getUint32(0),
+      format: format === 0xfffe ? view.getUint32(44, true) : format,
+      channels: view.getUint16(22, true),
+      sampleRate: view.getUint32(24, true),
+      bits: view.getUint16(34, true),
+    }
+  }, decoded.source)
+  // IEEE Float WAV retains source precision through FFmpeg's output stage.
+  expect(header).toEqual({ riff: 0x52494646, format: 3, channels: 2, sampleRate: 8000, bits: 32 })
+
+  await engine.getByRole('button', { name: '浏览器', exact: true }).click()
+  await expect.poll(() => elapsedTime(page)).toBeGreaterThan(decoded.time)
+  await expect.poll(() => page.evaluate((url) => fetch(url).then(() => false, () => true), decoded.source)).toBe(true)
+})
+
+test('falls back to browser playback when an FFmpeg source cannot be fetched', async ({ page }) => {
+  await prepare(page)
+  await observeAudio(page)
+  await page.route(`**${audioPath}`, (route) => route.request().resourceType() === 'fetch'
+    ? route.fulfill({ status: 403 })
+    : route.fallback())
+  await seedAudioEngineTrack(page, 'ffmpeg')
+  await page.goto('/settings/playback', { waitUntil: 'domcontentloaded' })
+  const player = page.getByRole('contentinfo', { name: '播放器' })
+  await player.getByRole('button', { name: '播放', exact: true }).click()
   await expect.poll(() => elapsedTime(page)).toBeGreaterThan(0.25)
+  await expect(page.getByText(/已切换为浏览器引擎/)).toBeVisible()
 })
 
 test('shows the seek preview and accepts clicks above the visible track', async ({ page }) => {

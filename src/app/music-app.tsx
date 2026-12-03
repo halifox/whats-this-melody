@@ -33,8 +33,8 @@ async function resolveTrack(track: PlayerTrack, options?: { signal?: AbortSignal
 }
 
 function PlaybackApp({ children }: { children: ReactNode }) {
-  const { mediaSessionEnabled, rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, skipDjTracks } = usePreferences()
-  return <PlayerProvider resolveURL={resolveTrack} resolveArtwork={resolveStreamingArtwork} mediaSessionEnabled={mediaSessionEnabled} preferences={{ rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, skipDjTracks }}>
+  const { mediaSessionEnabled, rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, audioEngine, skipDjTracks } = usePreferences()
+  return <PlayerProvider resolveURL={resolveTrack} resolveArtwork={resolveStreamingArtwork} mediaSessionEnabled={mediaSessionEnabled} preferences={{ rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, audioEngine, skipDjTracks }}>
     <LibraryProvider>
       <PersonalFmProvider>
         <BrowserEffects />
