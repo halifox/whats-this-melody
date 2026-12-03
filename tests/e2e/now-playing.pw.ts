@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { createToneWav, toneDuration } from './audio-fixture'
 import { mountNeteaseFixture } from './netease-fixture'
 
@@ -7,7 +7,7 @@ const title = '同步歌词验收'
 const audioPath = '/fixtures/now-playing.wav'
 const track = { id, name: title, ar: [{ id: 511, name: '验收歌手' }], dt: toneDuration * 1000 }
 
-test('mobile now playing opens the queue and seeks via converted and translated official lyrics after TTML fallback', async ({ page }) => {
+async function openLyricFixture(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => {
     localStorage.setItem('music.preferences', JSON.stringify({ disableAiAudio: true, accent: '#ffffff', playerFollowCoverColor: true }))
@@ -61,11 +61,18 @@ test('mobile now playing opens the queue and seeks via converted and translated 
     const audio = Reflect.get(window, 'activePlayerAudio') as HTMLAudioElement | undefined
     return !!audio && !audio.paused && audio.currentTime > 0
   })).toBe(true)
+  return { nowPlaying, bar }
+}
+
+test('mobile now playing opens the queue and seeks via converted and translated official lyrics after TTML fallback', async ({ page }) => {
+  const { nowPlaying, bar } = await openLyricFixture(page)
   const dimensions = await nowPlaying.evaluate((element) => ({ width: element.clientWidth, scrollWidth: element.scrollWidth, height: element.clientHeight }))
   expect(dimensions.width).toBeGreaterThan(0)
   expect(dimensions.width).toBeLessThanOrEqual(390)
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width)
-  await expect(nowPlaying.getByRole('tablist', { name: '正在播放内容' })).toBeVisible()
+  const mobilePages = nowPlaying.getByRole('group', { name: '正在播放内容' })
+  await expect(mobilePages).toBeVisible()
+  await mobilePages.getByRole('button', { name: '歌词' }).click()
   expect(await nowPlaying.evaluate((element) => ['--primary', '--primary-foreground'].map((name) => (element.querySelector('[style]') as HTMLElement | null)?.style.getPropertyValue(name) ?? ''))).toEqual(['', ''])
   const firstLine = nowPlaying.getByRole('button', { name: '第一句 First line' })
   const secondLine = nowPlaying.getByRole('button', { name: '第二句音樂 Second line' })
@@ -79,19 +86,15 @@ test('mobile now playing opens the queue and seeks via converted and translated 
     return audio.find((element) => element.currentSrc.endsWith(url))?.currentTime
   }, audioPath)).toBeCloseTo(8, 1)
 
+  await nowPlaying.getByRole('button', { name: '播放队列', exact: true }).focus()
   await page.keyboard.press('l')
-  await expect(page).toHaveURL('/queue')
-  await expect(nowPlaying).toHaveCount(0)
-  const queue = page.getByRole('main')
+  await expect(page).toHaveURL('/search/songs?keyword=同步歌词验收')
+  const queue = page.getByRole('dialog', { name: '播放队列' })
   await expect(queue.getByRole('button', { name: /同步歌词验收 验收歌手/ })).toHaveAttribute('aria-current', 'true')
   await expect(queue.getByText('1 首歌曲')).toBeVisible()
-  await expect(page.getByRole('contentinfo', { name: '播放器' })).toBeVisible()
-  await page.goBack()
-  await expect(page).toHaveURL('/search/songs?keyword=同步歌词验收')
-  await expect(nowPlaying).toHaveCount(0)
-  await expect(page.getByRole('button', { name: `播放 ${title}`, exact: true })).toBeVisible()
-  await bar.getByRole('button', { name: '打开正在播放' }).click()
-  await expect(nowPlaying).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(queue).toHaveCount(0)
+  await expect(nowPlaying.getByRole('button', { name: '播放队列', exact: true })).toBeFocused()
 
   await nowPlaying.getByRole('combobox', { name: '播放音质' }).click()
   await expect(page.getByRole('option', { name: '杜比全景声' })).toBeVisible()
@@ -121,6 +124,25 @@ test('mobile now playing opens the queue and seeks via converted and translated 
   await expect(page).toHaveURL('/search/songs?keyword=同步歌词验收')
 })
 
+
+test('mobile lyric offsets use the configured step in both directions', async ({ page }) => {
+  const { nowPlaying } = await openLyricFixture(page)
+  await nowPlaying.getByRole('group', { name: '正在播放内容' }).getByRole('button', { name: '歌词' }).click()
+  await expect(nowPlaying.getByRole('button', { name: '第一句 First line' })).toBeVisible()
+  await nowPlaying.getByRole('button', { name: '更多播放选项' }).click()
+  await page.getByRole('menuitem', { name: '歌词设置', exact: true }).click()
+  const lyricSettings = page.getByRole('dialog', { name: '歌词设置' })
+  await lyricSettings.getByRole('button', { name: '歌词来源和样式' }).click()
+  const step = lyricSettings.getByRole('spinbutton', { name: '歌词时延调节步长 (ms)' })
+  await step.fill('250')
+  await step.press('Tab')
+  await lyricSettings.getByRole('button', { name: '歌词提前 250 毫秒' }).click()
+  await expect(lyricSettings.getByRole('button', { name: '重置歌词偏移，当前 250 毫秒' })).toBeVisible()
+  await lyricSettings.getByRole('button', { name: '歌词延后 250 毫秒' }).click()
+  await expect(lyricSettings.getByRole('button', { name: '重置歌词偏移，当前 0 毫秒' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(lyricSettings).toHaveCount(0)
+})
 
 test('fullscreen player preserves route, view identity, scroll and focus; direct legacy route returns home', async ({ page }) => {
   await mountNeteaseFixture(page, () => ({ code: 200 }))

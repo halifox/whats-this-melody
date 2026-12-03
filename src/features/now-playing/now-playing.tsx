@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
 import { AudioLines, CircleAlert, Clipboard, Download, Focus, ListMusic, Maximize, MessageCircle, Minimize, SlidersHorizontal, ChevronDown, Ellipsis } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -11,7 +11,6 @@ import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle } from
 import { PlayerScrollArea } from "./player-scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -28,7 +27,7 @@ import { QueueLink } from "./queue-link";
 import { Artwork } from "./track-display";
 import { artistNames, formatTime } from "./track-text";
 import { resolveStreamingArtwork } from "@/features/streaming/servers";
-import { usePreferences } from "@/features/settings/preferences";
+import { useCoverVisible, usePreferences } from "@/features/settings/preferences";
 import { changeLyricPreference, lyricOffsetKey, useLyricPreferences, type LyricPreferences } from "./lyric-preferences";
 import { CurrentLyrics } from "./current-lyrics";
 import { LyricSettings } from "./lyric-settings";
@@ -37,11 +36,14 @@ import type { PlayerTrack } from "@/features/player/engine/player";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { AnimatedPlayerBackdrop, type CoverPalette } from "./player-appearance";
+import { AnimatedPlayerBackdrop } from "./player-appearance";
+import { useCoverPalette } from "@/features/cover-motion/cover-palette";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { usePlayerAppearance } from "./player-appearance-preferences";
 
-const CommentPanel = lazy(() => import("@/features/media/comments").then((module) => ({ default: module.CommentPanel })));
+import { useSongCommentCount } from "@/features/media/comment-queries";
+
+const CommentPanel = lazy(() => import("@/features/media/comments").then(({ CommentPanel }) => ({ default: CommentPanel })));
 
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((speed) => ({ value: String(speed), label: `${speed}×` }));
 
@@ -201,6 +203,7 @@ function LyricOptions({ settings, lines, yrc, ttml, track, open, onOpenChange }:
   ttml: string;
   track: PlayerTrack;
 }) {
+  const { showCopyLyrics, showLyricOffset } = usePlayerAppearance();
   const key = lyricOffsetKey(track);
   const offset = settings.offsets[key] ?? 0;
   const transform = useLyricText(settings);
@@ -229,18 +232,18 @@ function LyricOptions({ settings, lines, yrc, ttml, track, open, onOpenChange }:
     <DialogContent className="max-h-[86dvh] overflow-y-auto">
       <DialogHeader><DialogTitle>歌词设置</DialogTitle><DialogDescription>同步方式、翻译和显示样式。</DialogDescription></DialogHeader>
       <div className="grid gap-4">
-        <FieldSet>
+        {showLyricOffset && <FieldSet>
           <FieldLegend variant="label">本首歌词偏移</FieldLegend>
           <div className="flex items-center gap-2">
-            <Button size="icon-sm" variant="outline" aria-label="歌词延后 500 毫秒" onClick={() => setOffset(offset - 500)}>−</Button>
+            <Button size="icon-sm" variant="outline" aria-label={`歌词延后 ${settings.offsetStep} 毫秒`} onClick={() => setOffset(offset - settings.offsetStep)}>−</Button>
             <Button size="sm" variant="ghost" title="重置偏移" aria-label={`重置歌词偏移，当前 ${offset} 毫秒`} onClick={() => setOffset(0)} className="tabular-nums">{offset} ms</Button>
-            <Button size="icon-sm" variant="outline" aria-label="歌词提前 500 毫秒" onClick={() => setOffset(offset + 500)}>+</Button>
+            <Button size="icon-sm" variant="outline" aria-label={`歌词提前 ${settings.offsetStep} 毫秒`} onClick={() => setOffset(offset + settings.offsetStep)}>+</Button>
           </div>
-        </FieldSet>
+        </FieldSet>}
         <LyricSettings compact />
         <Separator />
         <div className="flex flex-wrap gap-2">
-          <CopyLyrics key={key} track={track} lines={lines} settings={settings} />
+          {showCopyLyrics && <CopyLyrics key={key} track={track} lines={lines} settings={settings} />}
           <Button variant="outline" disabled={!lines.length} onClick={() => exportLyrics("lrc")}><Download data-icon="inline-start" />LRC</Button>
           {yrc && <Button variant="outline" onClick={() => exportLyrics("yrc")}><Download data-icon="inline-start" />YRC</Button>}
           {ttml && <Button variant="outline" onClick={() => exportLyrics("ttml")}><Download data-icon="inline-start" />TTML</Button>}
@@ -250,96 +253,175 @@ function LyricOptions({ settings, lines, yrc, ttml, track, open, onOpenChange }:
   </Dialog>;
 }
 
-export function NowPlaying({ onQueueNavigate }: { onQueueNavigate?: () => void }) {
-  const { current, mode, position, seek, error, outputLatency, status } = usePlayer();
+const compactPlayer = "(width < 64rem)";
+
+function subscribeToPlayerWidth(notify: () => void) {
+  const query = window.matchMedia(compactPlayer);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+}
+
+export function NowPlaying() {
+  const { current, mode, position, seek, error, outputLatency, status, getLowFrequencyLevel } = usePlayer();
   const [playbackOpen, setPlaybackOpen] = useState(false);
   const [lyricOpen, setLyricOpen] = useState(false);
   const { countDownShow, playerType, playerBackgroundType, dynamicCover } = usePreferences();
   const lyrics = useTrackLyrics(current);
   const settings = useLyricPreferences();
-  const [panel, setPanel] = useState<"lyrics" | "comments">("lyrics");
+  const [mobilePage, setMobilePage] = useState<"track" | "lyrics">("track");
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const [focus, setFocus] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [coverTheme, setCoverTheme] = useState<{ cover: string; palette: CoverPalette }>();
-  const { coverShare, fullscreenGradient } = usePlayerAppearance();
-  const screen = useRef<HTMLDivElement>(null);
+  const [idle, setIdle] = useState(false);
+  const appearance = usePlayerAppearance();
+  const coverVisible = useCoverVisible("player");
+  const compact = useSyncExternalStore(subscribeToPlayerWidth, () => window.matchMedia(compactPlayer).matches, () => false);
+  const commentsId = useId();
+  const ownsFullscreen = useRef(false);
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const swipeStart = useRef<{ pointer: number; x: number; y: number } | undefined>(undefined);
+  const swipeTime = useRef(0);
   const cover = current?.source === "streaming" ? resolveStreamingArtwork(current) : current?.cover;
   const lines = useFilteredLyrics(lyrics);
   const offset = useLyricClockOffset(current, outputLatency);
   const online = !current?.source || current.source === "netease" || current.source === "radio";
+  const commentsAvailable = online && appearance.showComments;
+  const commentId = current?.commentId ?? current?.id ?? "";
+  const commentType = current?.commentType === 4 ? 4 : 0;
+  const commentCount = useSongCommentCount(commentId, commentType, commentsAvailable && appearance.showCommentCount);
+  const showComments = commentsAvailable && commentsOpen && !focus;
+  const commentMode = compact || !lines.length ? "fullscreen" : appearance.commentDisplayMode;
+  const showTrack = !focus && (showComments ? commentMode === "right" : !compact || mobilePage === "track");
+  const showLyrics = showComments ? commentMode === "left" : focus || !compact || mobilePage === "lyrics";
+  const canSwipe = compact && !focus && !showComments;
 
   useEffect(() => {
     function onFullscreenChange() {
-      setFullscreen(document.fullscreenElement === screen.current);
+      if (!document.fullscreenElement) ownsFullscreen.current = false;
+      setFullscreen(ownsFullscreen.current && document.fullscreenElement === document.documentElement);
     }
     document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      const shouldExit = ownsFullscreen.current && document.fullscreenElement === document.documentElement;
+      ownsFullscreen.current = false;
+      if (shouldExit) void document.exitFullscreen().catch(() => undefined);
+    };
   }, []);
 
   useEffect(() => {
-    if (!cover || !["color", "animation"].includes(playerBackgroundType)) return;
-    let cancelled = false;
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.referrerPolicy = "no-referrer";
-    image.onload = () => {
-      if (cancelled) return;
-      const canvas = document.createElement("canvas");
-      canvas.width = 1;
-      canvas.height = 1;
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context) return;
-      context.drawImage(image, 0, 0, 1, 1);
-      const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
-      setCoverTheme({ cover, palette: [red, green, blue] });
-    };
-    image.src = cover;
-    return () => { cancelled = true; };
-  }, [cover, playerBackgroundType]);
+    if (!appearance.autoHideControls || compact) return;
+    idleTimer.current = setTimeout(() => setIdle(true), 3000);
+    return () => clearTimeout(idleTimer.current);
+  }, [appearance.autoHideControls, compact]);
+
+  function wakeControls() {
+    if (!appearance.autoHideControls || compact) return;
+    setIdle(false);
+    clearTimeout(idleTimer.current);
+    idleTimer.current = setTimeout(() => setIdle(true), 3000);
+  }
+
+  async function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    // Body-level dialog portals need to remain within the fullscreen element.
+    ownsFullscreen.current = true;
+    try {
+      await document.documentElement.requestFullscreen();
+      if (!ownsFullscreen.current && document.fullscreenElement === document.documentElement) await document.exitFullscreen();
+    } catch {
+      ownsFullscreen.current = false;
+    }
+  }
+
+  function startSwipe(event: PointerEvent<HTMLDivElement>) {
+    if (!canSwipe || event.pointerType !== "touch" || !event.isPrimary) return;
+    swipeTime.current = 0;
+    swipeStart.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
+  }
+
+  function finishSwipe(event: PointerEvent<HTMLDivElement>) {
+    const start = swipeStart.current;
+    if (!start || start.pointer !== event.pointerId) return;
+    swipeStart.current = undefined;
+    const distance = event.clientX - start.x;
+    if (!canSwipe || Math.abs(distance) < 48 || Math.abs(distance) < Math.abs(event.clientY - start.y) * 1.4) return;
+    swipeTime.current = performance.now();
+    setMobilePage(distance < 0 ? "lyrics" : "track");
+  }
+
+  const palette = useCoverPalette(coverVisible && ["color", "animation"].includes(playerBackgroundType) ? cover : undefined);
 
   if (!current) return <div className="flex flex-col items-center justify-center gap-4 p-8">
     <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>尚未播放</EmptyTitle></EmptyHeader></Empty>
-    <DialogClose data-player-close render={<Button variant="outline" />}>关闭播放器</DialogClose>
+    <div className="flex items-center gap-2">
+      <DialogClose data-player-close render={<Button variant="outline" />}>关闭播放器</DialogClose>
+      {mode === "normal" && <QueueLink />}
+    </div>
   </div>;
 
-  const palette = coverTheme?.cover === cover ? coverTheme?.palette : undefined;
-  const coverBackdrop = cover && (playerType === "fullscreen" || playerBackgroundType === "blur");
+  const coverBackdrop = coverVisible && cover && (playerType === "fullscreen" || playerBackgroundType === "blur");
   const paletteColor = palette ? `rgb(${palette.join(",")})` : undefined;
   const gradient = paletteColor && playerBackgroundType === "color"
     ? `linear-gradient(color-mix(in oklab, ${paletteColor} 16%, transparent), transparent)`
     : undefined;
   const presentation = {
     backgroundImage: gradient,
-    "--player-grid": `minmax(0, ${coverShare}fr) minmax(0, ${100 - coverShare}fr)`,
+    "--player-grid": `minmax(0, ${appearance.coverShare}fr) minmax(0, ${100 - appearance.coverShare}fr)`,
   } as CSSProperties;
+  const controlsIdle = appearance.autoHideControls && !compact && idle && !showComments && !playbackOpen && !lyricOpen && !error;
+  const controlsClass = cn("motion-safe:transition-opacity motion-safe:duration-300",
+    controlsIdle && "[@media(pointer:fine)]:opacity-0 hover:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100");
 
   return (
-    <div ref={screen} role="region" aria-label="正在播放" className="relative isolate flex min-h-full flex-col bg-background text-foreground [&:fullscreen]:overflow-auto" style={presentation}>
-      {playerBackgroundType === "animation" && <AnimatedPlayerBackdrop palette={palette} playing={status === "playing"} />}
+    <div role="region" aria-label="正在播放" className="relative isolate flex flex-col bg-background text-foreground" style={presentation}
+      onPointerMove={wakeControls} onPointerDown={wakeControls} onFocusCapture={wakeControls} onKeyDown={wakeControls}>
+      {playerBackgroundType === "animation" && <AnimatedPlayerBackdrop palette={palette} playing={status === "playing"} getLowFrequencyLevel={getLowFrequencyLevel} />}
       {coverBackdrop && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <img src={cover} referrerPolicy="no-referrer" alt="" className={cn("size-full object-cover", playerType !== "fullscreen" && "scale-110 opacity-20 blur-3xl")}
-          style={playerType === "fullscreen" ? { opacity: fullscreenGradient / 100, maskImage: "linear-gradient(black, transparent 95%)" } : undefined} />
+          style={playerType === "fullscreen" ? { opacity: appearance.fullscreenGradient / 100, maskImage: "linear-gradient(black, transparent 95%)" } : undefined} />
       </div>}
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-8">
+      <header data-player-controls className={cn("mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-8", controlsClass)}>
         <DialogClose data-player-close aria-label="关闭正在播放" render={<Button variant="ghost" />}><ChevronDown data-icon="inline-start" />收起</DialogClose>
         <p className="font-heading text-sm font-medium">正在播放</p>
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="更多播放选项" />}><Ellipsis /></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => setPlaybackOpen(true)}><SlidersHorizontal />播放设置</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setLyricOpen(true)}><AudioLines />歌词设置</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { setFocus(!focus); setPanel("lyrics"); }}><Focus />{focus ? "显示封面" : "专注歌词"}</DropdownMenuItem>
-              {document.fullscreenEnabled && <DropdownMenuItem onClick={() => { if (fullscreen) void document.exitFullscreen(); else void screen.current?.requestFullscreen().catch(() => undefined); }}>{fullscreen ? <Minimize /> : <Maximize />}{fullscreen ? "退出全屏" : "全屏"}</DropdownMenuItem>}
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="flex items-center gap-1">
+          {commentsAvailable && !focus && <Button variant={showComments ? "secondary" : "ghost"} size="sm" aria-expanded={showComments} aria-controls={showComments ? commentsId : undefined}
+            onClick={() => setCommentsOpen(!showComments)}><MessageCircle data-icon="inline-start" />{showComments ? "关闭评论" : "评论"}{appearance.showCommentCount && commentCount !== undefined ? ` (${commentCount})` : ""}</Button>}
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="更多播放选项" />}><Ellipsis /></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuGroup>
+                {appearance.showPlaybackSettings && <DropdownMenuItem onClick={() => setPlaybackOpen(true)}><SlidersHorizontal />播放设置</DropdownMenuItem>}
+                {appearance.showLyricSettings && <DropdownMenuItem onClick={() => setLyricOpen(true)}><AudioLines />歌词设置</DropdownMenuItem>}
+                <DropdownMenuItem onClick={() => { setFocus(!focus); setCommentsOpen(false); }}><Focus />{focus ? "显示封面" : "专注歌词"}</DropdownMenuItem>
+                {document.fullscreenEnabled && <DropdownMenuItem onClick={() => void toggleFullscreen()}>{fullscreen ? <Minimize /> : <Maximize />}{fullscreen ? "退出全屏" : "全屏"}</DropdownMenuItem>}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </header>
       <Separator />
-      <div className={cn("mx-auto grid w-full flex-1 content-center gap-4 px-4 py-4 sm:gap-6 sm:px-8 lg:items-start", focus ? "max-w-3xl" : "max-w-6xl lg:grid-cols-[var(--player-grid)]")}>
-        {!focus && <Card className="w-full min-w-0">
-          {playerType !== "fullscreen" && <CardContent>
-            <div className={cn("mx-auto w-full max-w-28 sm:max-w-52 lg:max-w-none", playerType === "record" && "rounded-full bg-foreground p-4 sm:p-8")}>
+      {canSwipe && <ToggleGroup aria-label="正在播放内容" value={[mobilePage]} onValueChange={([page]) => {
+        if (page === "track" || page === "lyrics") setMobilePage(page);
+      }} variant="outline" className="mx-auto mt-4">
+        <ToggleGroupItem value="track">歌曲信息</ToggleGroupItem>
+        <ToggleGroupItem value="lyrics">歌词</ToggleGroupItem>
+      </ToggleGroup>}
+      <div className={cn("mx-auto grid w-full flex-1 content-center gap-4 px-4 py-4 sm:gap-6 sm:px-8 lg:items-start", canSwipe && "touch-pan-y touch-pinch-zoom",
+        focus ? "max-w-3xl" : "max-w-6xl lg:grid-cols-[var(--player-grid)]")}
+        onPointerDown={startSwipe} onPointerUp={finishSwipe} onPointerCancel={() => { swipeStart.current = undefined; }}
+        onClickCapture={(event) => {
+          if (swipeTime.current === 0 || performance.now() - swipeTime.current > 350 || event.detail === 0) return;
+          event.preventDefault();
+          event.stopPropagation();
+          swipeTime.current = 0;
+        }}>
+        {showTrack && <Card className="w-full min-w-0" aria-label="歌曲信息">
+          {coverVisible && playerType !== "fullscreen" && <CardContent>
+            <div className={cn("mx-auto w-full max-w-52 lg:max-w-none", playerType === "record" && "rounded-full bg-foreground p-4 sm:p-8")}>
               <Artwork track={current} motion={dynamicCover && playerType === "cover"} className={cn("size-full h-auto", playerType === "record" && "rounded-full")} />
             </div>
           </CardContent>}
@@ -347,39 +429,29 @@ export function NowPlaying({ onQueueNavigate }: { onQueueNavigate?: () => void }
             <CardTitle><h1 className="wrap-anywhere">{current.title}</h1></CardTitle>
             <CardDescription className="truncate">{artistNames(current)}{current.album?.name && ` · ${current.album.name}`}</CardDescription>
           </CardHeader>
-          <CardFooter className="flex-wrap gap-2">
-            {online && current.source !== "radio" && <SongLibraryActions track={current} />}
-            <DownloadTracksButton tracks={[current]} compact />
+          <CardFooter data-player-controls className={cn("flex-wrap gap-2", controlsClass)}>
+            {online && current.source !== "radio" && <SongLibraryActions track={current} showLike={appearance.showLike} showAddToPlaylist={appearance.showAddToPlaylist} />}
+            {appearance.showDownload && <DownloadTracksButton tracks={[current]} compact />}
           </CardFooter>
         </Card>}
-        <section className="min-w-0" aria-label="歌词与评论">
-          <Tabs value={!online ? "lyrics" : panel} onValueChange={(value) => { if (value === "lyrics" || value === "comments") setPanel(value); }}>
-            <div className="flex items-center justify-between gap-2">
-              <TabsList aria-label="正在播放内容">
-                <TabsTrigger value="lyrics"><ListMusic data-icon="inline-start" />歌词</TabsTrigger>
-                {online && <TabsTrigger value="comments"><MessageCircle data-icon="inline-start" />评论</TabsTrigger>}
-              </TabsList>
-
-            </div>
-            <TabsContent value="lyrics">
-              {lines.length ? <CurrentLyrics lines={lines} time={position * 1000 + offset} settings={settings} seek={seek} countDownShow={countDownShow} offset={offset} />
-                : lyrics.isPending ? <div className="flex flex-col gap-3 py-4" role="status" aria-label="正在加载歌词"><Skeleton className="h-6 w-4/5" /><Skeleton className="h-6 w-3/5" /><Skeleton className="h-6 w-4/5" /></div>
-                : lyrics.isError ? <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>歌词加载失败。<Button variant="outline" size="sm" onClick={() => { void lyrics.refetch(); }}>重试</Button></AlertDescription></Alert>
-                : <Empty><EmptyHeader><EmptyMedia variant="icon"><AudioLines /></EmptyMedia><EmptyTitle>暂无歌词</EmptyTitle></EmptyHeader></Empty>}
-            </TabsContent>
-            {online && <TabsContent value="comments">
-              <PlayerScrollArea label="歌曲评论" className="h-[45dvh] lg:h-[65dvh]">
-                <Suspense fallback={<div role="status" aria-label="正在加载评论" className="flex flex-col gap-3 p-3"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>}>
-                  <CommentPanel key={current.id} id={current.commentId ?? current.id} type={current.commentType === 4 ? 4 : 0} />
-                </Suspense>
-              </PlayerScrollArea>
-            </TabsContent>}
-          </Tabs>
-        </section>
+        {showComments && <section id={commentsId} aria-label="歌曲评论" data-comment-layout={commentMode}
+          className={cn("min-w-0", commentMode === "fullscreen" && "lg:col-span-2", commentMode === "right" && "lg:col-start-2")}>
+          <PlayerScrollArea label="评论列表" className="h-[52dvh] lg:h-[65dvh]">
+            <Suspense fallback={<div role="status" aria-label="正在加载评论" className="flex flex-col gap-3 p-3"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>}>
+              <CommentPanel id={commentId} type={commentType} />
+            </Suspense>
+          </PlayerScrollArea>
+        </section>}
+        {showLyrics && <section className={cn("min-w-0", !focus && "lg:col-start-2")} aria-label="歌词">
+          {lines.length ? <CurrentLyrics lines={lines} time={position * 1000 + offset} settings={settings} seek={seek} countDownShow={countDownShow} offset={offset} className={canSwipe ? "touch-pan-y touch-pinch-zoom" : undefined} />
+            : lyrics.isPending ? <div className="flex flex-col gap-3 py-4" role="status" aria-label="正在加载歌词"><Skeleton className="h-6 w-4/5" /><Skeleton className="h-6 w-3/5" /><Skeleton className="h-6 w-4/5" /></div>
+            : lyrics.isError ? <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>歌词加载失败。<Button variant="outline" size="sm" onClick={() => { void lyrics.refetch(); }}>重试</Button></AlertDescription></Alert>
+            : <Empty><EmptyHeader><EmptyMedia variant="icon"><AudioLines /></EmptyMedia><EmptyTitle>暂无歌词</EmptyTitle></EmptyHeader></Empty>}
+        </section>}
       </div>
       <PlaybackSettings key={`${current.source}:${current.id}`} open={playbackOpen} onOpenChange={setPlaybackOpen} />
       <LyricOptions settings={settings} lines={lines} yrc={lyrics.data?.yrc ?? ""} ttml={lyrics.data?.ttml ?? ""} track={current} open={lyricOpen} onOpenChange={setLyricOpen} />
-      <footer className="sticky bottom-0 mt-auto bg-background">
+      <footer data-player-controls className={cn("sticky bottom-0 mt-auto bg-background", controlsClass)}>
         <Separator />
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 sm:px-8">
           {error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
@@ -391,7 +463,7 @@ export function NowPlaying({ onQueueNavigate }: { onQueueNavigate?: () => void }
             <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
               <QualitySelector />
               <Volume />
-              {mode === "normal" && <QueueLink onNavigate={onQueueNavigate} />}
+              {mode === "normal" && <QueueLink />}
             </div>
           </div>
         </div>

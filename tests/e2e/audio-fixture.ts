@@ -1,7 +1,7 @@
 // A generated mono PCM tone, playable by the browser without external media.
 export const toneDuration = 20
 
-export function createToneWav() {
+export function createToneWav(frequency = 440) {
   const sampleRate = 8_000
   const sampleCount = sampleRate * toneDuration
   const frameBytes = 2
@@ -21,7 +21,7 @@ export function createToneWav() {
   wav.writeUInt32LE(dataBytes, 40)
 
   for (let sample = 0; sample < sampleCount; sample++) {
-    const signal = Math.sin(2 * Math.PI * 440 * sample / sampleRate)
+    const signal = Math.sin(2 * Math.PI * frequency * sample / sampleRate)
     wav.writeInt16LE(Math.round(900 * signal), 44 + sample * frameBytes)
   }
 

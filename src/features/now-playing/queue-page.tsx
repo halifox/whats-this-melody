@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { ArrowDown, ArrowUp, GripVertical, ListMusic, X } from "lucide-react";
+import { ArrowDown, ArrowUp, LocateFixed, GripVertical, ListMusic, X } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia } from "@/components/ui/item";
@@ -14,8 +15,12 @@ import { trackRowKeys } from "./track-row-keys";
 
 type Drag = { pointer: number; from: number; to: number; startY: number; y: number; active: boolean; queue: ReturnType<typeof usePlayer>["queue"] };
 
-export function QueuePage() {
+export function QueuePage({ inSheet = false }: { inSheet?: boolean }) {
   const { queue, index, playAt, removeAt, clearQueue, move } = usePlayer();
+  const titleId = useId();
+  const instructionsId = useId();
+  const viewport = useRef<HTMLDivElement>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const keys = trackRowKeys(queue);
   const list = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -24,10 +29,16 @@ export function QueuePage() {
 
   useEffect(() => {
     const cancel = () => { drag.current = null; setPreview(null); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && drag.current) { event.preventDefault(); cancel(); setAnnouncement("已取消排序"); } };
-    window.addEventListener("keydown", escape);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !drag.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+      setAnnouncement("已取消排序");
+    };
+    window.addEventListener("keydown", escape, true);
     window.addEventListener("blur", cancel);
-    return () => { window.removeEventListener("keydown", escape); window.removeEventListener("blur", cancel); };
+    return () => { window.removeEventListener("keydown", escape, true); window.removeEventListener("blur", cancel); };
   }, []);
 
   function updateTarget(current: Drag) {
@@ -50,7 +61,7 @@ export function QueuePage() {
     let frame = 0;
     const tick = () => {
       const current = drag.current;
-      const scroll = document.getElementById("main-content");
+      const scroll = viewport.current ?? document.getElementById("main-content");
       if (current?.active && scroll) {
         const bounds = scroll.getBoundingClientRect();
         const edge = 48;
@@ -85,7 +96,7 @@ export function QueuePage() {
     drag.current = null;
     setPreview(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    if (!cancel && current?.active && current.pointer === event.pointerId && current.queue === queue && current.from !== current.to) {
+    if (!cancel && current.active && current.queue === queue && current.from !== current.to) {
       move(current.from, current.to);
       setAnnouncement(`已将 ${queue[current.from].title} 移至第 ${current.to + 1} 项`);
     }
@@ -98,22 +109,42 @@ export function QueuePage() {
     if (button.disabled) row?.querySelector<HTMLButtonElement>('button[aria-label^="上移"]:not(:disabled), button[aria-label^="下移"]:not(:disabled)')?.focus();
   }
 
-  return <section aria-labelledby="queue-title" className="flex min-w-0 flex-col gap-5 pb-8">
-    <header className="flex flex-wrap items-center justify-between gap-3">
+  function locateCurrent() {
+    const row = list.current?.querySelector<HTMLElement>('[data-queue-current]');
+    const trackButton = row?.querySelector<HTMLButtonElement>('button[aria-current]');
+    row?.scrollIntoView({ block: "center", inline: "nearest" });
+    trackButton?.focus({ preventScroll: true });
+  }
+
+  return <section aria-labelledby={inSheet ? undefined : titleId} className={cn("flex min-w-0 flex-col gap-5 pb-8", inSheet && "min-h-0 flex-1 gap-3 pb-0")}>
+    <header className={cn("flex flex-wrap items-center justify-between gap-3", inSheet && "px-4")}>
       <div className="flex flex-col gap-1">
-        <h1 id="queue-title" className="text-3xl font-semibold tracking-tight">播放队列</h1>
+        {!inSheet && <h1 id={titleId} className="text-3xl font-semibold tracking-tight">播放队列</h1>}
         <p className="text-sm text-muted-foreground">{queue.length} 首歌曲</p>
       </div>
-      <Button variant="outline" disabled={!queue.length} onClick={clearQueue}>清空队列</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" disabled={index < 0} onClick={locateCurrent}><LocateFixed data-icon="inline-start" />定位当前歌曲</Button>
+        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <AlertDialogTrigger disabled={!queue.length} render={<Button variant="outline" size="sm" />}>清空队列</AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader><AlertDialogTitle>清空播放队列？</AlertDialogTitle><AlertDialogDescription>将移除队列中的全部歌曲并停止播放。</AlertDialogDescription></AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={() => { clearQueue(); setConfirmOpen(false); }}>确认清空</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
     </header>
-    <p id="queue-drag-instructions" className="sr-only">拖动手柄调整顺序，按 Escape 取消；也可使用上移和下移按钮。</p>
+    <p id={instructionsId} className="sr-only">拖动手柄调整顺序，按 Escape 取消；也可使用上移和下移按钮。</p>
     <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
+    <div ref={inSheet ? viewport : undefined} className={cn(inSheet && "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4")}>
     {queue.length ? <ItemGroup ref={list} aria-label="队列歌曲" className="gap-2">
       {queue.map((track, itemIndex) => <Item key={keys[itemIndex]} role="listitem" data-queue-row={keys[itemIndex]}
-        data-queue-dragging={preview?.from === itemIndex} data-queue-drop-target={preview?.to === itemIndex}
+        data-queue-current={itemIndex === index ? "" : undefined} data-queue-dragging={preview?.from === itemIndex} data-queue-drop-target={preview?.to === itemIndex}
         variant={itemIndex === index ? "muted" : "outline"} size="sm"
         className={cn("flex-nowrap gap-2", preview?.from === itemIndex && "opacity-50", preview?.to === itemIndex && "ring-2 ring-primary")}>
-        <Button size="icon-sm" variant="ghost" className="shrink-0 touch-none cursor-grab active:cursor-grabbing" aria-label={`拖动 ${track.title}`} aria-describedby="queue-drag-instructions"
+        <Button size="icon-sm" variant="ghost" className="shrink-0 touch-none cursor-grab active:cursor-grabbing" aria-label={`拖动 ${track.title}`} aria-describedby={instructionsId}
           onPointerDown={(event) => startDrag(event, itemIndex)} onPointerMove={moveDrag} onPointerUp={(event) => endDrag(event)} onPointerCancel={(event) => endDrag(event, true)} onLostPointerCapture={(event) => { if (drag.current?.pointer === event.pointerId) { drag.current = null; setPreview(null); } }}><GripVertical /></Button>
         <ItemMedia><Artwork track={track} className="size-9 sm:size-10" /></ItemMedia>
         <ItemContent className="min-w-0">
@@ -129,5 +160,6 @@ export function QueuePage() {
         </ItemActions>
       </Item>)}
     </ItemGroup> : <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>队列为空</EmptyTitle><EmptyDescription>从歌曲列表添加音乐，或播放一张歌单。</EmptyDescription></EmptyHeader></Empty>}
+    </div>
   </section>;
 }

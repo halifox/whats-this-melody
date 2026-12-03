@@ -7,7 +7,7 @@ import { PlayerDialogContent } from "./player-dialog";
 import { ChevronUp, CircleAlert, Heart, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { usePreferences } from "@/features/settings/preferences";
+import { useCoverVisible, usePreferences } from "@/features/settings/preferences";
 import { findLyricIndex } from "./lyrics";
 import { useLyricPreferences } from "./lyric-preferences";
 import { useFilteredLyrics, useTrackLyrics } from "./lyric-query";
@@ -33,6 +33,7 @@ function LikeCurrentTrack() {
 export function PlayerBar() {
   const { current, mode, position, error, outputLatency } = usePlayer();
   const [expanded, setExpanded] = useState(false);
+  const coverVisible = useCoverVisible("player");
   const { barLyricShow } = usePreferences();
   const lyrics = useTrackLyrics(current, barLyricShow);
   const lines = useFilteredLyrics(lyrics);
@@ -46,7 +47,7 @@ export function PlayerBar() {
       <div className="mx-auto grid max-w-screen-2xl grid-cols-1 items-center gap-2 px-3 py-2 @min-[680px]/player:grid-cols-[minmax(0,1fr)_auto] @min-[680px]/player:px-6 @min-[1000px]/player:grid-cols-[minmax(296px,1fr)_minmax(320px,440px)_minmax(296px,1fr)] @min-[1000px]/player:gap-x-3 @min-[1000px]/player:py-3">
         <div data-player-zone="track" className="flex min-w-0 items-center gap-2 @min-[680px]/player:col-span-2 @min-[1000px]/player:col-span-1">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Artwork track={current} className="size-9 sm:size-10" />
+            {coverVisible && <Artwork track={current} className="size-9 sm:size-10" />}
             <span className="grid min-w-0 gap-0.5">
               <span className="truncate">{current?.title ?? "尚未播放"}</span>
               {current && <span className="truncate text-xs text-muted-foreground">{barLyricShow && currentLyric ? transform(currentLyric) : artistNames(current)}</span>}
@@ -67,7 +68,7 @@ export function PlayerBar() {
             <PlayerDialogContent>
               <DialogTitle className="sr-only">正在播放</DialogTitle>
               <Suspense fallback={<div role="status" aria-label="正在加载播放器" className="flex flex-col gap-4 p-6"><DialogClose data-player-close aria-label="关闭正在播放" render={<Button variant="ghost" size="icon" className="self-end" />}><X /></DialogClose><Skeleton className="h-8 w-40" /><Skeleton className="h-56 w-full" /></div>}>
-                <NowPlaying onQueueNavigate={() => setExpanded(false)} />
+                <NowPlaying />
               </Suspense>
             </PlayerDialogContent>
           </Dialog>

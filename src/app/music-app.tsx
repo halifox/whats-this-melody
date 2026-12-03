@@ -7,6 +7,7 @@ import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { LibraryProvider } from '@/features/library/library-provider'
 import { PersonalFmProvider } from '@/features/media/personal-fm'
+import { usePlayerAppearance } from '@/features/now-playing/player-appearance-preferences'
 import { NeteaseScrobblePlayback } from '@/features/netease-scrobble'
 import { PlayerProvider } from '@/features/player/player-context'
 import type { PlayerTrack } from '@/features/player/player-context'
@@ -33,8 +34,10 @@ async function resolveTrack(track: PlayerTrack, options?: { signal?: AbortSignal
 }
 
 function PlaybackApp({ children }: { children: ReactNode }) {
-  const { mediaSessionEnabled, rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, audioEngine, skipDjTracks } = usePreferences()
-  return <PlayerProvider resolveURL={resolveTrack} resolveArtwork={resolveStreamingArtwork} mediaSessionEnabled={mediaSessionEnabled} preferences={{ rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, audioEngine, skipDjTracks }}>
+  const { mediaSessionEnabled, rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, audioEngine, skipDjTracks, playerBackgroundType } = usePreferences()
+  const backgroundBeat = usePlayerAppearance((state) => state.backgroundBeat)
+  const audioAnalysisEnabled = backgroundBeat && playerBackgroundType === 'animation'
+  return <PlayerProvider resolveURL={resolveTrack} resolveArtwork={resolveStreamingArtwork} mediaSessionEnabled={mediaSessionEnabled} preferences={{ rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, audioEngine, skipDjTracks, audioAnalysisEnabled }}>
     <LibraryProvider>
       <PersonalFmProvider>
         <BrowserEffects />
