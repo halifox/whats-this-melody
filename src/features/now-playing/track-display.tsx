@@ -4,8 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { Music2 } from "lucide-react";
 import type { PlayerTrack } from "@/features/player/engine/player";
-import { Button } from "@/components/ui/button";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { artistNames } from "./track-text";
 
 const CoverMotion = lazy(() => import("@/features/cover-motion").then((module) => ({ default: module.CoverMotion })));
@@ -29,16 +28,14 @@ export function TrackListItem({ track, current, onPlay, children }: {
 }) {
   const artist = artistNames(track);
   return (
-    <Item role="listitem" variant={current ? "muted" : "outline"} size="xs" className="flex-nowrap">
-      <ItemMedia variant="image"><Artwork track={track} className="size-full" /></ItemMedia>
+    <Item role="listitem" variant={current ? "muted" : "outline"} size="sm" className="flex-nowrap gap-2">
+      <ItemMedia><Artwork track={track} className="size-9 sm:size-10" /></ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="max-w-full">
-          <Button variant="link" size="sm" className="max-w-full justify-start"
-            aria-label={`${track.title} ${artist}`} aria-current={current ? "true" : undefined} onClick={onPlay}>
-            <span className="truncate">{track.title}</span>
-          </Button>
-        </ItemTitle>
-        <ItemDescription className="truncate">{artist}</ItemDescription>
+        <button type="button" className="grid min-w-0 gap-0.5 text-left text-base font-normal"
+          aria-label={`${track.title} ${artist}`} aria-current={current ? "true" : undefined} onClick={onPlay}>
+          <span className="truncate">{track.title}</span>
+          <span className="truncate text-xs text-muted-foreground">{artist}</span>
+        </button>
       </ItemContent>
       <ItemActions className="shrink-0">{children}</ItemActions>
     </Item>

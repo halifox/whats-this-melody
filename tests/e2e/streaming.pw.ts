@@ -8,8 +8,8 @@ const wav = createToneWav()
 const lyric = "风从山谷吹过"
 const cors = { "access-control-allow-origin": "*" }
 const tracks = [
-  { id: "tone", title: "山间的试听", artist: "山间乐团", album: "山谷专辑", duration: toneDuration },
-  { id: "silence", title: "静夜的试听", artist: "静夜乐团", album: "夜色专辑", duration: toneDuration },
+  { id: "tone", title: "山间的试听", artist: "山间乐团", artistId: "artist-tone", album: "山谷专辑", albumId: "album-tone", duration: toneDuration },
+  { id: "silence", title: "静夜的试听", artist: "静夜乐团", artistId: "artist-silence", album: "夜色专辑", albumId: "album-silence", duration: toneDuration },
 ]
 const playlist = { id: "mix-7", name: "山谷歌单", comment: "夹具歌单简介", songCount: tracks.length, entry: tracks }
 
@@ -85,6 +85,13 @@ test("浏览 Navidrome 曲库并播放筛选后的流媒体歌单", async ({ pag
   await expect(page.getByRole("heading", { name: "流媒体", exact: true })).toBeVisible()
   await addServer(page, navidrome, "Navidrome 夹具")
   await expect(page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true })).toBeVisible()
+  const streamingContent = page.locator('#main-content')
+  await expect(streamingContent.locator('a[href^="/artist"], a[href^="/album"]')).toHaveCount(0)
+  await expect(streamingContent.getByRole('button', { name: `${tracks[0].title} 的操作`, exact: true })).toHaveCount(0)
+  await streamingContent.getByRole('button', { name: `${tracks[0].title} 的队列操作`, exact: true }).click()
+  await expect(page.getByRole('menuitem')).toHaveCount(1)
+  await expect(page.getByRole('menuitem', { name: '下一首播放', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
 
   const navigation = page.getByRole("navigation", { name: "流媒体分类" })
   await navigation.getByRole("link", { name: "歌手" }).click()

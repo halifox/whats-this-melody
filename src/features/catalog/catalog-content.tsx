@@ -190,11 +190,11 @@ export function CatalogTracks({
       {!first ? <Empty><EmptyHeader><EmptyTitle>{keyword ? "没有匹配的歌曲" : "暂无歌曲"}</EmptyTitle></EmptyHeader>{keyword && <EmptyContent><Button variant="outline" onClick={() => setSearch("")}>清除筛选</Button></EmptyContent>}</Empty> : (
         <>
         {isMobile ? <ul aria-label="歌曲" className="flex flex-col divide-y">
-          {displayed.map((track) => <li key={`${track.source}:${track.id}`} className="flex min-w-0 items-center gap-3 py-3">
-            <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-10 rounded-md" />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <Button variant="ghost" size="sm" className="max-w-full justify-start" aria-label={`播放 ${track.title}`} onClick={() => void play(track, visible)}><span className="truncate">{label(track.title)}{!!track.aliases?.length && <span className="ml-2 text-muted-foreground">{track.aliases.join(" / ")}</span>}</span></Button>
-              {showSongArtist && <p className="truncate text-sm text-muted-foreground">{track.artists.map((artist, index) => <span key={`${artist.id ?? artist.name}-${index}`}>
+          {displayed.map((track) => <li key={`${track.source}:${track.id}`} className="flex min-w-0 items-center gap-2 py-3">
+            <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-9 rounded-lg sm:size-10" />
+            <div className="grid min-w-0 flex-1 gap-0.5">
+              <button type="button" className="min-h-6 truncate rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring" aria-label={`播放 ${track.title}`} onClick={() => void play(track, visible)}><span>{label(track.title)}{!!track.aliases?.length && <span className="ml-2 text-xs text-muted-foreground">{track.aliases.join(" / ")}</span>}</span></button>
+              {showSongArtist && <p className="truncate text-xs text-muted-foreground">{track.artists.map((artist, index) => <span key={`${artist.id ?? artist.name}-${index}`}>
                 {index > 0 && " / "}{artist.id && track.source !== "streaming" ? <Link href={catalogHref("artist", artist.id)} className="hover:underline">{label(artist.name)}</Link> : label(artist.name)}
               </span>)}</p>}
               {showSongAlbum && track.album && <p className="truncate text-xs text-muted-foreground">{track.album.id && track.source !== "streaming" ? <Link href={catalogHref("album", track.album.id)} className="hover:underline">{label(track.album.name)}</Link> : label(track.album.name)}</p>}
@@ -222,13 +222,13 @@ export function CatalogTracks({
                   <TableCell className="text-center tabular-nums">{index + 1}</TableCell>
                   <TableCell>
                     <div className="flex min-w-0 items-center gap-2">
-                      <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-9 rounded-md" />
-                      <div className="flex min-w-0 flex-col items-start">
-                        <Button type="button" variant="ghost" size="sm" aria-label={`播放 ${track.title}`} className="max-w-full justify-start" onClick={() => void play(track, visible)}>
-                          <span className="truncate">{label(track.title)}
+                      <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-9 rounded-lg sm:size-10" />
+                      <div className="grid min-w-0 flex-1 gap-0.5">
+                        <button type="button" aria-label={`播放 ${track.title}`} className="min-h-6 truncate rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring" onClick={() => void play(track, visible)}>
+                          <span>{label(track.title)}
                             {!!track.aliases?.length && <span className="ml-2 text-xs font-normal text-muted-foreground">{track.aliases.join(" / ")}</span>}
                           </span>
-                        </Button>
+                        </button>
                         {showSongArtist && <div className="max-w-full truncate text-xs text-muted-foreground">
                           {track.artists.map((artist, index) => (
                             <span key={`${artist.id ?? artist.name}-${index}`}>

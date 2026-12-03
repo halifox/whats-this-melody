@@ -39,12 +39,12 @@ async function serveAudio(route: Route) {
   })
 }
 
-async function prepare(page: Page) {
+async function prepare(page: Page, song = track) {
   await page.route(`**${audioPath}`, serveAudio)
   await mountNeteaseFixture(page, ({ path, data }) => {
     if (path === '/xeapi/cloudsearch/pc' && data.s === keyword) {
       const result = Number(data.type) === 1
-        ? { songs: [track], songCount: 1 }
+        ? { songs: [song], songCount: 1 }
         : { playlists: [], playlistCount: 0 }
       return { code: 200, result }
     }
@@ -55,12 +55,12 @@ async function prepare(page: Page) {
   })
 }
 
-async function searchForTrack(page: Page) {
+async function searchForTrack(page: Page, song = track) {
   const search = page.getByRole('combobox', { name: '搜索音乐' })
   await search.fill(keyword)
   await search.press('Enter')
   await expect(page).toHaveURL(/\/search\/songs\?keyword=/)
-  await expect(page.getByRole('button', { name: `播放 ${track.name}`, exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: `播放 ${song.name}`, exact: true })).toBeVisible()
 }
 
 function elapsedTime(page: Page, preserveIdentity = false) {
@@ -292,5 +292,66 @@ for (const width of [320, 1024, 1280]) {
       expect(bounds.left).toBeGreaterThanOrEqual(0)
       expect(bounds.right).toBeLessThanOrEqual(width + 1)
     }
+  })
+}
+
+
+for (const width of [320, 1440]) {
+  test(`catalog song metadata matches the player while retaining source actions at ${width}px`, async ({ page }) => {
+    const song = {
+      ...track,
+      name: '歌曲标题连续长文本'.repeat(12),
+      ar: [{ id: 200, name: '歌手名称连续长文本'.repeat(10) }],
+      al: { id: 300, name: '专辑名称连续长文本'.repeat(10) },
+    }
+    await page.setViewportSize({ width, height: 844 })
+    await page.addInitScript(() => localStorage.setItem('music.preferences', JSON.stringify({ barLyricShow: false })))
+    await prepare(page, song)
+    await page.goto('/')
+    await searchForTrack(page, song)
+    const content = page.locator('#main-content')
+    const play = content.getByRole('button', { name: `播放 ${song.name}`, exact: true })
+    const metadata = play.locator('..')
+    const row = width === 320 ? content.getByRole('list', { name: '歌曲', exact: true }).getByRole('listitem')
+      : content.getByRole('table', { name: '歌曲', exact: true }).getByRole('row').filter({ has: page.getByRole('button', { name: `播放 ${song.name}`, exact: true }) })
+    await play.focus()
+    await expect(play).toBeFocused()
+    await page.keyboard.press('Enter')
+    const bar = page.getByRole('contentinfo', { name: '播放器' })
+    await expect(bar.getByRole('button', { name: '暂停', exact: true })).toBeVisible()
+    const typography = (element: Element) => {
+      const style = getComputedStyle(element)
+      return { fontSize: style.fontSize, fontWeight: style.fontWeight, color: style.color, lineHeight: style.lineHeight }
+    }
+    expect(await play.evaluate(typography)).toEqual(await bar.getByText(song.name, { exact: true }).evaluate(typography))
+    const artists = metadata.locator(':scope > :nth-child(2)')
+    expect(await artists.evaluate(typography)).toEqual(await bar.getByText(song.ar[0].name, { exact: true }).evaluate(typography))
+    expect(await metadata.evaluate((element) => getComputedStyle(element).display)).toBe('grid')
+    expect((await play.boundingBox())!.height).toBeGreaterThanOrEqual(24)
+    const cover = await metadata.locator('..').locator(':scope > div').first().boundingBox()
+    const barCover = await bar.locator('[data-player-zone="track"] [data-slot="avatar"]').boundingBox()
+    expect(cover?.width).toBe(width === 320 ? 36 : 40)
+    expect(cover?.width).toBe(barCover?.width)
+    expect(cover?.height).toBe(barCover?.height)
+    expect(await metadata.locator('..').locator(':scope > div').first().evaluate((element) => getComputedStyle(element).borderRadius))
+      .toBe(await bar.locator('[data-player-zone="track"] [data-slot="avatar"]').evaluate((element) => getComputedStyle(element).borderRadius))
+    const ellipsis = (element: Element) => {
+      const style = getComputedStyle(element)
+      return { overflow: style.overflowX, textOverflow: style.textOverflow, whiteSpace: style.whiteSpace, clipped: element.scrollWidth > element.clientWidth }
+    }
+    expect(await play.evaluate(ellipsis)).toEqual(await bar.getByText(song.name, { exact: true }).evaluate(ellipsis))
+    expect(await play.evaluate(ellipsis)).toMatchObject({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', clipped: true })
+    expect(await artists.evaluate(ellipsis)).toEqual(await bar.getByText(song.ar[0].name, { exact: true }).evaluate(ellipsis))
+    await expect(row.getByRole('link', { name: song.ar[0].name, exact: true })).toHaveAttribute('href', '/artist?id=200')
+    await expect(row.getByRole('link', { name: song.al.name, exact: true })).toHaveAttribute('href', '/album?id=300')
+    if (width === 1440) {
+      for (const name of ['歌曲', '专辑', '时长', '操作']) await expect(content.getByRole('columnheader', { name, exact: true })).toBeVisible()
+      await expect(row.getByRole('cell', { name: '0:20', exact: true })).toBeVisible()
+    }
+    await row.getByRole('button', { name: `${song.name} 的操作`, exact: true }).click()
+    await expect(page.getByRole('menuitem', { name: '加入播放队列', exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: '查看歌手', exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
   })
 }
