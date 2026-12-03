@@ -36,8 +36,8 @@ export function PlayerBar() {
   const { barLyricShow } = usePreferences();
   const lyrics = useTrackLyrics(current, barLyricShow);
   const lines = useFilteredLyrics(lyrics);
-  const { traditional, punctuation } = useLyricPreferences();
-  const transform = useLyricText(traditional, punctuation);
+  const lyricSettings = useLyricPreferences();
+  const transform = useLyricText(lyricSettings);
   const offset = useLyricClockOffset(current, outputLatency);
   const currentLyric = lines[findLyricIndex(lines, position * 1000 + offset)]?.text;
   return (

@@ -1,5 +1,5 @@
 import { parseLrcLike, parseYrc as parseAmllYrc, stringifyLrc, type LyricLine as AmllLine } from "@applemusic-like-lyrics/lyric";
-import { TTMLParser } from "@applemusic-like-lyrics/ttml";
+import { toAmllLyrics, TTMLParser } from "@applemusic-like-lyrics/ttml";
 
 export interface LyricWord {
   start: number;
@@ -12,6 +12,7 @@ export interface LyricLine {
   start: number;
   text: string;
   words?: LyricWord[];
+  isDuet?: boolean;
   translation?: string;
   romanization?: string;
 }
@@ -172,6 +173,10 @@ export function parseTtml(content: string): LyricLine[] {
     // AMLL requires Apple-style keys and sidecar tag names and explicit word end times.
     const document = parser.parseFromString("<tt><head><iTunesMetadata/></head><body/></tt>", "application/xml");
     const body = document.querySelector("body")!;
+    const head = document.querySelector("head")!;
+    for (const agent of source.getElementsByTagNameNS(ttmlMetadataNamespace, "agent")) {
+      if (agent.parentElement?.closest("head")) head.append(document.importNode(agent, true));
+    }
     const sidecar = document.querySelector("iTunesMetadata")!;
     const lineMetadata = new Map<string, { start: number; wordRomanizations: Map<number, string | undefined> }>();
     const keysBySource = new Map<string, string[]>();
@@ -222,8 +227,10 @@ export function parseTtml(content: string): LyricLine[] {
       }
     }
 
-    const { lines } = TTMLParser.parse(content, { domParser: { parseFromString: () => document } });
-    return lines.flatMap((line) => {
+    const parsed = TTMLParser.parse(content, { domParser: { parseFromString: () => document } });
+    const roles = toAmllLyrics(parsed).lines.filter((line) => !line.isBG);
+    const hasDuet = roles.some((line) => line.isDuet);
+    return parsed.lines.flatMap((line, index) => {
       const metadata = line.id && lineMetadata.get(line.id);
       if (!metadata || !line.text) return [];
       const { start, wordRomanizations } = metadata;
@@ -242,6 +249,7 @@ export function parseTtml(content: string): LyricLine[] {
       return [{
         start,
         text: line.text,
+        ...(hasDuet ? { isDuet: Boolean(roles[index]?.isDuet) } : {}),
         words: words?.length ? words : undefined,
         ...(translation ? { translation } : {}),
         ...(romanization ? { romanization: romanization.text } : {}),

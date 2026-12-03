@@ -118,3 +118,16 @@ describe("synced lyrics", () => {
       .toEqual(original.words?.map(({ start, end }) => [start, end]));
   });
 });
+
+it("preserves TTML singing-agent sides through parsing", () => {
+  const ttml = `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:m="http://www.w3.org/ns/ttml#metadata">
+    <head><metadata><m:agent xml:id="lead" type="person"/><m:agent xml:id="reply" type="person"/></metadata></head>
+    <body><div>
+      <p begin="1s" end="2s" m:agent="lead">Lead</p>
+      <p begin="2s" end="3s" m:agent="reply">Reply</p>
+      <p begin="3s" end="4s" m:agent="lead">Lead again</p>
+    </div></body>
+  </tt>`;
+  expect(parseTtml(ttml).map(({ text, isDuet }) => [text, Boolean(isDuet)]))
+    .toEqual([["Lead", false], ["Reply", true], ["Lead again", false]]);
+});

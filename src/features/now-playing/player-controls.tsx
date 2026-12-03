@@ -79,14 +79,14 @@ function ControlSlider({ label, value, max, step, disabled, onChange, onCommit, 
 export function Progress({ className = "", allowSnap = true }: { className?: string; allowSnap?: boolean }) {
   const { current, position, duration, seek, range, outputLatency } = usePlayer();
   const { timeFormat, progressTooltipShow, progressLyricShow, progressAdjustLyric: snap } = usePreferences();
-  const { traditional, punctuation } = useLyricPreferences();
+  const lyricSettings = useLyricPreferences();
   const lyrics = useTrackLyrics(current, progressTooltipShow && progressLyricShow || allowSnap && snap);
   const [preview, setPreview] = useState<{ fraction: number; anchorOffset: number }>();
   const [draft, setDraft] = useState<number>();
   const time = Math.min(draft ?? position, duration);
   const remaining = `-${formatTime(duration - time)}`;
   const lyricLines = useFilteredLyrics(lyrics);
-  const transform = useLyricText(traditional, punctuation);
+  const transform = useLyricText(lyricSettings);
   const offset = useLyricClockOffset(current, outputLatency);
   const previewTime = preview ? duration * preview.fraction : undefined;
   const previewLine = previewTime === undefined ? undefined : lyricLines[findLyricIndex(lyricLines, previewTime * 1000 + offset)];

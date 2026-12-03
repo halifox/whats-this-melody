@@ -75,6 +75,14 @@ export const settingFields = [
   { id: 'lyrics-follow', section: 'lyrics', title: '跟随播放进度' },
   { id: 'lyrics-adaptive', section: 'lyrics', title: '自适应字号' },
   { id: 'lyrics-source', section: 'lyrics', title: '歌词来源' },
+  { id: 'lyrics-online-ttml', section: 'lyrics', title: '在线 TTML 歌词' },
+  { id: 'lyrics-hide-played', section: 'lyrics', title: '隐藏已播放歌词' },
+  { id: 'lyrics-duet-direction', section: 'lyrics', title: '对唱方向反转' },
+  { id: 'lyrics-offset-step', section: 'lyrics', title: '歌词时延调节步长 (ms)' },
+  { id: 'lyrics-fade-width', section: 'lyrics', title: '文字动画的渐变宽度' },
+  { id: 'lyrics-bracket-style', section: 'lyrics', title: '括号替换样式' },
+  { id: 'lyrics-bracket-custom', section: 'lyrics', title: '自定义替换内容' },
+  { id: 'lyrics-spring', section: 'lyrics', title: '歌词弹簧效果' },
   { id: 'lyrics-font', section: 'lyrics', title: '歌词字体' },
   { id: 'lyrics-alignment', section: 'lyrics', title: '歌词对齐' },
   { id: 'lyrics-remove-brackets', section: 'lyrics', title: '移除歌词括号' },
@@ -103,6 +111,7 @@ export function settingTitle(id: typeof settingFields[number]['id']): string {
 
 // Conditional fields navigate to the enabling control until their input is available.
 export const settingParents: Readonly<Partial<Record<typeof settingFields[number]['id'], typeof settingFields[number]['id']>>> = {
+  'lyrics-bracket-custom': 'lyrics-bracket-style',
   'appearance-background-fps': 'appearance-player-background',
   'appearance-background-speed': 'appearance-player-background',
   'appearance-background-scale': 'appearance-player-background',

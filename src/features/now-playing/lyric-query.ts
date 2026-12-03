@@ -34,16 +34,11 @@ function getTtmlUrl(template: string, id: string) {
 
 export function useTrackLyrics(track?: PlayerTrack, enabled = true) {
   const settings = useLyricPreferences();
-  const official = useQuery({
-    queryKey: ["track-lyrics", track?.source, track?.id],
-    queryFn: ({ signal }) => loadTrackLyrics(track!, signal),
-    enabled: !!track && enabled,
-    staleTime: 30 * 60 * 1000,
-    retry: false,
-  });
-  const url = track && (!track.source || track.source === "netease") && settings.source === "auto"
+  const url = track && (!track.source || track.source === "netease")
+    && (settings.source === "ttml" || (settings.source === "auto" && settings.onlineTtml))
     ? getTtmlUrl(settings.ttmlUrl, track.id)
     : undefined;
+  const ttmlFirst = !!url && settings.source === "ttml";
   const ttml = useQuery({
     queryKey: ["track-lyrics-ttml", url],
     enabled: !!url && enabled,
@@ -60,6 +55,13 @@ export function useTrackLyrics(track?: PlayerTrack, enabled = true) {
       }
     },
   });
+  const official = useQuery({
+    queryKey: ["track-lyrics", track?.source, track?.id],
+    queryFn: ({ signal }) => loadTrackLyrics(track!, signal),
+    enabled: !!track && enabled && (!ttmlFirst || !ttml.isPending),
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+  });
   const selectedTtml = !!ttml.data?.lines.length;
   const selectedOfficial = official.data;
   const data = !selectedTtml && !selectedOfficial ? undefined : {
@@ -71,9 +73,10 @@ export function useTrackLyrics(track?: PlayerTrack, enabled = true) {
   return {
     ...official,
     data,
-    isPending: official.isPending && !selectedTtml || !!url && ttml.isPending && !selectedOfficial,
+    isPending: !selectedTtml && (ttmlFirst && ttml.isPending || official.isPending || !!url && ttml.isPending && !selectedOfficial),
     isError: official.isError && !selectedTtml,
     refetch() {
+      if (ttmlFirst) return ttml.refetch().then(() => official.refetch());
       if (url) void ttml.refetch();
       return official.refetch();
     },

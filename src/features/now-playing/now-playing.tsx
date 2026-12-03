@@ -147,11 +147,11 @@ function CopyLyrics({ lines, settings, track }: {
   const [feedback, setFeedback] = useState("");
   const [copyFailed, setCopyFailed] = useState(false);
   const [credit, setCredit] = useState(true);
-  const transform = useLyricText(settings.traditional, settings.punctuation);
+  const transform = useLyricText(settings);
 
   async function copy() {
     const text = lines.flatMap((line, index) => selection.has(index)
-      ? [lyricTextLines(line, settings).map(transform).join("\n")] : []).join("\n\n");
+      ? [lyricTextLines(line, settings).map((text) => transform(text)).join("\n")] : []).join("\n\n");
     try {
       await navigator.clipboard.writeText(credit ? `${text}\n\n——《${track.title}》 · ${artistNames(track)}` : text);
       setCopyFailed(false);
@@ -175,7 +175,7 @@ function CopyLyrics({ lines, settings, track }: {
               else next.delete(index);
               setSelection(next);
             }} />
-            <FieldLabel htmlFor={`${id}-line-${index}`} className="whitespace-pre-line">{lyricTextLines(line, settings).map(transform).join("\n")}</FieldLabel>
+            <FieldLabel htmlFor={`${id}-line-${index}`} className="whitespace-pre-line">{lyricTextLines(line, settings).map((text) => transform(text)).join("\n")}</FieldLabel>
           </Field>)}
         </FieldGroup>
       </PlayerScrollArea>
@@ -203,7 +203,7 @@ function LyricOptions({ settings, lines, yrc, ttml, track, open, onOpenChange }:
 }) {
   const key = lyricOffsetKey(track);
   const offset = settings.offsets[key] ?? 0;
-  const transform = useLyricText(settings.traditional, settings.punctuation);
+  const transform = useLyricText(settings);
   const filename = track.title.replace(/[\\/:*?"<>|]/g, "_");
 
   function setOffset(value: number) {
