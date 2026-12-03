@@ -56,12 +56,17 @@ export function nextCommentPage(data: CommentPage, pageNo: number): CommentPageP
 }
 
 export interface VideoUrlResponse {
-  data?: { url?: string }
+  data?: { url?: string } | { url?: string }[]
   urls?: { url?: string }[]
+  url?: string
 }
 
-export function readVideoSources(response: VideoUrlResponse): string | undefined {
-  return (response.data?.url || response.urls?.[0]?.url)?.replace(/^http:/, "https:")
+export function readVideoSources(response: VideoUrlResponse | null | undefined): string | undefined {
+  if (!response) return
+  const dataUrls = Array.isArray(response.data) ? response.data : [response.data]
+  const candidates = [...dataUrls, ...(Array.isArray(response.urls) ? response.urls : []), response]
+  const url = candidates.find((entry) => typeof entry?.url === "string" && entry.url.trim())?.url
+  return url?.trim().replace(/^http:/i, "https:")
 }
 
 export function compileCommentFilter(terms: string[]) {

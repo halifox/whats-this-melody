@@ -22,6 +22,12 @@ async function mountMediaFixtures(page: Page, requests: NeteaseFixtureRequest[])
       case "/xeapi/djradio/toplist":
         result = { toplist: [station] }
         break
+      case "/xeapi/djradio/home/category/recommend":
+        result = { data: [{ categoryId: 201, categoryName: "分类推荐标题", radios: [{ id: 203, name: "分类推荐播客" }] }] }
+        break
+      case "/xeapi/djradio/recommend":
+        result = { djRadios: [{ id: 203, name: "分类推荐播客" }] }
+        break
       case "/xeapi/djradio/hot":
         result = { djRadios: [station] }
         break
@@ -49,7 +55,7 @@ async function mountMediaFixtures(page: Page, requests: NeteaseFixtureRequest[])
           : { data: { comments: [comment], hasMore: true, totalCount: 2 } }
         break
       case "/xeapi/cloudvideo/v1/video/detail":
-        result = { data: { title: "验收普通视频", resolutions: [{ resolution: 720 }], playCount: 12 } }
+        result = { data: { title: "验收普通视频", resolutions: [{ resolution: 720 }], playCount: 12, subscribeCount: 0 } }
         break
       case "/xeapi/comment/commentthread/info":
         result = { likedCount: 6 }
@@ -126,9 +132,20 @@ test("navigates podcast categories, pages through episodes, and opens program co
   const requests: NeteaseFixtureRequest[] = []
   await mountMediaFixtures(page, requests)
   await page.goto("/radio-hot")
+  const recommendations = page.getByRole("tabpanel", { name: "推荐", exact: true })
+  await expect(recommendations.getByRole("link", { name: "验收分类" })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole("heading", { name: "热门推荐" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "验收播客" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "分类推荐播客" })).toBeVisible()
+  await page.getByRole("button", { name: "分类推荐播客的更多操作" }).click()
+  await expect(page.getByRole("menuitem", { name: "复制分享链接" })).toBeVisible()
+  await page.keyboard.press("Escape")
   await page.getByRole("tab", { name: "分类", exact: true }).click()
-  await page.getByRole("link", { name: "验收分类" }).click()
+  await page.getByRole("tabpanel", { name: "分类", exact: true }).getByRole("link", { name: "验收分类" }).click()
   await expect(page.getByRole("heading", { name: "验收分类" })).toBeVisible()
+  await page.getByRole("tab", { name: "推荐", exact: true }).click()
+  await expect(page.getByRole("link", { name: "分类推荐播客" })).toBeVisible()
+  await page.getByRole("tab", { name: "热门", exact: true }).click()
   await page.getByRole("link", { name: "验收播客" }).click()
   await expect(page.getByRole("heading", { name: "验收播客" })).toBeVisible()
   await page.getByRole("button", { name: "加载更多节目" }).click()
@@ -149,6 +166,8 @@ test("keeps regular video IDs intact and uses hot comments by default", async ({
   await expect(page.getByRole("heading", { name: "验收普通视频" })).toBeVisible()
   await expect(page.locator("video")).toHaveAttribute("src", "/fixtures/test-video.mp4")
   await expect(page.getByText("6 赞")).toBeVisible()
+  await expect(page.getByText("0 次收藏")).toBeVisible()
+  await page.getByRole("button", { name: "重新加载" }).click()
   await expect(page.getByRole("button", { name: "重新加载" })).toBeVisible()
   await expect(page.getByRole("button", { name: "最热", exact: true })).toHaveAttribute("aria-pressed", "true")
   expect(requests.find((request) => request.path === "/xeapi/cloudvideo/playurl")?.data.ids).toBe('["ALPHANUM123"]')
@@ -308,11 +327,29 @@ test("keeps the current video mounted while another resolution is pending", asyn
     if (path === "/xeapi/v2/resource/comments") return { data: { comments: [], hasMore: false } }
     return { code: 200 }
   })
-  await page.route("**/fixtures/quality-*.mp4", (route) => route.fulfill({ status: 404 }))
+  const wav = createToneWav()
+  await page.route("**/fixtures/quality-*.mp4", (route) => {
+    const headers = { "content-type": "audio/wav", "accept-ranges": "bytes" }
+    const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "")
+    if (!range) return route.fulfill({ body: wav, headers })
+    const start = Number(range[1])
+    const end = range[2] ? Math.min(wav.length - 1, Number(range[2])) : wav.length - 1
+    return route.fulfill({
+      status: 206, body: wav.subarray(start, end + 1),
+      headers: { ...headers, "content-range": `bytes ${start}-${end}/${wav.length}` },
+    })
+  })
   await page.goto("/video?id=QUALITY&type=video")
   const video = page.locator("video")
   await expect(video).toHaveAttribute("src", "/fixtures/quality-720.mp4")
-  await video.evaluate((element) => element.setAttribute("data-original-video", "true"))
+  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState)).toBeGreaterThanOrEqual(1)
+  await video.evaluate((element: HTMLVideoElement) => {
+    element.pause()
+    element.currentTime = 2
+    element.setAttribute("data-original-video", "true")
+  })
+  await expect(video).toHaveJSProperty("seeking", false)
+  await expect(video).toHaveJSProperty("currentTime", 2)
   await page.getByRole("combobox", { name: "视频清晰度" }).click()
   await page.getByRole("option", { name: "480p" }).click()
   await expect(page.getByRole("status").filter({ hasText: "正在加载 480p" })).toBeVisible()
@@ -320,6 +357,8 @@ test("keeps the current video mounted while another resolution is pending", asyn
   await expect(video).toHaveAttribute("src", "/fixtures/quality-720.mp4")
   release?.()
   await expect(video).toHaveAttribute("src", "/fixtures/quality-480.mp4")
+  await expect(video).toHaveJSProperty("currentTime", 2)
+  await expect(video).toHaveJSProperty("paused", true)
 })
 
 test("podcast subscription tab asks guests to sign in and retains selected tab on reload", async ({ page }) => {
@@ -332,4 +371,113 @@ test("podcast subscription tab asks guests to sign in and retains selected tab o
   await page.reload()
   await expect(page.getByRole("tab", { name: "我的订阅", exact: true })).toHaveAttribute("aria-selected", "true")
   expect(requests.some((request) => request.path.includes("djradio/get/subed"))).toBe(false)
+})
+
+test("refreshes podcast details and its cached first page, and shares the official URL", async ({ page, context }) => {
+  const requests: NeteaseFixtureRequest[] = []
+  await page.addInitScript(() => {
+    localStorage.setItem("music.preferences", JSON.stringify({ shareUrlFormat: "mobile" }))
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (value: string) => { Reflect.set(window, "copiedPodcastUrl", value) } },
+    })
+  })
+  await mountMediaFixtures(page, requests)
+  await context.route("https://music.163.com/**", (route) => route.fulfill({
+    contentType: "text/html; charset=utf-8",
+    body: "<p>网易云播客源页面</p>",
+  }))
+  await page.goto("/radio?id=202")
+  await page.getByRole("button", { name: "加载更多节目" }).click()
+  await expect(page.getByText("验收节目二")).toBeVisible()
+  await page.getByRole("searchbox", { name: "搜索节目" }).fill("无结果")
+  await expect(page.getByText("没有匹配的节目")).toBeVisible()
+
+  await page.getByRole("button", { name: "刷新", exact: true }).click()
+  await page.getByRole("menuitem", { name: "刷新播客" }).click()
+  await expect(page.getByRole("searchbox", { name: "搜索节目" })).toHaveValue("")
+  await expect.poll(() => requests.filter(({ path }) => path === "/xeapi/djradio/v2/get").length).toBe(2)
+  await expect.poll(() => requests.filter(({ path }) => path === "/xeapi/dj/program/byradio").map(({ data }) => data.offset)).toEqual(["0", "1", "0", "1"])
+  await expect(page.getByText("验收节目二")).toBeVisible()
+
+  await page.getByRole("button", { name: "刷新", exact: true }).click()
+  await page.getByRole("menuitem", { name: "刷新缓存" }).click()
+  await expect.poll(() => requests.filter(({ path }) => path === "/xeapi/djradio/v2/get").length).toBe(3)
+  await expect(page.getByText("验收节目二")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "加载更多节目" })).toBeVisible()
+  expect(requests.filter(({ path }) => path === "/xeapi/dj/program/byradio").map(({ data }) => data.offset)).toEqual(["0", "1", "0", "1", "0"])
+
+  await page.getByRole("button", { name: "复制分享链接" }).click()
+  await expect(page.getByText("已复制分享链接", { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => Reflect.get(window, "copiedPodcastUrl"))).toBe("https://y.music.163.com/m/djradio?id=202")
+  const popupOpened = page.waitForEvent("popup")
+  await page.getByRole("link", { name: "在网易云音乐打开" }).click()
+  const popup = await popupOpened
+  await expect(popup).toHaveURL("https://music.163.com/#/djradio?id=202")
+  await expect(popup.getByText("网易云播客源页面")).toBeVisible()
+  await popup.close()
+  await page.getByRole("tab", { name: "评论", exact: true }).click()
+  await expect(page.getByText("第一条评论")).toBeVisible()
+  expect(requests.findLast(({ path }) => path === "/xeapi/v2/resource/comments")?.data.threadId).toBe("A_DR_14_202")
+})
+
+test("shows podcast refresh failure and retries without discarding cached details", async ({ page }) => {
+  let fail = false
+  let detailRequests = 0
+  await mountNeteaseFixture(page, ({ path }) => {
+    if (path === "/xeapi/djradio/v2/get") {
+      detailRequests += 1
+      return fail ? { code: 200 } : { data: { id: 202, name: "可恢复播客" } }
+    }
+    return { code: 200 }
+  })
+  await page.goto("/radio?id=202")
+  await expect(page.getByRole("heading", { name: "可恢复播客" })).toBeVisible()
+  fail = true
+  await page.getByRole("button", { name: "刷新", exact: true }).click()
+  await page.getByRole("menuitem", { name: "刷新播客" }).click()
+  await expect(page.getByText("未找到播客详情")).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole("heading", { name: "可恢复播客" })).toBeVisible()
+  fail = false
+  const lastFailedCount = detailRequests
+  await page.getByRole("button", { name: "重试", exact: true }).click()
+  await expect(page.getByText("未找到播客详情")).toHaveCount(0)
+  expect(detailRequests).toBeGreaterThan(lastFailedCount)
+})
+
+test("attempts MV autoplay and leaves controls available when the browser blocks it", async ({ page }) => {
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      if (!(this instanceof HTMLVideoElement)) return play.call(this)
+      this.dataset.playAttempt = "true"
+      return Promise.reject(new DOMException("Autoplay is blocked", "NotAllowedError"))
+    }
+  })
+  const requests: NeteaseFixtureRequest[] = []
+  await mountNeteaseFixture(page, (entry) => {
+    requests.push(entry)
+    switch (entry.path) {
+      case "/xeapi/v1/mv/detail":
+        return { data: { name: "验收 MV", desc: "验收 MV 简介", artists: [{ id: 77, name: "验收歌手" }], brs: { 720: "720" }, subCount: 5 } }
+      case "/xeapi/song/enhance/play/mv/url":
+        return { data: { url: "/fixtures/test-mv.wav" } }
+      case "/xeapi/comment/commentthread/info":
+        return { data: { likedCount: 10 } }
+      default:
+        return { code: 200 }
+    }
+  })
+  await page.route("**/fixtures/test-mv.wav", (route) => route.fulfill({ contentType: "audio/wav", body: createToneWav() }))
+  await page.goto("/video?id=999")
+  await expect(page.getByRole("heading", { name: "验收 MV" })).toBeVisible()
+  await expect(page.getByText("5 次收藏")).toBeVisible()
+  await expect(page.getByText("10 赞")).toBeVisible()
+  await expect(page.getByText("验收 MV 简介")).toBeVisible()
+  await expect(page.getByRole("link", { name: "验收歌手" })).toHaveAttribute("href", "/artist?id=77")
+  const video = page.locator("video")
+  await expect(video).toHaveAttribute("data-play-attempt", "true")
+  await expect(video).toHaveJSProperty("controls", true)
+  await expect(video).toHaveJSProperty("paused", true)
+  await expect(page.getByRole("link", { name: "全部评论" })).toHaveAttribute("href", "/comment?id=999&type=1")
+  expect(requests.find(({ path }) => path === "/xeapi/song/enhance/play/mv/url")?.data.r).toBe("720")
 })

@@ -12,12 +12,19 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useCoverVisible } from "@/features/settings/preferences"
 import { usePlayer } from "@/features/player/player-context"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { secureMediaUrl } from "@/lib/netease"
 import { CommentPanel } from "./comments"
 import { readVideoSources, type VideoUrlResponse } from "./media-model"
 import { MediaStatus } from "./media-status"
+
+interface VideoCreator {
+  nickname?: string
+  name?: string
+  userName?: string
+}
 
 interface VideoMetadata {
   name?: string
@@ -27,21 +34,27 @@ interface VideoMetadata {
   desc?: string
   description?: string
   publishTime?: string | number
+  updateTime?: number
+  createTime?: number
   playCount?: number
   praisedCount?: number
+  subCount?: number
+  subscribeCount?: number
   commentCount?: number
   shareCount?: number
   artistName?: string
   artists?: { id: number; name: string }[]
-  creator?: { nickname?: string }
+  creator?: VideoCreator | VideoCreator[]
   videoGroup?: { id?: number; name: string }[]
-  tags?: { name: string }[] | string[]
-  brs?: { br: number }[] | Record<string, string>
-  resolutions?: { resolution: number }[]
+  tags?: ({ name: string } | string)[]
+  brs?: { br: string | number }[] | Record<string, unknown>
+  resolutions?: { resolution: string | number }[]
 }
 
 interface VideoStats {
   likedCount?: number
+  subCount?: number
+  subscribeCount?: number
   commentCount?: number
   shareCount?: number
 }
@@ -49,13 +62,16 @@ interface VideoStats {
 function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
   const player = usePlayer()
   const ref = useRef<HTMLVideoElement>(null)
-  const restore = useRef({ position: 0, play: false })
+  const restore = useRef({ position: 0, play: true })
+  const coverVisible = useCoverVisible("videoDetail")
   const attachVideo = useCallback((video: HTMLVideoElement | null) => {
     ref.current = video
     if (!video) return
     return () => {
       // Capture at replacement so playback can continue while the URL request is pending.
-      restore.current = { position: video.currentTime, play: !video.paused }
+      if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+        restore.current = { position: video.currentTime, play: !video.paused }
+      }
       ref.current = null
     }
   }, [])
@@ -75,16 +91,25 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
   })
   const stats = useQuery({
     queryKey: ["video-stats", type, id],
-    queryFn: ({ signal }) => axios.get<VideoStats>("/" + type + "/detail/info", { params: type === "mv" ? { mvid: id } : { vid: id }, signal }).then(({ data }) => data),
+    queryFn: async ({ signal }) => {
+      const { data } = await axios.get<VideoStats & { data?: VideoStats }>("/" + type + "/detail/info", {
+        params: type === "mv" ? { mvid: id } : { vid: id },
+        signal,
+      })
+      return { ...data, ...data.data }
+    },
   })
   const metadata = detail.data
   const bitrates = metadata?.brs
   const resolutions = [...new Set(
-    Array.isArray(bitrates) ? bitrates.map((item) => item.br)
-      : bitrates ? Object.keys(bitrates).map(Number)
-      : (metadata?.resolutions ?? []).map((item) => item.resolution),
-  )].filter((number) => number > 0).sort((left, right) => right - left)
-  const resolution = selected ?? resolutions.find((item) => item <= 720) ?? resolutions.at(-1)
+    [
+      ...(Array.isArray(bitrates) ? bitrates.map((item) => item?.br) : Object.keys(bitrates ?? {})),
+      ...(metadata?.resolutions ?? []).map((item) => item?.resolution),
+    ].map(Number).filter((number) => Number.isFinite(number) && number > 0),
+  )].sort((left, right) => right - left)
+  const resolution = selected && resolutions.includes(selected)
+    ? selected
+    : resolutions.find((item) => item <= 720) ?? resolutions.at(-1)
   const stream = useQuery({
     queryKey: ["video-stream", type, id, resolution],
     placeholderData: keepPreviousData,
@@ -107,9 +132,13 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
     [metadata?.playCount, "次播放"],
     [stats.data?.likedCount ?? metadata?.praisedCount, "赞"],
     [commentCount, "条评论"],
+    [stats.data?.subCount ?? stats.data?.subscribeCount ?? metadata?.subCount ?? metadata?.subscribeCount, "次收藏"],
     [stats.data?.shareCount ?? metadata?.shareCount, "次分享"],
   ] as const
-  const tags = metadata?.tags ?? metadata?.videoGroup ?? []
+  const tags = [...new Set((metadata?.tags?.length ? metadata.tags : metadata?.videoGroup ?? [])
+    .map((tag) => typeof tag === "string" ? tag : tag?.name).filter(Boolean))]
+  const creator = Array.isArray(metadata?.creator) ? metadata.creator[0] : metadata?.creator
+  const date = metadata?.publishTime || metadata?.updateTime || metadata?.createTime
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6">
       {!metadata && <h1 className="text-3xl font-semibold">{name}</h1>}
@@ -120,15 +149,15 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
           <CardDescription className="flex min-w-0 flex-wrap gap-x-4 gap-y-2 [overflow-wrap:anywhere]">
             {metadata.artists?.length
               ? metadata.artists.map((artist) => <Link key={artist.id} className="hover:text-foreground hover:underline" href={`/artist?id=${artist.id}`}>{artist.name}</Link>)
-              : (metadata.artistName || metadata.creator?.nickname)}
-            {metadata.publishTime && <time>{typeof metadata.publishTime === "number" ? new Date(metadata.publishTime).toLocaleDateString("zh-CN") : metadata.publishTime}</time>}
+              : (metadata.artistName || creator?.nickname || creator?.name || creator?.userName)}
+            {date && <time>{typeof date === "number" ? new Date(date).toLocaleDateString("zh-CN") : date}</time>}
             {numbers.map(([value, label]) => typeof value === "number" && <span key={label}>{value.toLocaleString("zh-CN")} {label}</span>)}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid min-w-0 grid-cols-1 gap-3" aria-label="视频播放" aria-busy={stream.isFetching}>
           {currentUrl && (
             <video key={currentUrl} ref={attachVideo} controls playsInline className="aspect-video max-h-[70vh] w-full bg-muted"
-              aria-label={name} src={currentUrl} poster={secureMediaUrl(metadata.cover || metadata.coverUrl)}
+              aria-label={name} src={currentUrl} poster={coverVisible ? secureMediaUrl(metadata.cover || metadata.coverUrl) : undefined}
               onPlay={() => player.pause()}
               onError={() => setFailedUrl(currentUrl)}
               onLoadedMetadata={(event) => {
@@ -152,10 +181,9 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
           </Alert>}
           <MediaStatus pending={stats.isPending} error={stats.error} retry={() => { void stats.refetch() }} />
           {(metadata.description || metadata.desc) && <p className="whitespace-pre-wrap text-sm text-muted-foreground [overflow-wrap:anywhere]">{metadata.description || metadata.desc}</p>}
-          {!!tags.length && <div className="flex flex-wrap gap-2">{tags.map((tag) => {
-            const name = typeof tag === "string" ? tag : tag.name
-            return <Badge className="max-w-full whitespace-normal [overflow-wrap:anywhere]" key={name} variant="secondary">{name}</Badge>
-          })}</div>}
+          {!!tags.length && <div className="flex flex-wrap gap-2">{tags.map((tag) => (
+            <Badge className="max-w-full whitespace-normal [overflow-wrap:anywhere]" key={tag} variant="secondary">{tag}</Badge>
+          ))}</div>}
         </CardContent>
         <CardFooter className="flex-wrap gap-3">
           {resolution && resolutions.length > 1 && (
@@ -183,7 +211,7 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
           </Link>
         </CardFooter>
       </Card>}
-      <CommentPanel id={id} type={commentsType} video />
+      <CommentPanel id={id} type={commentsType} video showAvatars={coverVisible} />
     </div>
   )
 }

@@ -8,6 +8,7 @@ import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/comp
 import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { useLibrary } from "@/features/library/library-context"
+import { useCoverVisible } from "@/features/settings/preferences"
 import { usePlayer } from "@/features/player/player-context"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { getNeteaseCookie, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
@@ -105,6 +106,7 @@ export function PersonalFmPage() {
   const { canManageLibrary, isRestoring, openLogin } = useLibrary()
   const player = usePlayer()
   const fm = usePersonalFm()
+  const showCover = useCoverVisible("personalFM")
   const current = player.mode === "fm" ? player.current : undefined
   const active = player.status === "playing" || player.status === "loading"
   return (
@@ -122,9 +124,9 @@ export function PersonalFmPage() {
       ) : (
         <Card className="max-w-3xl">
           <CardContent className="flex flex-wrap items-center gap-5">
-            <div className="grid size-32 shrink-0 place-items-center overflow-hidden bg-muted sm:size-48">
+            {showCover && <div className="grid size-32 shrink-0 place-items-center overflow-hidden bg-muted sm:size-48">
               {current?.cover ? <img width={192} height={192} decoding="async" className="size-full object-cover" alt="" src={current.cover} /> : <Radio className="size-12 text-muted-foreground" />}
-            </div>
+            </div>}
             {current && <div className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
               <CardTitle className="[overflow-wrap:anywhere]"><h2>{current.title}</h2></CardTitle>
               <CardDescription>{current.artists.map((artist) => artist.name).join(" / ")}</CardDescription>

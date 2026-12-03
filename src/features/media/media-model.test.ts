@@ -27,6 +27,9 @@ describe("video streams", () => {
   it("supports both MV and video payloads and upgrades HTTP sources", () => {
     expect(readVideoSources({ data: { url: "http://cdn.test/mv.mp4" } })).toBe("https://cdn.test/mv.mp4")
     expect(readVideoSources({ urls: [{ url: "https://cdn.test/video.mp4" }] })).toBe("https://cdn.test/video.mp4")
+    expect(readVideoSources({ data: [{}, { url: " " }], urls: [{}, { url: " http://cdn.test/fallback.mp4 " }] })).toBe("https://cdn.test/fallback.mp4")
+    expect(readVideoSources({ url: "http://cdn.test/direct.mp4" })).toBe("https://cdn.test/direct.mp4")
+    expect(readVideoSources({ data: [{}] })).toBeUndefined()
   })
 })
 

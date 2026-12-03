@@ -1,14 +1,15 @@
 'use client'
 
 import { parseAsString, useQueryStates, createParser } from "nuqs"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { redirect } from "next/navigation"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { HeartHandshake, Play, ThumbsUp, UserRound } from "lucide-react"
+import { HeartHandshake, ListFilter, Play, ThumbsUp, UserRound } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -17,37 +18,16 @@ import { usePreferences } from "@/features/settings/preferences"
 import { usePlayer } from "@/features/player/player-context"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { getNeteaseCookie, secureMediaUrl, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
-import { commentPageParams, compileCommentFilter, episodeTrack, nextCommentPage, parseCommentType, type CommentSort, type CommentType, type RadioProgram } from "./media-model"
+import { compileCommentFilter, episodeTrack, parseCommentType, type CommentSort, type CommentType, type RadioProgram } from "./media-model"
+import { commentQueryOptions, type Comment, type CommentPageData } from "./comment-queries"
+import { CommentFilterEditor } from "./comment-filter-editor"
 import { MediaStatus } from "./media-status"
-
-interface CommentUser {
-  userId?: number
-  nickname?: string
-  avatarUrl?: string
-}
-
-interface Comment {
-  commentId: number
-  user?: CommentUser
-  content?: string
-  time?: number
-  timeStr?: string
-  liked?: boolean
-  likedCount?: number
-  ipLocation?: { location?: string }
-  beReplied?: { beRepliedCommentId: number; user?: CommentUser; content?: string }[]
-}
-
-interface CommentResponse {
-  code?: number
-  msg?: string
-  data?: { comments?: Comment[]; totalCount?: number; hasMore?: boolean; cursor?: string | number }
-}
 
 interface CommentPanelProps {
   id: string
   type: CommentType
   video?: boolean
+  showAvatars?: boolean
 }
 
 export function CommentPanel(props: CommentPanelProps) {
@@ -55,31 +35,17 @@ export function CommentPanel(props: CommentPanelProps) {
   return <AccountCommentPanel key={JSON.stringify([props.id, props.type, profile?.id, mode])} {...props} />
 }
 
-function AccountCommentPanel({ id, type, video = false }: CommentPanelProps) {
+function AccountCommentPanel({ id, type, video = false, showAvatars = true }: CommentPanelProps) {
   const { profile, mode, requireAccount } = useLibrary()
   const cache = useQueryClient()
+  const [editingFilter, setEditingFilter] = useState(false)
   const [sort, setSort] = useState<CommentSort>(video ? 2 : 3)
-  const { excludedCommentTerms } = usePreferences()
-  const visibleComment = compileCommentFilter(excludedCommentTerms)
+  const excludedCommentTerms = usePreferences((preferences) => preferences.excludedCommentTerms)
+  const visibleComment = useMemo(() => compileCommentFilter(excludedCommentTerms), [excludedCommentTerms])
   const [hugMessage, setHugMessage] = useState("")
   const canHug = /^\d+$/.test(id)
   const key = ["comments", id, type, profile?.id, mode]
-  const comments = useInfiniteQuery({
-    queryKey: [...key, "pages", sort],
-    initialPageParam: { pageNo: 1, cursor: undefined as number | string | undefined },
-    queryFn: async ({ pageParam, signal }) => {
-      const { data: response } = await axios.get<CommentResponse>("/comment/new", {
-        params: { ...commentPageParams(id, type, sort, pageParam), timestamp: Date.now() },
-        signal,
-      })
-      if (response.code && response.code !== 200) throw new Error(response.msg || "无法获取评论")
-      return response.data ?? {}
-    },
-    getNextPageParam: (last, _pages, page) => {
-      const next = nextCommentPage(last, page.pageNo)
-      return next ? { pageNo: next.pageNo, cursor: next.cursor } : undefined
-    },
-  })
+  const comments = useInfiniteQuery(commentQueryOptions(key, id, type, sort))
   const hot = useQuery({
     queryKey: [...key, "hot"],
     queryFn: ({ signal }) => axios.get<{ hotComments?: Comment[] }>("/comment/hot", { params: { id, type, timestamp: Date.now() }, signal }).then(({ data }) => data),
@@ -97,7 +63,7 @@ function AccountCommentPanel({ id, type, video = false }: CommentPanelProps) {
       const updated = (item: Comment) => item.commentId === comment.commentId
         ? { ...item, liked: !comment.liked, likedCount: Math.max(0, (item.likedCount ?? 0) + (comment.liked ? -1 : 1)) }
         : item
-      cache.setQueriesData<{ pages: NonNullable<CommentResponse["data"]>[] }>({ queryKey: [...key, "pages"] }, (data) => (
+      cache.setQueriesData<{ pages: CommentPageData[] }>({ queryKey: [...key, "pages"] }, (data) => (
         data && { ...data, pages: data.pages.map((page) => ({ ...page, comments: page.comments?.map(updated) })) }
       ))
       cache.setQueryData<{ hotComments?: Comment[] }>([...key, "hot"], (data) => (
@@ -131,12 +97,12 @@ function AccountCommentPanel({ id, type, video = false }: CommentPanelProps) {
     if (!items.some(visibleComment)) return null
     return <ItemGroup role="list" className="gap-2">{items.filter(visibleComment).map((comment) => (
       <Item key={comment.commentId} role="listitem" variant="outline" className="items-start">
-        <ItemMedia>
+        {showAvatars && <ItemMedia>
           <Avatar>
             {comment.user?.avatarUrl && <AvatarImage src={secureMediaUrl(comment.user.avatarUrl)} alt="" />}
             <AvatarFallback><UserRound aria-hidden /></AvatarFallback>
           </Avatar>
-        </ItemMedia>
+        </ItemMedia>}
         <ItemContent className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <ItemTitle className="min-w-0 [overflow-wrap:anywhere]">{comment.user?.nickname || "网易云音乐用户"}</ItemTitle>
@@ -169,11 +135,22 @@ function AccountCommentPanel({ id, type, video = false }: CommentPanelProps) {
     <Card>
       <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <CardTitle><h2 className="flex items-center gap-2">评论 {total !== undefined && <Badge variant="secondary">{total.toLocaleString("zh-CN")}</Badge>}</h2></CardTitle>
-        <ToggleGroup aria-label="评论排序" value={[String(sort)]} onValueChange={(values) => { if (values[0]) setSort(Number(values[0]) as CommentSort) }}>
-          {!video && <ToggleGroupItem value="1">推荐</ToggleGroupItem>}
-          <ToggleGroupItem value="2">最热</ToggleGroupItem>
-          <ToggleGroupItem value="3">最新</ToggleGroupItem>
-        </ToggleGroup>
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup aria-label="评论排序" value={[String(sort)]} onValueChange={(values) => { if (values[0]) setSort(Number(values[0]) as CommentSort) }}>
+            {!video && <ToggleGroupItem value="1">推荐</ToggleGroupItem>}
+            <ToggleGroupItem value="2">最热</ToggleGroupItem>
+            <ToggleGroupItem value="3">最新</ToggleGroupItem>
+          </ToggleGroup>
+          <Dialog open={editingFilter} onOpenChange={setEditingFilter}>
+            <DialogTrigger render={<Button variant="outline" size="sm" />}>
+              <ListFilter data-icon="inline-start" />评论过滤
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader><DialogTitle>评论过滤</DialogTitle></DialogHeader>
+              {editingFilter && <CommentFilterEditor onSaved={() => setEditingFilter(false)} />}
+            </DialogContent>
+          </Dialog>
+        </div>
       </CardHeader>
       <CardContent className="grid min-w-0 grid-cols-1 gap-4">
         <MediaStatus error={like.error || hug.error} />
