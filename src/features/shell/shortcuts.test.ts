@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { shortcutAction } from './shortcuts'
+import { shortcutAction } from './browser-effects'
 
 describe('page shortcuts', () => {
   it('maps playback, seeking, player and search actions', () => {

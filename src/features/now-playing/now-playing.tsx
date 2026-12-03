@@ -4,9 +4,9 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle } from "@/components/ui/field";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { PlayerScrollArea } from "./player-scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -143,6 +143,7 @@ function CopyLyrics({ lines, settings, track }: {
   const id = useId();
   const [selection, setSelection] = useState<Set<number>>(() => new Set());
   const [feedback, setFeedback] = useState("");
+  const [copyFailed, setCopyFailed] = useState(false);
   const [credit, setCredit] = useState(true);
   const transform = useLyricText(settings.traditional, settings.punctuation);
 
@@ -151,8 +152,10 @@ function CopyLyrics({ lines, settings, track }: {
       ? [lyricTextLines(line, settings).map(transform).join("\n")] : []).join("\n\n");
     try {
       await navigator.clipboard.writeText(credit ? `${text}\n\n——《${track.title}》 · ${artistNames(track)}` : text);
+      setCopyFailed(false);
       setFeedback("已复制歌词");
     } catch {
+      setCopyFailed(true);
       setFeedback("浏览器未允许访问剪贴板");
     }
   }
@@ -161,7 +164,7 @@ function CopyLyrics({ lines, settings, track }: {
     <DialogTrigger disabled={!lines.length} render={<Button variant="outline" />}><Clipboard data-icon="inline-start" />复制歌词</DialogTrigger>
     <DialogContent>
       <DialogHeader><DialogTitle>复制歌词</DialogTitle><DialogDescription>选择要复制的歌词行。</DialogDescription></DialogHeader>
-      <ScrollArea className="h-[min(42dvh,24rem)]">
+      <PlayerScrollArea label="选择歌词行" className="h-[min(42dvh,24rem)]">
         <FieldGroup className="gap-3 pr-3">
           {lines.map((line, index) => <Field key={`${line.start}:${index}`} orientation="horizontal">
             <Checkbox id={`${id}-line-${index}`} checked={selection.has(index)} onCheckedChange={(checked) => {
@@ -173,12 +176,12 @@ function CopyLyrics({ lines, settings, track }: {
             <FieldLabel htmlFor={`${id}-line-${index}`} className="whitespace-pre-line">{lyricTextLines(line, settings).map(transform).join("\n")}</FieldLabel>
           </Field>)}
         </FieldGroup>
-      </ScrollArea>
+      </PlayerScrollArea>
       <Field orientation="horizontal">
         <Checkbox id={`${id}-credit`} checked={credit} onCheckedChange={setCredit} />
         <FieldLabel htmlFor={`${id}-credit`}>附上歌曲和歌手</FieldLabel>
       </Field>
-      {feedback && <p role="status" className="text-muted-foreground">{feedback}</p>}
+      {feedback && <Alert variant={copyFailed ? "destructive" : "default"} role={copyFailed ? "alert" : "status"}><AlertDescription>{feedback}</AlertDescription></Alert>}
       <DialogFooter>
         <Button variant="outline" onClick={() => setSelection(selection.size === lines.length ? new Set() : new Set(lines.map((_, index) => index)))}>{selection.size === lines.length ? "取消全选" : "全选"}</Button>
         <Button disabled={!selection.size} onClick={() => { void copy(); }}>复制（{selection.size}）</Button>
@@ -223,14 +226,14 @@ function LyricOptions({ settings, lines, yrc, ttml, track }: {
     <DialogContent className="max-h-[86dvh] overflow-y-auto">
       <DialogHeader><DialogTitle>歌词设置</DialogTitle><DialogDescription>同步方式、翻译和显示样式。</DialogDescription></DialogHeader>
       <div className="grid gap-4">
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <span>本首歌词偏移</span>
+        <FieldSet>
+          <FieldLegend variant="label">本首歌词偏移</FieldLegend>
           <div className="flex items-center gap-2">
             <Button size="icon-sm" variant="outline" aria-label="歌词延后 500 毫秒" onClick={() => setOffset(offset - 500)}>−</Button>
-            <Button size="sm" variant="ghost" title="重置偏移" onClick={() => setOffset(0)} className="tabular-nums">{offset} ms</Button>
+            <Button size="sm" variant="ghost" title="重置偏移" aria-label={`重置歌词偏移，当前 ${offset} 毫秒`} onClick={() => setOffset(0)} className="tabular-nums">{offset} ms</Button>
             <Button size="icon-sm" variant="outline" aria-label="歌词提前 500 毫秒" onClick={() => setOffset(offset + 500)}>+</Button>
           </div>
-        </div>
+        </FieldSet>
         <LyricSettings compact />
         <Separator />
         <div className="flex flex-wrap gap-2">
@@ -246,7 +249,7 @@ function LyricOptions({ settings, lines, yrc, ttml, track }: {
 
 export function NowPlaying() {
   const { current, mode, position, seek, error, outputLatency, status } = usePlayer();
-  const { countDownShow, playerType, playerBackgroundType, playerFollowCoverColor, dynamicCover } = usePreferences();
+  const { countDownShow, playerType, playerBackgroundType, dynamicCover } = usePreferences();
   const lyrics = useTrackLyrics(current);
   const settings = useLyricPreferences();
   const [panel, setPanel] = useState<"lyrics" | "comments">("lyrics");
@@ -269,7 +272,7 @@ export function NowPlaying() {
   }, []);
 
   useEffect(() => {
-    if (!cover || !playerFollowCoverColor) return;
+    if (!cover || !["color", "animation"].includes(playerBackgroundType)) return;
     let cancelled = false;
     const image = new Image();
     image.crossOrigin = "anonymous";
@@ -287,14 +290,14 @@ export function NowPlaying() {
     };
     image.src = cover;
     return () => { cancelled = true; };
-  }, [cover, playerFollowCoverColor]);
+  }, [cover, playerBackgroundType]);
 
   if (!current) return <div className="flex flex-col items-center justify-center gap-4 p-8">
     <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>尚未播放</EmptyTitle></EmptyHeader></Empty>
     <DialogClose data-player-close render={<Button variant="outline" />} aria-label="关闭正在播放">关闭</DialogClose>
   </div>;
 
-  const palette = playerFollowCoverColor && coverTheme?.cover === cover ? coverTheme?.palette : undefined;
+  const palette = coverTheme?.cover === cover ? coverTheme?.palette : undefined;
   const coverBackdrop = cover && (playerType === "fullscreen" || playerBackgroundType === "blur");
   const paletteColor = palette ? `rgb(${palette.join(",")})` : undefined;
   const gradient = paletteColor && playerBackgroundType === "color"
@@ -302,8 +305,6 @@ export function NowPlaying() {
     : undefined;
   const presentation = {
     backgroundImage: gradient,
-    "--primary": paletteColor ? `color-mix(in oklab, var(--foreground) 72%, ${paletteColor})` : undefined,
-    "--primary-foreground": paletteColor ? "var(--background)" : undefined,
     "--player-grid": `minmax(0, ${coverShare}fr) minmax(0, ${100 - coverShare}fr)`,
   } as CSSProperties;
 
@@ -342,7 +343,7 @@ export function NowPlaying() {
         <section className="min-w-0" aria-label="歌词与评论">
           <Tabs value={!online ? "lyrics" : panel} onValueChange={(value) => { if (value === "lyrics" || value === "comments") setPanel(value); }}>
             <div className="flex items-center justify-between gap-2">
-              <TabsList>
+              <TabsList aria-label="正在播放内容">
                 <TabsTrigger value="lyrics"><ListMusic data-icon="inline-start" />歌词</TabsTrigger>
                 {online && <TabsTrigger value="comments"><MessageCircle data-icon="inline-start" />评论</TabsTrigger>}
               </TabsList>
@@ -351,16 +352,15 @@ export function NowPlaying() {
             <TabsContent value="lyrics">
               {lines.length ? <CurrentLyrics lines={lines} time={position * 1000 + offset} settings={settings} seek={seek} countDownShow={countDownShow} offset={offset} />
                 : lyrics.isPending ? <div className="flex flex-col gap-3 py-4" role="status" aria-label="正在加载歌词"><Skeleton className="h-6 w-4/5" /><Skeleton className="h-6 w-3/5" /><Skeleton className="h-6 w-4/5" /></div>
-                : <Empty><EmptyHeader><EmptyMedia variant="icon"><AudioLines /></EmptyMedia><EmptyTitle>{lyrics.isError ? "歌词加载失败" : "暂无歌词"}</EmptyTitle></EmptyHeader>
-                  {lyrics.isError && <EmptyContent><Button variant="outline" onClick={() => { void lyrics.refetch(); }}>重试</Button></EmptyContent>}
-                </Empty>}
+                : lyrics.isError ? <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>歌词加载失败。<Button variant="outline" size="sm" onClick={() => { void lyrics.refetch(); }}>重试</Button></AlertDescription></Alert>
+                : <Empty><EmptyHeader><EmptyMedia variant="icon"><AudioLines /></EmptyMedia><EmptyTitle>暂无歌词</EmptyTitle></EmptyHeader></Empty>}
             </TabsContent>
             {online && <TabsContent value="comments">
-              <ScrollArea className="h-[45dvh] lg:h-[65dvh]">
+              <PlayerScrollArea label="歌曲评论" className="h-[45dvh] lg:h-[65dvh]">
                 <Suspense fallback={<div role="status" aria-label="正在加载评论" className="flex flex-col gap-3 p-3"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>}>
                   <CommentPanel key={current.id} id={current.commentId ?? current.id} type={current.commentType === 4 ? 4 : 0} />
                 </Suspense>
-              </ScrollArea>
+              </PlayerScrollArea>
             </TabsContent>}
           </Tabs>
         </section>

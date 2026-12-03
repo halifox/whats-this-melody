@@ -1,3 +1,5 @@
+export const metadata = { title: '视频' }
+
 import { RequireQuery } from '@/app/require-query'
 import { VideoPage } from '@/features/media/video'
 

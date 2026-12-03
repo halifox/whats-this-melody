@@ -16,8 +16,7 @@ test('search, navigation, and theme preference survive normal application transi
   await expect(page).toHaveURL(/\/search\/songs\?keyword=/)
   await page.getByRole('link', { name: '设置' }).click()
   await page.getByRole('link', { name: '外观' }).click()
-  await page.getByRole('combobox', { name: '主题模式' }).click()
-  await page.getByRole('option', { name: '深色', exact: true }).click()
+  await page.getByRole('group', { name: '主题模式' }).getByRole('button', { name: '深色', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-music-theme', 'dark')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-music-theme', 'dark')
@@ -118,43 +117,54 @@ for (const width of [390, 1440]) {
 
 test('searches settings across categories and opens the matching option', async ({ page }) => {
   await page.goto('/settings')
-  const search = page.getByRole('combobox', { name: '搜索设置' })
+  const search = page.getByRole('searchbox', { name: '搜索设置' })
   await search.fill('播放')
-  const results = page.getByRole('listbox', { name: '设置搜索结果' }).getByRole('option')
+  const results = page.getByRole('navigation', { name: '设置搜索结果' }).getByRole('link')
   await expect(results.nth(1)).toBeVisible()
   await search.press('ArrowDown')
-  await expect(search).toHaveAttribute('aria-activedescendant', (await results.first().getAttribute('id'))!)
-  await search.press('ArrowDown')
-  await expect(search).toHaveAttribute('aria-activedescendant', (await results.nth(1).getAttribute('id'))!)
-  await search.press('Escape')
-  await expect(search).toHaveAttribute('aria-expanded', 'false')
+  await expect(results.first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(results.nth(1)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(results).toHaveCount(0)
   await expect(search).toBeFocused()
   await search.fill('Web Audio')
-  await expect(page.getByRole('option', { name: /Web Audio 延迟策略/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Web Audio 延迟策略/ })).toBeVisible()
   await search.press('ArrowDown')
-  await search.press('Enter')
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/settings\/playback\?focus=/)
-  await expect(page.getByRole('combobox', { name: 'Web Audio 延迟策略' })).toBeInViewport()
+  await expect(page.getByRole('group', { name: 'Web Audio 延迟策略' })).toBeInViewport()
 })
 
-test('custom theme colors pair with readable foregrounds and restore the b0 defaults', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('music.preferences', JSON.stringify({ theme: 'light' })))
-  await page.goto('/settings/appearance')
-  const swatch = page.getByLabel('主题色', { exact: true })
-  const tokens = () => page.evaluate(() => {
-    const { style } = document.documentElement
-    return ['--primary-foreground', '--sidebar-primary-foreground', '--ring', '--sidebar-ring']
-      .map((name) => style.getPropertyValue(name))
+for (const theme of ['light', 'dark', 'system'] as const) {
+  test(`legacy accent settings keep official b0 tokens in ${theme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.addInitScript((theme) => localStorage.setItem('music.preferences', JSON.stringify({
+      theme, accent: '#ffffff', playerFollowCoverColor: true, playerBackgroundType: 'color',
+    })), theme)
+    await page.goto('/settings/appearance')
+    await expect(page.locator('html')).toHaveAttribute('data-music-theme', theme === 'light' ? 'light' : 'dark')
+    await expect(page.getByLabel('主题色', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('播放器主色跟随封面', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('group', { name: '播放器背景', exact: true }).getByRole('button', { name: '封面主色' })).toHaveAttribute('aria-pressed', 'true')
+    const tokens = () => page.evaluate(() => {
+      const { style } = document.documentElement
+      return ['--primary', '--primary-foreground', '--sidebar-primary', '--sidebar-primary-foreground', '--ring', '--sidebar-ring']
+        .map((name) => style.getPropertyValue(name))
+    })
+    await expect.poll(tokens).toEqual(['', '', '', '', '', ''])
+    if (theme === 'system') {
+      await page.emulateMedia({ colorScheme: 'light' })
+      await expect(page.locator('html')).toHaveAttribute('data-music-theme', 'light')
+      await expect.poll(tokens).toEqual(['', '', '', '', '', ''])
+    }
+    const search = page.getByRole('searchbox', { name: '搜索设置' })
+    await search.fill('主题色')
+    await expect(page.getByRole('navigation', { name: '设置搜索结果' }).getByRole('link', { name: /主题色/ })).toHaveCount(0)
+    await search.fill('播放器主色跟随封面')
+    await expect(page.getByRole('navigation', { name: '设置搜索结果' }).getByRole('link', { name: /播放器主色跟随封面/ })).toHaveCount(0)
   })
-
-  await swatch.fill('#ffffff')
-  await expect.poll(tokens).toEqual(['#000000', '#000000', '', ''])
-  await swatch.fill('#000000')
-  await expect.poll(tokens).toEqual(['#ffffff', '#ffffff', '#000000', '#000000'])
-
-  await page.getByRole('button', { name: '使用默认主题色' }).click()
-  await expect.poll(tokens).toEqual(['', '', '', ''])
-})
+}
 
 test('selecting the same settings result scrolls and highlights it again', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 550 })
@@ -168,8 +178,8 @@ test('selecting the same settings result scrolls and highlights it again', async
     })
   })
   await page.goto('/settings/playback')
-  const search = page.getByRole('combobox', { name: '搜索设置' })
-  const result = page.getByRole('option', { name: /预载下一首歌曲/ })
+  const search = page.getByRole('searchbox', { name: '搜索设置' })
+  const result = page.getByRole('navigation', { name: '设置搜索结果' }).getByRole('link', { name: /预载下一首歌曲/ })
   const setting = page.locator('[data-setting-name="预载下一首歌曲"]')
 
   await search.fill('预载下一首歌曲')
@@ -299,6 +309,38 @@ test('preserves query parameters on legacy route aliases and handles invalid rou
   await expect(page.getByRole('heading', { name: '无法打开此页面' })).toBeVisible()
 
   await page.goto('/discover/unknown')
-  await expect(page).toHaveURL(/\/404$/)
+  await expect(page).toHaveURL(/\/discover\/unknown$/)
   await expect(page.getByRole('heading', { name: '找不到此页面' })).toBeVisible()
+})
+
+
+test('keyboard skips navigation and browser directions follow known entries', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: '前进', exact: true })).toBeDisabled()
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', { name: '跳至主内容' })
+  await expect(skip).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#main-content')).toBeFocused()
+  await expect(page).toHaveURL(/\/$/)
+  await page.getByRole('link', { name: '最近播放' }).click()
+  await expect(page.getByRole('button', { name: '返回', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: '返回', exact: true }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('button', { name: '前进', exact: true })).toBeEnabled()
+})
+
+test('search history clearing remains an action outside suggestion options', async ({ page }) => {
+  await page.goto('/')
+  const search = page.getByRole('combobox', { name: '搜索音乐' })
+  await search.fill('历史测试')
+  await search.press('Enter')
+  await search.fill('')
+  await search.focus()
+  const clear = page.getByRole('button', { name: '清除搜索历史' })
+  await expect(clear).toBeVisible()
+  await expect(page.getByRole('option', { name: '清除搜索历史' })).toHaveCount(0)
+  await clear.click()
+  await expect(page.getByRole('option', { name: '历史测试', exact: true })).toHaveCount(0)
+  await expect(search).toBeFocused()
 })

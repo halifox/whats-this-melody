@@ -23,7 +23,7 @@ export function PlayerAppearanceSettings() {
   const options = usePlayerAppearance();
   const visible = [...(playerBackgroundType === "animation" ? fields : []), playerType === "fullscreen" ? fullscreenGradient : coverShare];
   return <FieldGroup className="gap-3">
-    {visible.map(({ name, label, min, max, step }) => <Field key={name} orientation="horizontal">
+    {visible.map(({ name, label, min, max, step }) => <Field key={name} orientation="horizontal" data-setting-name={label}>
       <FieldLabel htmlFor={`${id}-${name}`}>{label}</FieldLabel>
       <Input id={`${id}-${name}`} type="number" className="w-24" min={min} max={max} step={step}
         key={options[name]} defaultValue={options[name]} onBlur={(event) => {
@@ -33,7 +33,7 @@ export function PlayerAppearanceSettings() {
           changePlayerAppearance({ [name]: next });
         }} />
     </Field>)}
-    {playerBackgroundType === "animation" && <Field orientation="horizontal">
+    {playerBackgroundType === "animation" && <Field orientation="horizontal" data-setting-name="暂停播放时冻结背景">
       <FieldLabel htmlFor={`${id}-pause`}>暂停播放时冻结背景</FieldLabel>
       <Switch id={`${id}-pause`} checked={options.pauseWithTrack} onCheckedChange={(pauseWithTrack) => changePlayerAppearance({ pauseWithTrack })} />
     </Field>}

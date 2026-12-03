@@ -15,7 +15,7 @@ export function neteaseRelayPath(path: string): string {
 
 export async function mountNeteaseFixture(
   page: Page,
-  respond: (request: NeteaseFixtureRequest) => object = () => ({ code: 200, data: [] }),
+  respond: (request: NeteaseFixtureRequest) => object | Promise<object> = () => ({ code: 200, data: [] }),
 ) {
   await page.route("**/api/netease-proxy/**", async (route) => {
     const request = route.request()
@@ -40,6 +40,6 @@ export async function mountNeteaseFixture(
       })
       return
     }
-    await route.fulfill({ json: respond({ path, data, request }) })
+    await route.fulfill({ json: await respond({ path, data, request }) })
   })
 }

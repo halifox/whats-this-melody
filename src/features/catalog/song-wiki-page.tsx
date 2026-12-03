@@ -15,11 +15,21 @@ import { useLibrary } from "@/features/library/library-context"
 import { usePlayer } from "@/features/player/player-context"
 import { SongActions } from "@/features/song-actions"
 import { neteaseAxios as axios } from "@/lib/browser-http"
-import { secureMediaUrl, toNeteaseTrack } from "@/lib/netease"
+import { secureMediaUrl, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
 import { CatalogState, CatalogTracks, Cover } from "./catalog-content"
-import { ResourceHeader } from "./catalog-details"
-import { catalogHref, songDetails } from "./catalog-model"
+import { ResourceHeader } from "./resource-header"
+import { catalogHref } from "./catalog-model"
+
+async function songDetails(ids: (number | string)[], signal?: AbortSignal) {
+  if (!ids.length) return []
+  const { data: response } = await axios.post<{ songs?: NeteaseSong[] }>(
+    "/song/detail",
+    new URLSearchParams({ ids: ids.join(",") }),
+    { params: { timestamp: Date.now() }, signal, netease: { checkCode: "catalog" } },
+  )
+  return response.songs ?? []
+}
 
 interface Element {
   mainTitle?: { title?: string }
@@ -48,6 +58,14 @@ interface Sheet {
   playVersion?: string
 }
 
+function SheetImage({ image, name, page }: { image: string; name: string; page: number }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <CatalogState error={new Error(`乐谱第 ${page} 页图片加载失败`)} retry={() => setFailed(false)}>{null}</CatalogState>
+  return <a href={image} target="_blank" rel="noreferrer" className="block">
+    <img src={image} alt={`${name}第 ${page} 页`} className="w-full" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  </a>
+}
+
 function SheetPreview({ sheet }: { sheet: Sheet }) {
   const [expanded, setExpanded] = useState(false)
   type Page = string | { pageImageUrl?: string; url?: string }
@@ -62,7 +80,7 @@ function SheetPreview({ sheet }: { sheet: Sheet }) {
       )
       const data = result.data ?? result as SheetPages
       const pages = Array.isArray(data) ? data : data.pageList ?? data.pages ?? []
-      return pages.map((page) => secureMediaUrl(typeof page === "string" ? page : page.pageImageUrl ?? page.url)).filter(Boolean)
+      return pages.map((page) => secureMediaUrl(typeof page === "string" ? page : page.pageImageUrl ?? page.url)).filter((url): url is string => Boolean(url))
     },
   })
   return (
@@ -78,9 +96,7 @@ function SheetPreview({ sheet }: { sheet: Sheet }) {
           <CatalogState pending={preview.isPending} error={preview.error} empty={!preview.data?.length} retry={preview.refetch}>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {preview.data?.map((image, index) => (
-                <a key={image} href={image} target="_blank" rel="noreferrer" className="block focus-visible:outline-2 focus-visible:outline-ring">
-                  <img src={image} alt={`${sheet.name}第 ${index + 1} 页`} className="w-full" loading="lazy" />
-                </a>
+                <SheetImage key={image} image={image} name={sheet.name} page={index + 1} />
               ))}
             </div>
           </CatalogState>
@@ -159,10 +175,10 @@ export function SongWikiPage() {
     { label: "红心收藏", value: listen?.musicLikeSongDto?.like ? listen.musicLikeSongDto.text : undefined, description: listen?.musicLikeSongDto?.redDesc },
   ].filter(({ value }) => value)
 
-  const hasNotes = storyItems.length > 0 || Boolean(summary.error) || tags.length > 0 || Boolean(musicSheets.data?.length) || credits.length > 0
   if (!id) return <CatalogState empty>{null}</CatalogState>
   return (
     <section className="flex flex-col gap-6">
+      {!track && <h1 className="text-3xl font-semibold tracking-tight">歌曲百科</h1>}
       <CatalogState pending={details.isPending} error={details.error} empty={!track} retry={details.refetch}>
         {track && <ResourceHeader
           name={track.title}
@@ -176,12 +192,13 @@ export function SongWikiPage() {
           actions={<><Button onClick={() => void play(track)}><PlayIcon data-icon="inline-start" />播放</Button><SongActions track={track} /></>}
         />}
       </CatalogState>
-      {hasNotes && (
+      <>
         <div className="grid items-start gap-4 xl:grid-cols-[repeat(2,minmax(0,1fr))]">
-          {storyItems.length > 0 && (
+          {canManageLibrary && (
             <Card>
               <CardHeader><CardTitle><h2>音乐故事</h2></CardTitle></CardHeader>
               <CardContent>
+                <CatalogState pending={story.isPending} error={story.error} empty={!storyItems.length} retry={story.refetch}>
                 <dl className="flex flex-col gap-3">
                   {storyItems.map(({ label, value, description }) => (
                     <div key={label} className="grid gap-1 sm:grid-cols-[7rem_minmax(0,1fr)]">
@@ -193,14 +210,15 @@ export function SongWikiPage() {
                     </div>
                   ))}
                 </dl>
+                </CatalogState>
               </CardContent>
             </Card>
           )}
-          {(summary.error || tags.length > 0) && (
+          {(summary.isPending || summary.error || tags.length > 0) && (
             <Card>
               <CardHeader><CardTitle><h2>音乐简介</h2></CardTitle></CardHeader>
               <CardContent>
-                <CatalogState error={summary.error} retry={summary.refetch}>
+                <CatalogState pending={summary.isPending} error={summary.error} retry={summary.refetch}>
                   <dl className="flex flex-col gap-3">
                     {tags.map(({ creativeType, uiElement, resources }) => (
                       <div key={creativeType} className="grid gap-1 sm:grid-cols-[7rem_minmax(0,1fr)]">
@@ -216,14 +234,16 @@ export function SongWikiPage() {
               </CardContent>
             </Card>
           )}
-          {Boolean(musicSheets.data?.length) && (
+          <>
             <Card>
               <CardHeader><CardTitle><h2>乐谱</h2></CardTitle></CardHeader>
               <CardContent className="flex flex-col gap-2">
-                {musicSheets.data?.map((sheet) => <SheetPreview key={sheet.id} sheet={sheet} />)}
+                <CatalogState pending={musicSheets.isPending} error={musicSheets.error} empty={!musicSheets.data?.length} retry={musicSheets.refetch}>
+                  {musicSheets.data?.map((sheet) => <SheetPreview key={sheet.id} sheet={sheet} />)}
+                </CatalogState>
               </CardContent>
             </Card>
-          )}
+          </>
           {credits.length > 0 && (
             <Card>
               <CardHeader><CardTitle><h2>获奖与影视</h2></CardTitle></CardHeader>
@@ -245,7 +265,7 @@ export function SongWikiPage() {
             </Card>
           )}
         </div>
-      )}
+      </>
       {similarIds.length > 0 && (
         <Card>
           <CardHeader><CardTitle><h2>相似歌曲</h2></CardTitle></CardHeader>

@@ -21,7 +21,6 @@ describe('browser preferences', () => {
       theme: 'system',
       routeAnimation: 'none',
       playerBackgroundType: 'none',
-      playerFollowCoverColor: false,
       dynamicCover: false,
     })
     expect(localStorage.getItem('music.preferences')).toBeNull()
@@ -32,6 +31,7 @@ it('reads existing plain JSON from another tab and defaults only invalid fields'
   const key = 'music.preferences'
   localStorage.setItem(key, JSON.stringify({
     theme: 'dark',
+    accent: '#ff0000',
     songLevel: 'jysurround',
     audioEngine: 'ffmpeg',
     routeAnimation: 'slide',
@@ -48,13 +48,14 @@ it('reads existing plain JSON from another tab and defaults only invalid fields'
     songLevel: 'vivid',
     routeAnimation: 'slide',
     playerBackgroundType: 'animation',
-    playerFollowCoverColor: true,
     dynamicCover: true,
     lastfm: { username: 'listener', enabled: false },
     playlistPageElements: { tags: false, creator: true, time: true, description: true },
     sidebarHidden: [],
   })
   expect(getPreferences()).not.toHaveProperty('audioEngine')
+  expect(getPreferences()).not.toHaveProperty('accent')
+  expect(getPreferences()).not.toHaveProperty('playerFollowCoverColor')
   localStorage.clear()
   window.dispatchEvent(new StorageEvent('storage'))
   expect(getPreferences()).toMatchObject({ theme: 'system', songLevel: 'exhigh' })

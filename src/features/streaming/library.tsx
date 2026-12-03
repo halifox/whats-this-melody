@@ -3,22 +3,20 @@
 import { parseAsString, useQueryState } from "nuqs"
 import { useEffect, useMemo, useState } from "react"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, Disc3, ListMusic, ListPlus, Music2, Play, Plus, RefreshCw, Server } from "lucide-react"
+import { ArrowLeft, ListMusic, ListPlus, Plus, RefreshCw, Server } from "lucide-react"
 import Link from "next/link"
+import { CatalogState, CatalogTracks, Cover } from "@/features/catalog/catalog-content"
+import { ResourceHeader } from "@/features/catalog/resource-header"
+import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty, ComboboxTrigger, ComboboxValue, ComboboxGroup } from "@/components/ui/combobox"
+import { streamingSections } from "./sections"
 import { CategoryNavigation } from "@/features/shell/category-navigation"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Item, ItemContent, ItemDescription, ItemHeader, ItemTitle } from "@/components/ui/item"
-import { Separator } from "@/components/ui/separator"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { cn } from "@/lib/utils"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { usePlayer } from "@/features/player/player-context"
@@ -27,88 +25,31 @@ import { createStreamingProvider } from "./providers"
 import type { ServerConfig } from "./providers"
 import { ServerEditor, ServerError } from "./server-settings"
 import {
-  connectServer, disconnectServer, resolveStreamingArtwork, resolveStreamingCollectionArtwork, serverLabels, useStreamingServers,
+  connectServer, disconnectServer, resolveStreamingCollectionArtwork, serverLabels, useStreamingServers,
 } from "./servers"
 
-const sections = { songs: "单曲", artists: "歌手", albums: "专辑", playlists: "歌单" } as const
+const sections = streamingSections
 type Section = keyof typeof sections
-const emptyTracks: readonly PlayerTrack[] = []
+const emptyTracks: PlayerTrack[] = []
 
-function formatDuration(duration: number | undefined) {
-  if (duration === undefined || !Number.isFinite(duration)) return "—"
-  return `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, "0")}`
+function QueueActions({ track }: { track: PlayerTrack }) {
+  const { playNext } = usePlayer()
+  return <DropdownMenu>
+    <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`${track.title} 的队列操作`} />}><ListPlus /></DropdownMenuTrigger>
+    <DropdownMenuContent align="end"><DropdownMenuGroup>
+      <DropdownMenuItem onClick={() => playNext(track)}>下一首播放</DropdownMenuItem>
+    </DropdownMenuGroup></DropdownMenuContent>
+  </DropdownMenu>
 }
 
-function Artwork({ url, className = "size-9" }: { url?: string; className?: string }) {
-  const [failedUrl, setFailedUrl] = useState<string>()
-  return (
-    <div className={cn("grid shrink-0 place-items-center overflow-hidden bg-muted text-muted-foreground", className)}>
-      {url && url !== failedUrl
-        ? <img src={url} alt="" referrerPolicy="no-referrer" loading="lazy" onError={() => setFailedUrl(url)} className="size-full object-cover" />
-        : <Music2 aria-hidden className="size-1/4 min-w-3" />}
-    </div>
-  )
-}
-
-function Tracks({ tracks, loading }: { tracks: readonly PlayerTrack[]; loading: boolean }) {
-  const { current, play, enqueue, playNext } = usePlayer()
-  const [limit, setLimit] = useState(120)
+function Tracks({ tracks, loading }: { tracks: PlayerTrack[]; loading: boolean }) {
   if (loading && !tracks.length) return <LoadingRows />
-  if (!tracks.length) return <Empty><EmptyHeader><EmptyMedia variant="icon"><Music2 /></EmptyMedia><EmptyTitle>暂无歌曲</EmptyTitle></EmptyHeader></Empty>
-  return (
-    <div className="flex min-w-0 flex-col items-start gap-3">
-      <Table aria-label="歌曲列表" className="table-fixed">
-        <TableHeader>
-          <TableRow>
-            <TableHead>歌曲</TableHead>
-            <TableHead className="hidden w-1/4 sm:table-cell">专辑</TableHead>
-            <TableHead className="w-14">时长</TableHead>
-            <TableHead className="w-12"><span className="sr-only">队列操作</span></TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {tracks.slice(0, limit).map((track, index) => (
-            <TableRow key={`${track.id}:${index}`}>
-              <TableCell>
-                <div className="flex min-w-0 items-center gap-2">
-                  <Button variant="ghost" size="icon-lg" aria-label={`播放 ${track.title}`} onClick={() => void play(track, tracks)} className="p-0">
-                    <Artwork url={resolveStreamingArtwork(track)} />
-                  </Button>
-                  <div className="min-w-0">
-                    <Button variant="ghost" title={track.title} className="block max-w-full truncate" onClick={() => void play(track, tracks)}>
-                      <span className={cn(current?.id === track.id && "text-primary")}>{track.title}</span>
-                    </Button>
-                    <p className="truncate text-xs text-muted-foreground">{track.artists.map(({ name }) => name).join("、") || "未知歌手"}</p>
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="hidden truncate sm:table-cell">{track.album?.name ?? "—"}</TableCell>
-              <TableCell className="tabular-nums">{formatDuration(track.duration)}</TableCell>
-              <TableCell>
-                <DropdownMenu>
-                  <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`${track.title} 的队列操作`} />}>
-                    <ListPlus />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuGroup>
-                      <DropdownMenuItem onClick={() => playNext(track)}>下一首播放</DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => enqueue(track)}>添加到播放队列</DropdownMenuItem>
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {tracks.length > limit && <Button variant="outline" onClick={() => setLimit(limit + 120)}>显示更多歌曲</Button>}
-    </div>
-  )
+  return <CatalogTracks tracks={tracks} filterable trackActions={(track) => <QueueActions track={track} />} />
 }
 
 function LoadingRows() {
   return (
-    <div aria-busy="true" aria-label="正在读取曲库" className="flex flex-col gap-2">
+    <div role="status" aria-busy="true" aria-label="正在读取曲库" className="flex flex-col gap-2">
       {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-12 w-full" />)}
     </div>
   )
@@ -134,33 +75,36 @@ function groupTracks(tracks: readonly PlayerTrack[], section: "artists" | "album
 }
 
 function GroupedTracks({ tracks, section, loading }: {
-  tracks: readonly PlayerTrack[]
+  tracks: PlayerTrack[]
   section: "artists" | "albums"
   loading: boolean
 }) {
-  const player = usePlayer()
-  const [selection, setSelection] = useState("")
+  const [selection, setSelection] = useQueryState("group", parseAsString.withOptions({ history: "push" }))
   const groups = useMemo(() => groupTracks(tracks, section), [section, tracks])
   const selected = groups.find((group) => group.key === selection) ?? groups[0]
   if (!selected) return <Tracks tracks={emptyTracks} loading={loading} />
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(9rem,14rem)_minmax(0,1fr)]">
-      <ul aria-label={sections[section]} className="flex max-h-[60vh] gap-1 overflow-auto lg:flex-col">
-        {groups.map((group) => (
-          <li key={group.key} className="min-w-0 shrink-0">
-            <Button variant={group.key === selected.key ? "secondary" : "ghost"} className="max-w-52 justify-start lg:w-full"
-              aria-pressed={group.key === selected.key} onClick={() => setSelection(group.key)} title={group.name}>
-              {section === "albums" ? <Disc3 data-icon="inline-start" /> : <Music2 data-icon="inline-start" />}
-              <span className="truncate">{group.name}</span>
-            </Button>
-          </li>
-        ))}
-      </ul>
+    <div className="flex min-w-0 flex-col gap-4">
+      <FieldGroup className="max-w-sm">
+        <Field>
+          <FieldLabel id="streaming-group-label" htmlFor="streaming-group">选择{sections[section]}</FieldLabel>
+          <Combobox items={groups} value={selected} onValueChange={(group) => { if (group) void setSelection(group.key) }}
+            itemToStringLabel={(group) => group.name} itemToStringValue={(group) => group.key}>
+            <ComboboxTrigger id="streaming-group" aria-labelledby="streaming-group-label" render={<Button variant="outline" className="w-full justify-between" />}>
+              <span className="truncate"><ComboboxValue /></span>
+            </ComboboxTrigger>
+            <ComboboxContent>
+              <ComboboxInput aria-label={`搜索${sections[section]}`} placeholder={`搜索${sections[section]}`} showTrigger={false} />
+              <ComboboxEmpty>没有匹配的{sections[section]}</ComboboxEmpty>
+              <ComboboxList>{(group) => <ComboboxGroup key={group.key}><ComboboxItem value={group}><span className="truncate" title={group.name}>{group.name}</span></ComboboxItem></ComboboxGroup>}</ComboboxList>
+            </ComboboxContent>
+          </Combobox>
+        </Field>
+      </FieldGroup>
       <Card className="min-w-0">
         <CardHeader>
-          <CardTitle><h2>{selected.name}</h2></CardTitle>
+          <CardTitle><h2 className="wrap-anywhere">{selected.name}</h2></CardTitle>
           <CardDescription>{selected.tracks.length} 首</CardDescription>
-          <CardAction><Button variant="outline" size="sm" onClick={() => void player.play(selected.tracks[0], selected.tracks)}><Play data-icon="inline-start" />播放</Button></CardAction>
         </CardHeader>
         <CardContent><Tracks key={selected.key} tracks={selected.tracks} loading={loading} /></CardContent>
       </Card>
@@ -179,10 +123,10 @@ function usePlaylists(server: ActiveServer | undefined, enabled = true) {
   })
 }
 
-function useLibrarySongs(server: ActiveServer | undefined) {
+function useLibrarySongs(server: ActiveServer | undefined, enabled: boolean) {
   const query = useInfiniteQuery({
     queryKey: ["streaming", server?.id, server?.revision, "songs"],
-    enabled: Boolean(server),
+    enabled: Boolean(server) && enabled,
     queryFn: ({ pageParam, signal }) => createStreamingProvider(server!).songs({ offset: pageParam, limit: 500, signal }),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
@@ -210,23 +154,22 @@ function useLibrarySongs(server: ActiveServer | undefined) {
 
 function PlaylistCards({ server }: { server: ActiveServer }) {
   const playlists = usePlaylists(server)
-  if (playlists.isPending) return <LoadingRows />
-  if (playlists.isError) return <ServerError error={playlists.error} />
-  if (!playlists.data?.length) return <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>暂无歌单</EmptyTitle></EmptyHeader></Empty>
-  return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
-      {playlists.data.map((list) => (
-        <Item key={list.id} render={<Link href={`/streaming-playlist?${new URLSearchParams({ id: list.id })}`} />}
-          variant="outline" className="min-w-0 flex-col items-stretch">
-          <ItemHeader><Artwork url={resolveStreamingCollectionArtwork(server.id, list.artwork)} className="aspect-square w-full" /></ItemHeader>
-          <ItemContent>
-            <ItemTitle className="block truncate" title={list.name}>{list.name}</ItemTitle>
-            {list.count !== undefined && <ItemDescription>{list.count} 首歌曲</ItemDescription>}
-          </ItemContent>
-        </Item>
-      ))}
-    </div>
-  )
+  return <CatalogState pending={playlists.isPending} error={playlists.error} retry={playlists.refetch}>
+    {!playlists.data?.length ? <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>暂无歌单</EmptyTitle></EmptyHeader></Empty> : (
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+        {playlists.data.map((list) => <li key={list.id} className="min-w-0">
+          <Link href={`/streaming-playlist?${new URLSearchParams({ id: list.id, server: server.id })}`} className="block h-full">
+            <Card size="sm" className="h-full">
+              <CardContent><Cover url={resolveStreamingCollectionArtwork(server.id, list.artwork)} className="aspect-square" /></CardContent>
+              <CardHeader><CardTitle className="truncate" title={list.name}>{list.name}</CardTitle>
+                {list.count !== undefined && <CardDescription>{list.count} 首歌曲</CardDescription>}
+              </CardHeader>
+            </Card>
+          </Link>
+        </li>)}
+      </ul>
+    )}
+  </CatalogState>
 }
 
 export function StreamingLibrary({ section }: { section: Section }) {
@@ -234,8 +177,7 @@ export function StreamingLibrary({ section }: { section: Section }) {
   const active = servers.find(({ id }) => id === activeServerId)
   const [editor, setEditor] = useState<"new" | "active" | undefined>()
   const queryClient = useQueryClient()
-  const player = usePlayer()
-  const { query, tracks } = useLibrarySongs(active)
+  const { query, tracks } = useLibrarySongs(active, section !== "playlists")
   const connection = useMutation({
     mutationFn: async (id: string | null) => {
       if (!id) return disconnectServer()
@@ -251,14 +193,15 @@ export function StreamingLibrary({ section }: { section: Section }) {
 
   return (
     <section aria-labelledby="streaming-title" className="flex min-w-0 flex-col gap-5">
+      <header><h1 id="streaming-title" className="text-2xl font-semibold">流媒体</h1></header>
+      <CategoryNavigation label="流媒体分类" sections={Object.entries(sections).map(([key, label]) => ({ label, href: `/streaming/${key}`, active: section === key }))} />
       <Card>
         <CardHeader>
-          <h1 id="streaming-title" className="text-2xl font-semibold">流媒体</h1>
-          {active && <CardDescription>{serverLabels[active.type]} · {tracks.length} 首歌曲{query.isFetchingNextPage ? " · 正在读取更多歌曲" : ""}</CardDescription>}
+          <CardTitle>服务器</CardTitle>
+          {active && <CardDescription>{serverLabels[active.type]}{section !== "playlists" && query.data ? ` · ${tracks.length} 首歌曲` : ""}</CardDescription>}
         </CardHeader>
         {connection.error && <CardContent><ServerError error={connection.error} /></CardContent>}
         <CardFooter className="flex-wrap gap-2">
-          <Button disabled={!tracks.length} onClick={() => void player.play(tracks[0], tracks)}><Play data-icon="inline-start" />播放全部</Button>
           <Button variant="outline" size="icon" aria-label="刷新流媒体" disabled={!active} onClick={refresh}><RefreshCw /></Button>
           {!!servers.length && (
             <FieldGroup className="w-40 max-w-full">
@@ -280,10 +223,6 @@ export function StreamingLibrary({ section }: { section: Section }) {
           {active && <Button variant="ghost" disabled={connection.isPending} onClick={() => connection.mutate(null)}>断开连接</Button>}
         </CardFooter>
       </Card>
-      <CategoryNavigation label="流媒体分类" sections={Object.entries(sections).map(([key, label]) => ({
-        label, href: `/streaming/${key}`, active: section === key,
-      }))} />
-      <Separator />
       {!active ? (
         <Empty>
           <EmptyHeader>
@@ -294,10 +233,11 @@ export function StreamingLibrary({ section }: { section: Section }) {
         </Empty>
       ) : section === "playlists" ? <PlaylistCards server={active} /> : (
         <>
-          <ServerError error={query.error} />
-          {section === "songs"
+          {query.error && <div className="flex flex-col items-start gap-2"><ServerError error={query.error} />{query.data && <p role="status">刷新失败，正在显示已读取的曲库。</p>}<Button variant="outline" onClick={() => void query.refetch()}>重试读取曲库</Button></div>}
+          {query.isFetchingNextPage && <p role="status">正在读取更多歌曲…</p>}
+          {(query.data || !query.isError) && (section === "songs"
             ? <Tracks key={active.id} tracks={tracks} loading={query.isPending} />
-            : <GroupedTracks key={`${active.id}:${section}`} tracks={tracks} section={section} loading={query.isPending} />}
+            : <GroupedTracks key={`${active.id}:${section}`} tracks={tracks} section={section} loading={query.isPending} />)}
         </>
       )}
       {editor && <ServerEditor server={editor === "active" ? active : undefined} select close={() => setEditor(undefined)} />}
@@ -306,59 +246,42 @@ export function StreamingLibrary({ section }: { section: Section }) {
 }
 
 function PlaylistDetail({ server, id }: { server: ActiveServer; id: string }) {
-  const player = usePlayer()
   const playlists = usePlaylists(server)
   const list = playlists.data?.find((entry) => entry.id === id)
   const query = useQuery({
     queryKey: ["streaming", server.id, server.revision, "playlist", id],
     queryFn: ({ signal }) => createStreamingProvider(server).playlistTracks(id, signal),
   })
-  const [search, setSearch] = useState("")
   const tracks = query.data ?? emptyTracks
-  const term = search.trim().toLocaleLowerCase()
-  const matches = term ? tracks.filter((track) =>
-    [track.title, track.album?.name, ...track.artists.map(({ name }) => name)]
-      .some((value) => value?.toLocaleLowerCase().includes(term))) : tracks
-  return (
-    <>
-      <Card>
-        <CardHeader className="flex flex-wrap items-center gap-5">
-          <Artwork url={resolveStreamingCollectionArtwork(server.id, list?.artwork)} className="size-32" />
-          <div className="flex min-w-0 flex-col items-start gap-2">
-            <h1 className="text-3xl font-semibold tracking-tight">{list?.name ?? "流媒体歌单"}</h1>
-            {list?.description && <CardDescription>{list.description}</CardDescription>}
-            <Badge variant="secondary">{server.name} · {tracks.length} 首歌曲</Badge>
-          </div>
-        </CardHeader>
-        <CardFooter className="flex flex-wrap gap-2">
-            <Button disabled={!tracks.length} onClick={() => void player.play(tracks[0], tracks)}><Play data-icon="inline-start" />播放全部</Button>
-            <Button variant="outline" size="icon" aria-label="刷新歌单" disabled={query.isFetching} onClick={() => { void query.refetch(); void playlists.refetch() }}><RefreshCw /></Button>
-        </CardFooter>
-      </Card>
-      <FieldGroup className="max-w-xs">
-        <Field>
-          <FieldLabel htmlFor="streaming-playlist-search" className="sr-only">搜索歌单中的歌曲</FieldLabel>
-          <Input id="streaming-playlist-search" type="search" placeholder="搜索歌单中的歌曲" value={search} onChange={(event) => setSearch(event.target.value)} />
-        </Field>
-      </FieldGroup>
-      <ServerError error={query.error} />
-      {!query.isPending && term && !matches.length
-        ? <Empty><EmptyHeader><EmptyTitle>没有匹配的歌曲</EmptyTitle></EmptyHeader></Empty>
-        : <Tracks tracks={matches} loading={query.isPending} />}
-    </>
-  )
+  return <>
+    <ResourceHeader name={list?.name ?? "流媒体歌单"} cover={resolveStreamingCollectionArtwork(server.id, list?.artwork)}
+      description={list?.description} details={<><span className="wrap-anywhere">{server.name}</span>{query.data && <span>{tracks.length} 首歌曲</span>}</>}
+      actions={<Button variant="outline" disabled={query.isFetching || playlists.isFetching} onClick={() => { void query.refetch(); void playlists.refetch() }}><RefreshCw data-icon="inline-start" />刷新歌单</Button>} />
+    {playlists.error && <div className="flex flex-col items-start gap-2"><ServerError error={playlists.error} /><Button variant="outline" onClick={() => void playlists.refetch()}>重试读取歌单信息</Button></div>}
+    {query.error && <div className="flex flex-col items-start gap-2"><ServerError error={query.error} />{query.data && <p role="status">刷新失败，正在显示已读取的歌曲。</p>}<Button variant="outline" onClick={() => void query.refetch()}>重试读取歌曲</Button></div>}
+    {(query.data || !query.isError) && <Tracks tracks={tracks} loading={query.isPending} />}
+  </>
 }
 
 export function StreamingPlaylist() {
   const [id] = useQueryState("id", parseAsString)
+  const [requestedServer] = useQueryState("server", parseAsString)
   const { servers, activeServerId } = useStreamingServers()
-  const server = servers.find((item) => item.id === activeServerId)
+  const server = servers.find((item) => item.id === (requestedServer ?? activeServerId))
+  const connected = !!server && server.id === activeServerId
+  const connection = useMutation({ mutationFn: () => server ? connectServer(server) : Promise.resolve() })
   return (
     <section className="flex min-w-0 flex-col gap-5">
       <Link className={buttonVariants({ variant: "ghost", className: "self-start" })} href="/streaming/playlists"><ArrowLeft data-icon="inline-start" />流媒体歌单</Link>
-      {server && id ? <PlaylistDetail key={`${server.id}:${id}`} server={server} id={id} /> : (
-        <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>{id ? "请先连接流媒体服务器。" : "缺少歌单 ID。"}</EmptyTitle></EmptyHeader></Empty>
-      )}
+      {connected && id ? <PlaylistDetail key={`${server.id}:${server.revision}:${id}`} server={server} id={id} /> : <>
+        <h1 className="text-2xl font-semibold">流媒体歌单</h1>
+        <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia>
+          <EmptyTitle>{!id ? "缺少歌单 ID。" : requestedServer && !server ? "此歌单的服务器已不可用。" : "请先连接此歌单的流媒体服务器。"}</EmptyTitle>
+        </EmptyHeader><EmptyContent>
+          {server && id ? <Button disabled={connection.isPending} onClick={() => connection.mutate()}>{connection.isPending ? "正在连接…" : `连接 ${server.name}`}</Button> : <Link className={buttonVariants({ variant: "outline" })} href="/streaming/playlists">管理服务器</Link>}
+        </EmptyContent></Empty>
+        <ServerError error={connection.error} />
+      </>}
     </section>
   )
 }

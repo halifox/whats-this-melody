@@ -2,6 +2,8 @@ import { useState } from "react"
 import { useForm } from "@tanstack/react-form"
 import { z } from "zod"
 import Link from "next/link"
+import { usePathname, useSearchParams } from "next/navigation"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { ListMusic, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -28,7 +30,7 @@ export function LocalPlaylistForm({ playlist, close }: { playlist?: LocalPlaylis
       try {
         saveLocalPlaylist({ id: playlist?.id, ...value })
         close()
-        showNotice(playlist ? "已更新本地歌单" : "已创建本地歌单")
+        showNotice(playlist ? "已更新本地歌单" : "已创建本地歌单", "success")
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : "保存歌单失败")
       }
@@ -45,8 +47,8 @@ export function LocalPlaylistForm({ playlist, close }: { playlist?: LocalPlaylis
         {(field) => <Field data-invalid={!field.state.meta.isValid}>
           <FieldLabel htmlFor="local-playlist-name">歌单名称</FieldLabel>
           <Input id="local-playlist-name" name={field.name} value={field.state.value} onChange={(event) => field.handleChange(event.target.value)}
-            onBlur={field.handleBlur} aria-invalid={!field.state.meta.isValid} required maxLength={40} />
-          <FieldError errors={field.state.meta.errors} />
+            onBlur={field.handleBlur} aria-invalid={!field.state.meta.isValid} aria-describedby={!field.state.meta.isValid ? "local-playlist-name-error" : undefined} required maxLength={40} />
+          <FieldError id="local-playlist-name-error" errors={field.state.meta.errors} />
         </Field>}
       </form.Field>
       <form.Field name="description">
@@ -56,7 +58,7 @@ export function LocalPlaylistForm({ playlist, close }: { playlist?: LocalPlaylis
             onChange={(event) => field.handleChange(event.target.value)} onBlur={field.handleBlur} maxLength={800} />
         </Field>}
       </form.Field>
-      {error && <FieldError>{error}</FieldError>}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     </FieldGroup>
     <DialogFooter>
       <Button type="button" variant="outline" onClick={close}>取消</Button>
@@ -69,6 +71,8 @@ export function LocalPlaylistForm({ playlist, close }: { playlist?: LocalPlaylis
 
 export function LocalPlaylistSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const playlists = useLocalPlaylists()
+  const pathname = usePathname()
+  const params = useSearchParams()
   const [open, setOpen] = useState(false)
   return <>
     <SidebarMenuItem>
@@ -78,7 +82,8 @@ export function LocalPlaylistSidebar({ onNavigate }: { onNavigate?: () => void }
       {open && <Dialog open onOpenChange={setOpen}><DialogContent><LocalPlaylistForm close={() => setOpen(false)} /></DialogContent></Dialog>}
     </SidebarMenuItem>
     {playlists.map((playlist) => <SidebarMenuItem key={playlist.id}>
-      <SidebarMenuButton render={<Link href={`/playlist?id=${playlist.id}`} onClick={onNavigate} />} tooltip={playlist.name}>
+      <SidebarMenuButton isActive={pathname === "/playlist" && params.get("id") === playlist.id}
+        render={<Link href={`/playlist?id=${playlist.id}`} aria-current={pathname === "/playlist" && params.get("id") === playlist.id ? "page" : undefined} onClick={onNavigate} />} tooltip={playlist.name}>
         <ListMusic /><span>{playlist.name}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>)}

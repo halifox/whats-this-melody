@@ -116,7 +116,7 @@ test("keeps regular video IDs intact and uses hot comments by default", async ({
   await expect(page.locator("video")).toHaveAttribute("src", "/fixtures/test-video.mp4")
   await expect(page.getByText("6 赞")).toBeVisible()
   await expect(page.getByRole("button", { name: "重新加载" })).toBeVisible()
-  await expect(page.getByRole("tab", { name: "最热" })).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByRole("button", { name: "最热", exact: true })).toHaveAttribute("aria-pressed", "true")
   expect(requests.find((request) => request.path === "/xeapi/cloudvideo/playurl")?.data.ids).toBe('["ALPHANUM123"]')
   const comment = requests.find((request) => request.path === "/xeapi/v2/resource/comments")?.data
   expect(comment?.threadId).toBe("R_VI_62_ALPHANUM123")
@@ -131,11 +131,11 @@ test("toggles comment likes and displays hug counts against the signed-in fixtur
   await page.goto("/comment?id=401&type=4")
   await restored
   await expect(page.getByRole("heading", { name: "验收节目一" })).toBeVisible()
-  await page.getByRole("button", { name: "点赞", exact: true }).click()
-  await expect(page.getByRole("button", { name: "取消点赞" })).toHaveText("4")
-  await page.getByRole("button", { name: "取消点赞" }).click()
-  await expect(page.getByRole("button", { name: "点赞", exact: true })).toHaveText("3")
-  await page.getByRole("button", { name: "抱一抱" }).click()
+  await page.getByRole("button", { name: "点赞 听众的评论，3 赞", exact: true }).click()
+  await expect(page.getByRole("button", { name: "取消点赞 听众的评论，4 赞" })).toHaveText("4")
+  await page.getByRole("button", { name: "取消点赞 听众的评论，4 赞" }).click()
+  await expect(page.getByRole("button", { name: "点赞 听众的评论，3 赞", exact: true })).toHaveText("3")
+  await page.getByRole("button", { name: "抱一抱 听众的评论" }).click()
   await expect(page.getByText("抱一抱成功，已有 7 人送出拥抱")).toBeVisible()
   expect(requests.filter(({ path }) => path.startsWith("/xeapi/resource/")).map(({ path, data }) => [path, data.threadId])).toEqual([
     ["/xeapi/resource/like", "A_DJ_1_301"],
@@ -222,4 +222,68 @@ test("checks in actual playback time for a signed-in playlist track", async ({ p
       logs: [{ action: "play", json: expect.objectContaining({ id: "42", sourceId: "256", time: "1" }) }],
     },
   ])
+})
+
+test("comment sorting exposes a named exclusive control and preserves request semantics", async ({ page }) => {
+  const requests: NeteaseFixtureRequest[] = []
+  await mountMediaFixtures(page, requests)
+  await page.goto("/comment?id=401&type=4")
+  await expect(page.getByRole("group", { name: "评论排序" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "最新", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("button", { name: "推荐", exact: true }).click()
+  await expect(page.getByRole("button", { name: "推荐", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(() => requests.findLast(({ path }) => path === "/xeapi/v2/resource/comments")?.data.sortType).toBe("99")
+  await page.getByRole("button", { name: "最热", exact: true }).click()
+  await expect.poll(() => requests.findLast(({ path }) => path === "/xeapi/v2/resource/comments")?.data.sortType).toBe("2")
+  await expect(page.getByRole("tab", { name: "推荐", exact: true })).toHaveCount(0)
+})
+
+test("podcast long continuous titles and descriptions remain inside the narrow page", async ({ page }) => {
+  const title = "VeryLongPodcastTitle".repeat(20)
+  await page.setViewportSize({ width: 320, height: 800 })
+  await mountNeteaseFixture(page, ({ path }) => {
+    if (path === "/xeapi/djradio/v2/get") return { data: { id: 202, name: title, desc: "ContinuousDescription".repeat(30) } }
+    if (path === "/xeapi/dj/program/byradio") return { programs: [{ id: 401, name: title, mainTrackId: 501 }], count: 1, more: false }
+    return { code: 200 }
+  })
+  await page.goto("/radio?id=202")
+  const heading = page.getByRole("heading", { name: title, exact: true })
+  await expect(heading).toBeVisible()
+  await expect(page.getByRole("tablist", { name: "播客内容" })).toBeVisible()
+  const geometry = await heading.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return { right: rect.right, left: rect.left, client: element.clientWidth, scroll: element.scrollWidth, viewport: window.innerWidth }
+  })
+  expect(geometry.left).toBeGreaterThanOrEqual(0)
+  expect(geometry.right).toBeLessThanOrEqual(geometry.viewport)
+  expect(geometry.scroll).toBeLessThanOrEqual(geometry.client + 1)
+  await expect(page.getByRole("button", { name: `播放 ${title}`, exact: true })).toBeVisible()
+  const mainGeometry = await page.locator("main").evaluate((element) => ({ client: element.clientWidth, scroll: element.scrollWidth }))
+  expect(mainGeometry.scroll).toBeLessThanOrEqual(mainGeometry.client + 1)
+})
+
+test("keeps the current video mounted while another resolution is pending", async ({ page }) => {
+  let release: (() => void) | undefined
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  await mountNeteaseFixture(page, async ({ path, data }) => {
+    if (path === "/xeapi/cloudvideo/v1/video/detail") return { data: { title: "清晰度切换视频", resolutions: [{ resolution: 720 }, { resolution: 480 }] } }
+    if (path === "/xeapi/cloudvideo/playurl") {
+      if (Number(data.resolution) === 480) await gate
+      return { urls: [{ url: `/fixtures/quality-${data.resolution}.mp4` }] }
+    }
+    if (path === "/xeapi/v2/resource/comments") return { data: { comments: [], hasMore: false } }
+    return { code: 200 }
+  })
+  await page.route("**/fixtures/quality-*.mp4", (route) => route.fulfill({ status: 404 }))
+  await page.goto("/video?id=QUALITY&type=video")
+  const video = page.locator("video")
+  await expect(video).toHaveAttribute("src", "/fixtures/quality-720.mp4")
+  await video.evaluate((element) => element.setAttribute("data-original-video", "true"))
+  await page.getByRole("combobox", { name: "视频清晰度" }).click()
+  await page.getByRole("option", { name: "480p" }).click()
+  await expect(page.getByRole("status").filter({ hasText: "正在加载 480p" })).toBeVisible()
+  await expect(video).toHaveAttribute("data-original-video", "true")
+  await expect(video).toHaveAttribute("src", "/fixtures/quality-720.mp4")
+  release?.()
+  await expect(video).toHaveAttribute("src", "/fixtures/quality-480.mp4")
 })

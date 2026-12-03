@@ -1,10 +1,10 @@
 'use client'
 
 import { parseAsString, useQueryStates, parseAsStringLiteral } from "nuqs"
-import { useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { AlertCircle, MessageCircle } from "lucide-react"
 import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card"
@@ -50,6 +50,16 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
   const player = usePlayer()
   const ref = useRef<HTMLVideoElement>(null)
   const restore = useRef({ position: 0, play: false })
+  const attachVideo = useCallback((video: HTMLVideoElement | null) => {
+    ref.current = video
+    if (!video) return
+    return () => {
+      // Capture at replacement so playback can continue while the URL request is pending.
+      restore.current = { position: video.currentTime, play: !video.paused }
+      ref.current = null
+    }
+  }, [])
+  const [retainedUrl, setRetainedUrl] = useState<string>()
   const [selected, setSelected] = useState<number>()
   const [failedUrl, setFailedUrl] = useState<string>()
   const detail = useQuery({
@@ -77,6 +87,7 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
   const resolution = selected ?? resolutions.find((item) => item <= 720) ?? resolutions.at(-1)
   const stream = useQuery({
     queryKey: ["video-stream", type, id, resolution],
+    placeholderData: keepPreviousData,
     enabled: !!metadata,
     queryFn: async ({ signal }) => {
       const { data: response } = await axios.get<VideoUrlResponse>(
@@ -88,6 +99,7 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
       return url
     },
   })
+  const currentUrl = stream.data || retainedUrl
   const name = metadata?.name || metadata?.title || (type === "mv" ? "MV" : "视频")
   const commentsType = type === "mv" ? 1 : 5
   const commentCount = stats.data?.commentCount ?? metadata?.commentCount
@@ -99,12 +111,13 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
   ] as const
   const tags = metadata?.tags ?? metadata?.videoGroup ?? []
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
+      {!metadata && <h1 className="text-3xl font-semibold">{name}</h1>}
       <MediaStatus pending={detail.isPending} error={detail.error} retry={() => { void detail.refetch() }} />
       {metadata && <Card>
         <CardHeader>
-          <h1 className="text-3xl font-semibold break-words">{name}</h1>
-          <CardDescription className="flex flex-wrap gap-x-4 gap-y-2">
+          <h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">{name}</h1>
+          <CardDescription className="flex min-w-0 flex-wrap gap-x-4 gap-y-2 [overflow-wrap:anywhere]">
             {metadata.artists?.length
               ? metadata.artists.map((artist) => <Link key={artist.id} className="hover:text-foreground hover:underline" href={`/artist?id=${artist.id}`}>{artist.name}</Link>)
               : (metadata.artistName || metadata.creator?.nickname)}
@@ -112,12 +125,12 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
             {numbers.map(([value, label]) => typeof value === "number" && <span key={label}>{value.toLocaleString("zh-CN")} {label}</span>)}
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3" aria-label="视频播放">
-          {stream.data && (
-            <video key={stream.data} ref={ref} controls playsInline className="aspect-video max-h-[70vh] w-full bg-muted"
-              aria-label={name} src={stream.data} poster={secureMediaUrl(metadata.cover || metadata.coverUrl)}
+        <CardContent className="grid min-w-0 grid-cols-1 gap-3" aria-label="视频播放" aria-busy={stream.isFetching}>
+          {currentUrl && (
+            <video key={currentUrl} ref={attachVideo} controls playsInline className="aspect-video max-h-[70vh] w-full bg-muted"
+              aria-label={name} src={currentUrl} poster={secureMediaUrl(metadata.cover || metadata.coverUrl)}
               onPlay={() => player.pause()}
-              onError={() => setFailedUrl(stream.data)}
+              onError={() => setFailedUrl(currentUrl)}
               onLoadedMetadata={(event) => {
                 const video = event.currentTarget
                 video.currentTime = restore.current.position
@@ -126,8 +139,9 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
               }}
             />
           )}
-          <MediaStatus pending={stream.isPending} error={stream.error} retry={() => { void stream.refetch() }} />
-          {stream.data && failedUrl === stream.data && <Alert variant="destructive">
+          {stream.isFetching && currentUrl && <p role="status">正在加载 {resolution}p 清晰度，暂时保留当前画面</p>}
+          <MediaStatus pending={stream.isPending} error={stream.error && currentUrl ? new Error(`${resolution}p 清晰度加载失败，已保留当前画面。${stream.error.message}`) : stream.error} retry={() => { void stream.refetch() }} />
+          {currentUrl && failedUrl === currentUrl && <Alert variant="destructive">
             <AlertCircle />
             <AlertTitle>视频播放失败</AlertTitle>
             <AlertAction><Button size="sm" variant="outline" onClick={() => {
@@ -136,10 +150,11 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
               void stream.refetch()
             }}>重新加载</Button></AlertAction>
           </Alert>}
-          {(metadata.description || metadata.desc) && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{metadata.description || metadata.desc}</p>}
+          <MediaStatus pending={stats.isPending} error={stats.error} retry={() => { void stats.refetch() }} />
+          {(metadata.description || metadata.desc) && <p className="whitespace-pre-wrap text-sm text-muted-foreground [overflow-wrap:anywhere]">{metadata.description || metadata.desc}</p>}
           {!!tags.length && <div className="flex flex-wrap gap-2">{tags.map((tag) => {
             const name = typeof tag === "string" ? tag : tag.name
-            return <Badge key={name} variant="secondary">{name}</Badge>
+            return <Badge className="max-w-full whitespace-normal [overflow-wrap:anywhere]" key={name} variant="secondary">{name}</Badge>
           })}</div>}
         </CardContent>
         <CardFooter className="flex-wrap gap-3">
@@ -150,12 +165,12 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
                 <Select value={String(resolution)} onValueChange={(value) => {
                   if (!value) return
                   if (ref.current) {
-                    restore.current = { position: ref.current.currentTime, play: !ref.current.paused }
+                    setRetainedUrl(ref.current.getAttribute("src") || undefined)
                   }
                   setFailedUrl(undefined)
                   setSelected(Number(value))
                 }}>
-                  <SelectTrigger id="video-resolution"><SelectValue>{resolution}p</SelectValue></SelectTrigger>
+                  <SelectTrigger id="video-resolution" aria-busy={stream.isFetching}><SelectValue>{resolution}p</SelectValue></SelectTrigger>
                   <SelectContent>
                     <SelectGroup>{resolutions.map((item) => <SelectItem value={String(item)} key={item}>{item}p</SelectItem>)}</SelectGroup>
                   </SelectContent>

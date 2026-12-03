@@ -32,7 +32,7 @@ export function HeartbeatModeButton({ compact, variant = "outline", playlistId, 
     if (!account) return
     const current = player.current
     if (!current && !track) {
-      showNotice("请先播放一首歌曲")
+      showNotice("请先播放一首歌曲", "info")
       return
     }
     const controller = new AbortController()
@@ -57,10 +57,10 @@ export function HeartbeatModeButton({ compact, variant = "outline", playlistId, 
       if (latest?.id !== current?.id || latest?.source !== current?.source) return
       if (!recommendations.some((item) => item.id !== start.id)) throw new Error("暂无心动推荐歌曲")
       await player.playHeartbeat(start, recommendations)
-      showNotice("已开启心动模式")
+      showNotice("已开启心动模式", "success")
     } catch (error) {
       if (!controller.signal.aborted && getActiveAccount()?.cookie === account.cookie) {
-        showNotice(error instanceof Error ? error.message : "无法开启心动模式")
+        showNotice(error instanceof Error ? error.message : "无法开启心动模式", "error")
       }
     } finally {
       if (!controller.signal.aborted) setPending(false)

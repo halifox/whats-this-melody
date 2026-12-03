@@ -1,3 +1,4 @@
+import { settingTitle } from './settings-tabs'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
@@ -33,6 +34,7 @@ export function LastfmSettings() {
     credentials: z.infer<typeof credentialsSchema>
   }>()
   const [message, setMessage] = useState('')
+  const [failed, setFailed] = useState(false)
   const token = authorizationRequest &&
     authorizationRequest.credentials.apiKey === lastfm.apiKey &&
     authorizationRequest.credentials.apiSecret === lastfm.apiSecret ? authorizationRequest.token : ''
@@ -55,6 +57,7 @@ export function LastfmSettings() {
   async function connect(credentials: z.infer<typeof credentialsSchema>) {
     if (lastfm.sessionKey) return
     setMessage('')
+    setFailed(false)
     try {
       if (!token) {
         const { data } = await axios.get<{ token: string }>(lastfmUrl, {
@@ -70,6 +73,7 @@ export function LastfmSettings() {
         setMessage(`已连接 ${session.name}`)
       }
     } catch (error) {
+      setFailed(true)
       setMessage(error instanceof LastfmError && [14, 15].includes(error.code)
         ? '请先在 Last.fm 页面完成授权。'
         : error instanceof Error ? error.message : '无法连接 Last.fm')
@@ -77,9 +81,9 @@ export function LastfmSettings() {
   }
 
   return <FieldGroup>
-    <Field orientation="horizontal" data-setting-name="启用 Last.fm">
-      <FieldContent><FieldLabel htmlFor="lastfm-enabled">启用 Last.fm</FieldLabel><FieldDescription>同步正在播放的歌曲和播放记录。</FieldDescription></FieldContent>
-      <Switch id="lastfm-enabled" checked={lastfm.enabled} onCheckedChange={(enabled) => changeLastfm({ enabled })} />
+    <Field orientation="horizontal" data-setting-id="network-lastfm" data-setting-name={settingTitle('network-lastfm')}>
+      <FieldContent><FieldLabel htmlFor="lastfm-enabled">启用 Last.fm</FieldLabel><FieldDescription id="lastfm-enabled-description">同步正在播放的歌曲和播放记录。</FieldDescription></FieldContent>
+      <Switch id="lastfm-enabled" aria-describedby="lastfm-enabled-description" checked={lastfm.enabled} onCheckedChange={(enabled) => changeLastfm({ enabled })} />
     </Field>
     {lastfm.enabled && <>
       <form onSubmit={(event) => {
@@ -119,7 +123,7 @@ export function LastfmSettings() {
             ))}
           </FieldGroup>
           <div className="flex flex-wrap items-center gap-2">
-            {lastfm.sessionKey ? <><Badge variant="secondary">{lastfm.username}</Badge><Button type="button" variant="outline" onClick={() => { disconnectLastfm(); setMessage('已断开连接') }}>断开连接</Button></> : <>
+            {lastfm.sessionKey ? <><Badge variant="secondary">{lastfm.username}</Badge><Button type="button" variant="outline" onClick={() => { disconnectLastfm(); setFailed(false); setMessage('已断开连接') }}>断开连接</Button></> : <>
               {token && <Button render={<a href={authorization.toString()} target="_blank" rel="noopener noreferrer" />} nativeButton={false}>在 Last.fm 授权</Button>}
               <Button type="submit" variant={token ? 'outline' : 'default'} disabled={pending || !lastfm.apiKey || !lastfm.apiSecret}>{pending && <Spinner data-icon="inline-start" />}{pending ? '正在连接…' : token ? '授权完成，连接账号' : '准备授权'}</Button>
               {!token && <Button variant="link" nativeButton={false} render={<a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener noreferrer" />}>创建 Last.fm 应用</Button>}
@@ -127,9 +131,9 @@ export function LastfmSettings() {
           </div>
         </FieldGroup>
       </form>
-      {message && <Alert role="status"><AlertDescription>{message}</AlertDescription></Alert>}
+      {message && <Alert role={failed ? "alert" : "status"} variant={failed ? "destructive" : "default"}><AlertDescription>{message}</AlertDescription></Alert>}
       <Field orientation="horizontal" data-setting-name="同步正在播放状态"><FieldLabel htmlFor="lastfm-now-playing">同步正在播放状态</FieldLabel><Switch id="lastfm-now-playing" checked={lastfm.nowPlayingEnabled} onCheckedChange={(nowPlayingEnabled) => changeLastfm({ nowPlayingEnabled })} /></Field>
-      <Field orientation="horizontal" data-setting-name="记录播放历史"><FieldLabel htmlFor="lastfm-scrobble">记录播放历史（Scrobble）</FieldLabel><Switch id="lastfm-scrobble" checked={lastfm.scrobbleEnabled} onCheckedChange={(scrobbleEnabled) => changeLastfm({ scrobbleEnabled })} /></Field>
+      <Field orientation="horizontal" data-setting-id="network-scrobble" data-setting-name={settingTitle('network-scrobble')}><FieldLabel htmlFor="lastfm-scrobble">记录播放历史（Scrobble）</FieldLabel><Switch id="lastfm-scrobble" checked={lastfm.scrobbleEnabled} onCheckedChange={(scrobbleEnabled) => changeLastfm({ scrobbleEnabled })} /></Field>
     </>}
   </FieldGroup>
 }

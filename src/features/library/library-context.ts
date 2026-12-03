@@ -2,6 +2,8 @@ import { createContext, useContext } from "react"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import type { AccountSession, LibraryProfile, LoginMode } from "./library-session"
 
+export type NoticeType = "success" | "error" | "info" | "warning"
+
 export interface LibraryContextValue {
   profile: LibraryProfile | null
   mode: LoginMode | null
@@ -18,7 +20,7 @@ export interface LibraryContextValue {
   openAddToPlaylist: (tracks: readonly PlayerTrack[]) => void
   getActiveAccount: () => AccountSession | null
   requireAccount: () => boolean
-  showNotice: (message: string) => void
+  showNotice: (message: string, type?: NoticeType) => void
 }
 
 export const LibraryContext = createContext<LibraryContextValue | null>(null)

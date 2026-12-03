@@ -29,7 +29,7 @@ export function PlaylistSortButton({ tracks, playlistId, onSave }: {
         await queryClient.invalidateQueries({ queryKey: ["playlist", playlistId] })
       }
       setOrdered(null)
-      showNotice("已保存排序")
+      showNotice("已保存排序", "success")
     },
   })
 

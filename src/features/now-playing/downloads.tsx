@@ -16,7 +16,6 @@ import { exportLrc } from "./lyrics";
 import { loadTrackLyrics } from "./lyric-query";
 import { resolveStreamingUrl } from "@/features/streaming/servers";
 import { saveFile } from "./file-download";
-export { saveFile } from "./file-download";
 
 function filename(name: string) {
   return name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 150);

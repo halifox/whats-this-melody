@@ -10,7 +10,7 @@ export function MediaStatus({ pending, error, retry, empty }: {
   retry?: () => void
   empty?: string
 }) {
-  if (pending) return <Skeleton aria-label="正在加载" className="h-20 w-full" />
+  if (pending) return <div role="status" aria-live="polite" aria-busy="true"><span className="sr-only">正在加载</span><Skeleton className="h-20 w-full" /></div>
   if (error) return (
     <Alert variant="destructive">
       <AlertCircle />

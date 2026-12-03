@@ -19,3 +19,9 @@
 @keyframes music-page-mask-left { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes music-page-mask-top { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
 @keyframes music-setting-focus { from { background-color: var(--accent); } to { background-color: transparent; } }
+
+.music-setting-focus {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+  scroll-margin-block: 5rem;
+}

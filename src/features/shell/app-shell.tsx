@@ -2,7 +2,7 @@ import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, C
 import type { LucideIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -26,9 +26,12 @@ function NavigationLink({ item, children }: { item: NavItem; children?: ReactNod
   const pathname = usePathname()
   const search = useSearchParams().toString()
   const { isMobile, state, setOpenMobile } = useSidebar()
-  const isActive = item.path.includes("?")
-    ? `${pathname}?${search}` === item.path
-    : pathname === item.path || (item.path !== "/" && pathname.startsWith(`${item.path}/`))
+  const target = new URL(item.path, "https://music.local")
+  const isActive = target.search
+    ? pathname === target.pathname && new URLSearchParams(search).get("id") === target.searchParams.get("id")
+    : item.path === "/radio-hot"
+      ? ["/radio-hot", "/radio-type", "/radio"].includes(pathname)
+      : pathname === item.path || (item.path !== "/" && pathname.startsWith(`${item.path}/`))
   const Icon = item.icon
 
   return (
@@ -175,6 +178,29 @@ function MusicSidebar() {
 function Toolbar({ timer }: { timer: ReactNode }) {
   const router = useRouter()
   const { open, setOpen, openMobile, setOpenMobile } = useSidebar()
+  const historyUrl = `${usePathname()}?${useSearchParams().toString()}`
+  const knownHistory = useRef({ index: 0, last: 0 })
+  const [historyDirections, setHistoryDirections] = useState({ back: false, forward: false })
+  useEffect(() => {
+    const navigation = (window as Window & { navigation?: EventTarget & { canGoBack: boolean; canGoForward: boolean } }).navigation
+    if (!navigation) {
+      // Stamp only entries this app has observed; never infer a forward destination.
+      const marker = window.history.state?.musicHistoryIndex
+      const known = knownHistory.current
+      if (typeof marker === "number") known.index = marker
+      else {
+        known.index = known.last + 1
+        known.last = known.index
+        window.history.replaceState({ ...window.history.state, musicHistoryIndex: known.index }, "")
+      }
+      setHistoryDirections({ back: known.index > 1, forward: known.index < known.last })
+      return
+    }
+    const update = () => setHistoryDirections({ back: navigation.canGoBack, forward: navigation.canGoForward })
+    update()
+    navigation.addEventListener("currententrychange", update)
+    return () => navigation.removeEventListener("currententrychange", update)
+  }, [historyUrl])
   const toggleLabel = open ? "收起侧边栏" : "展开侧边栏"
   return (
     <header className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 sm:gap-4 sm:px-4">
@@ -193,8 +219,8 @@ function Toolbar({ timer }: { timer: ReactNode }) {
             {open ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
           </Button>
           <Separator orientation="vertical" className="mx-1 self-stretch" />
-          <Button variant="ghost" size="icon-sm" title="返回" aria-label="返回" onClick={() => router.back()}><ArrowLeft aria-hidden="true" /></Button>
-          <Button variant="ghost" size="icon-sm" title="前进" aria-label="前进" onClick={() => router.forward()}><ArrowRight aria-hidden="true" /></Button>
+          <Button variant="ghost" size="icon-sm" title="返回" aria-label="返回" disabled={!historyDirections.back} onClick={() => router.back()}><ArrowLeft aria-hidden="true" /></Button>
+          <Button variant="ghost" size="icon-sm" title="前进" aria-label="前进" disabled={!historyDirections.forward} onClick={() => router.forward()}><ArrowRight aria-hidden="true" /></Button>
         </div>
         <SiteSearch />
       </div>
@@ -208,13 +234,22 @@ export function AppShell({ children, timer }: { children: ReactNode; timer: Reac
   const pathname = usePathname()
   const search = useSearchParams().toString()
   const scroll = useRef<HTMLElement>(null)
+  const params = new URLSearchParams(search)
+  // Filter, sort and settings-location changes retain the user's reading position.
+  const pageIdentity = `${pathname}:${params.get("id") ?? ""}:${pathname.startsWith("/search") ? params.get("keyword") ?? "" : ""}`
 
   useEffect(() => {
     scroll.current?.scrollTo({ top: 0 })
-  }, [pathname, search])
+  }, [pageIdentity])
 
   return (
     <SidebarProvider open={!sidebarCollapsed} onOpenChange={(open) => updatePreferences({ sidebarCollapsed: !open })} className="h-dvh min-h-0 overflow-hidden">
+      <Button render={<a href="#main-content" onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !scroll.current) return
+        event.preventDefault()
+        scroll.current.focus({ preventScroll: true })
+        scroll.current.scrollTo({ top: 0 })
+      }} />} className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50">跳至主内容</Button>
       <MusicSidebar />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Toolbar timer={timer} />

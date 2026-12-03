@@ -84,25 +84,39 @@ test("浏览 Navidrome 曲库并播放筛选后的流媒体歌单", async ({ pag
   await page.goto("/streaming/songs")
   await expect(page.getByRole("heading", { name: "流媒体", exact: true })).toBeVisible()
   await addServer(page, navidrome, "Navidrome 夹具")
-  await expect(page.getByRole("button", { name: tracks[0].title, exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true })).toBeVisible()
 
   const navigation = page.getByRole("navigation", { name: "流媒体分类" })
   await navigation.getByRole("link", { name: "歌手" }).click()
-  await page.getByRole("button", { name: tracks[1].artist, exact: true }).click()
+  const artistSelector = page.getByRole("combobox", { name: "选择歌手" })
+  await artistSelector.click()
+  await expect(artistSelector).toHaveAttribute("aria-expanded", "true")
+  await page.getByRole("combobox", { name: "搜索歌手" }).fill(tracks[0].artist)
+  await page.getByRole("option", { name: tracks[0].artist, exact: true }).click()
+  await expect(page.getByRole("heading", { name: tracks[0].artist })).toBeVisible()
+  await expect(page.getByRole("button", { name: `播放 ${tracks[1].title}`, exact: true })).toHaveCount(0)
+  await artistSelector.click()
+  await page.getByRole("combobox", { name: "搜索歌手" }).fill(tracks[1].artist)
+  await page.getByRole("option", { name: tracks[1].artist, exact: true }).click()
   await expect(page.getByRole("heading", { name: tracks[1].artist })).toBeVisible()
-  await expect(page.getByRole("button", { name: tracks[0].title, exact: true })).toHaveCount(0)
 
   await navigation.getByRole("link", { name: "专辑" }).click()
-  await page.getByRole("button", { name: tracks[0].album, exact: true }).click()
+  await page.getByRole("combobox", { name: "选择专辑" }).click()
+  await page.getByRole("combobox", { name: "搜索专辑" }).fill(tracks[0].album)
+  await page.getByRole("option", { name: tracks[0].album, exact: true }).click()
   await expect(page.getByRole("heading", { name: tracks[0].album })).toBeVisible()
 
   await navigation.getByRole("link", { name: "歌单" }).click()
   await page.getByRole("link", { name: new RegExp(playlist.name) }).click()
-  await expect(page).toHaveURL(/\/streaming-playlist\?id=mix-7$/)
+  await expect(page).toHaveURL(/\/streaming-playlist\?id=mix-7&server=/)
   await expect(page.getByRole("heading", { name: playlist.name })).toBeVisible()
-  await expect(page.getByRole("button", { name: tracks[1].title, exact: true })).toBeVisible()
-  await page.getByRole("searchbox", { name: "搜索歌单中的歌曲" }).fill("山间")
-  await expect(page.getByRole("button", { name: tracks[1].title, exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: `播放 ${tracks[1].title}`, exact: true })).toBeVisible()
+  await page.getByRole("searchbox", { name: "筛选当前列表" }).fill("山间")
+  await expect(page.getByRole("button", { name: `播放 ${tracks[1].title}`, exact: true })).toHaveCount(0)
+  await page.getByRole("searchbox", { name: "筛选当前列表" }).fill("没有这首歌曲")
+  await expect(page.getByRole("button", { name: "播放全部", exact: true })).toBeDisabled()
+  await expect(page.getByText("没有匹配的歌曲", { exact: true })).toBeVisible()
+  await page.getByRole("searchbox", { name: "筛选当前列表" }).fill("山间")
   const playback = page.waitForResponse((response) => new URL(response.url()).pathname === "/rest/stream")
   await page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true }).click()
   expect((await playback).ok()).toBeTruthy()
@@ -113,27 +127,27 @@ test("浏览 Navidrome 曲库并播放筛选后的流媒体歌单", async ({ pag
 
   await page.reload()
   await expect(page.getByRole("heading", { name: playlist.name })).toBeVisible()
-  await expect(page.getByRole("button", { name: tracks[1].title, exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: `播放 ${tracks[1].title}`, exact: true })).toBeVisible()
 })
 
 test("保存两个服务商账号并在独立曲库之间切换", async ({ page }) => {
   await page.goto("/streaming/songs")
   await addServer(page, navidrome, "Navidrome 夹具")
-  await expect(page.getByRole("button", { name: tracks[0].title, exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true })).toBeVisible()
   await addServer(page, jellyfin, "Jellyfin 夹具", "Jellyfin")
-  await expect(page.getByRole("button", { name: "Jellyfin 试听", exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: tracks[0].title, exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "播放 Jellyfin 试听", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true })).toHaveCount(0)
 
   const switcher = page.getByRole("combobox", { name: "选择服务器" })
   await switcher.click()
   await page.getByRole("option", { name: "Navidrome 夹具" }).click()
-  await expect(page.getByRole("button", { name: tracks[0].title, exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Jellyfin 试听", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "播放 Jellyfin 试听", exact: true })).toHaveCount(0)
   await page.getByRole("button", { name: "断开连接", exact: true }).click()
   await expect(page.getByText("请选择一个服务器连接。")).toBeVisible()
   await switcher.click()
   await page.getByRole("option", { name: "Jellyfin 夹具" }).click()
-  await expect(page.getByRole("button", { name: "Jellyfin 试听", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "播放 Jellyfin 试听", exact: true })).toBeVisible()
 })
 
 test("从网络设置启用流媒体并编辑、连接和移除服务器", async ({ page }) => {
@@ -192,4 +206,79 @@ test("删除正在播放的流媒体服务器后停止播放并清除旧队列",
   await page.reload()
   await expect(player.getByRole("button", { name: "打开正在播放" })).toBeDisabled()
   expect(playbackUrls).toHaveLength(countBeforeDeletion)
+})
+
+async function seedServers(page: Page, activeServerId = "navidrome") {
+  await page.addInitScript(({ navidrome, jellyfin, activeServerId }) => {
+    if (localStorage.getItem("music-web.streaming.v1")) return
+    localStorage.setItem("music-web.streaming.v1", JSON.stringify({
+      enabled: true, activeServerId,
+      servers: [
+        { id: "navidrome", name: "Navidrome 夹具", type: "navidrome", url: navidrome, username: "listener", password: "fixture-password" },
+        { id: "jellyfin", name: "Jellyfin 夹具", type: "jellyfin", url: jellyfin, username: "listener", password: "fixture-password", accessToken: "dev-token", userId: "fixture-user" },
+      ],
+    }))
+  }, { navidrome, jellyfin, activeServerId })
+}
+
+test("歌单地址固定服务器作用域并兼容旧地址", async ({ page }) => {
+  await seedServers(page, "jellyfin")
+  let wrongServerRequests = 0
+  page.on("request", (request) => {
+    if (request.url().startsWith(jellyfin) && request.url().includes("mix-7")) wrongServerRequests += 1
+  })
+  await page.goto("/streaming-playlist?id=mix-7&server=navidrome")
+  await expect(page.getByRole("heading", { name: "流媒体歌单", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "连接 Navidrome 夹具", exact: true })).toBeVisible()
+  expect(wrongServerRequests).toBe(0)
+  await page.getByRole("button", { name: "连接 Navidrome 夹具", exact: true }).click()
+  await expect(page.getByRole("heading", { name: playlist.name })).toBeVisible()
+  await page.goto("/streaming-playlist?id=mix-7")
+  await expect(page.getByRole("heading", { name: playlist.name })).toBeVisible()
+  await page.goto("/streaming-playlist?id=mix-7&server=removed")
+  await expect(page.getByText("此歌单的服务器已不可用。", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "播放全部", exact: true })).toHaveCount(0)
+})
+
+test("歌单首次失败与空态互斥，重试保留缓存歌曲", async ({ page }) => {
+  await seedServers(page)
+  let fail = true
+  await page.route(`${navidrome}/rest/getPlaylist?*`, async (route) => {
+    if (fail) await route.fulfill({ status: 503, headers: cors })
+    else await route.fulfill({ json: { "subsonic-response": { status: "ok", playlist } }, headers: cors })
+  })
+  await page.goto("/streaming-playlist?id=mix-7&server=navidrome")
+  await expect(page.getByRole("button", { name: "重试读取歌曲" })).toBeVisible({ timeout: 20000 })
+  await expect(page.getByText("暂无歌曲", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("0 首歌曲", { exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "播放全部", exact: true })).toHaveCount(0)
+  fail = false
+  await page.getByRole("button", { name: "重试读取歌曲" }).click()
+  await expect(page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true })).toBeVisible()
+  fail = true
+  await page.getByRole("button", { name: "刷新歌单", exact: true }).click()
+  await expect(page.getByRole("button", { name: "重试读取歌曲" })).toBeVisible({ timeout: 20000 })
+  await expect(page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true })).toBeVisible()
+  await expect(page.getByText("暂无歌曲", { exact: true })).toHaveCount(0)
+})
+
+test("320px 长流媒体标题和曲目内容保持卡片内可达", async ({ page }) => {
+  await seedServers(page)
+  await page.setViewportSize({ width: 320, height: 780 })
+  const name = "无空格长歌单标题".repeat(20)
+  await page.route(`${navidrome}/rest/getPlaylists?*`, (route) => route.fulfill({
+    json: { "subsonic-response": { status: "ok", playlists: { playlist: [{ ...playlist, name, comment: name.repeat(2) }] } } }, headers: cors,
+  }))
+  await page.goto("/streaming-playlist?id=mix-7&server=navidrome")
+  const heading = page.getByRole("heading", { name, exact: true })
+  await expect(heading).toBeVisible()
+  const fits = await heading.evaluate((element) => {
+    const card = element.closest('[data-slot="card"]')!
+    const title = element.getBoundingClientRect()
+    const bounds = card.getBoundingClientRect()
+    return title.right <= bounds.right + 1 && element.scrollWidth <= element.clientWidth + 1 && card.scrollWidth <= card.clientWidth + 1
+  })
+  expect(fits).toBeTruthy()
+  await page.getByRole("searchbox", { name: "筛选当前列表" }).fill("静夜")
+  await expect(page.getByRole("button", { name: `播放 ${tracks[1].title}`, exact: true })).toBeVisible()
 })

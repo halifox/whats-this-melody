@@ -1,3 +1,5 @@
+export const metadata = { title: "歌曲百科" }
+
 import { RequireQuery } from '@/app/require-query'
 import { SongWikiPage } from '@/features/catalog/song-wiki-page'
 

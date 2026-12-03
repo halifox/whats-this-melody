@@ -1,14 +1,11 @@
 'use client'
 
-import { lazy, Suspense, useState } from "react";
-import { ChevronUp, CircleAlert, Heart, History, X } from "lucide-react";
+import { lazy, Suspense } from "react";
+import { ChevronUp, CircleAlert, Heart, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { usePreferences } from "@/features/settings/preferences";
 import { findLyricIndex } from "./lyrics";
 import { useLyricPreferences } from "./lyric-preferences";
@@ -17,7 +14,9 @@ import { useLyricClockOffset, useLyricText } from "./lyric-text";
 import { useLibrary } from "@/features/library/library-context";
 import { usePlayer } from "@/features/player/player-context";
 import { Progress, QualitySelector, QueueSheet, Transport, Volume } from "./player-controls";
-import { Artwork, TrackListItem } from "./track-display";
+import { Artwork } from "./track-display";
+import { Separator } from "@/components/ui/separator";
+import { PlayerDialogContent } from "./player-dialog";
 import { artistNames } from "./track-text";
 
 const NowPlaying = lazy(() => import("./now-playing").then((module) => ({ default: module.NowPlaying })));
@@ -40,11 +39,12 @@ export function PlayerBar() {
   const offset = useLyricClockOffset(current, outputLatency);
   const currentLyric = lines[findLyricIndex(lines, position * 1000 + offset)]?.text;
   return (
-    <footer role="contentinfo" className="relative shrink-0 border-t bg-background px-3 py-2 sm:px-6 sm:py-3" aria-label="播放器">
-      <div className="mx-auto grid max-w-screen-2xl grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-2 sm:grid-cols-[minmax(0,1fr)_minmax(220px,480px)_minmax(0,1fr)] sm:gap-x-6">
+    <footer role="contentinfo" className="relative shrink-0 bg-background" aria-label="播放器">
+      <Separator />
+      <div className="mx-auto grid max-w-screen-2xl px-3 py-2 sm:px-6 sm:py-3 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-2 sm:grid-cols-[minmax(0,1fr)_minmax(220px,480px)_minmax(0,1fr)] sm:gap-x-6">
         <div className="row-start-1 flex min-w-0 items-center gap-2">
           <Dialog>
-            <DialogTrigger data-player-open disabled={!current} aria-label="打开正在播放" render={<Button variant="ghost" className="h-auto min-w-0 justify-start gap-2 px-2 py-1 text-left" />}>
+            <DialogTrigger data-player-open disabled={!current} aria-label="打开正在播放" render={<Button variant="ghost" className="min-w-0 justify-start text-left" />}>
               <Artwork track={current} className="size-9 sm:size-10" />
               <span className="grid min-w-0 gap-0.5">
                 <span className="truncate">{current?.title ?? "尚未播放"}</span>
@@ -52,12 +52,12 @@ export function PlayerBar() {
               </span>
               {current && <ChevronUp data-icon="inline-end" className="hidden shrink-0 sm:block" />}
             </DialogTrigger>
-            <DialogContent showCloseButton={false} className="h-dvh w-screen max-w-none! gap-0 overflow-auto rounded-none! p-0">
+            <PlayerDialogContent>
               <DialogTitle className="sr-only">正在播放</DialogTitle>
               <Suspense fallback={<div role="status" aria-label="正在加载播放器" className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-8"><DialogClose data-player-close aria-label="关闭正在播放" render={<Button variant="ghost" size="icon" className="self-end" />}><X /></DialogClose><Skeleton className="h-8 w-40" /><Skeleton className="h-56 w-full" /></div>}>
                 <NowPlaying />
               </Suspense>
-            </DialogContent>
+            </PlayerDialogContent>
           </Dialog>
           <div className="hidden sm:block"><LikeCurrentTrack /></div>
         </div>
@@ -74,33 +74,4 @@ export function PlayerBar() {
       {error && <Alert variant="destructive" className="absolute bottom-full left-1/2 mb-2 w-max max-w-[90vw] -translate-x-1/2"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
     </footer>
   );
-}
-
-export function PlaybackHistory() {
-  const { history, play, enqueue, clearHistory } = usePlayer();
-  const [confirmClear, setConfirmClear] = useState(false);
-  return <section className="flex flex-col gap-5 pb-8">
-    <header className="flex items-center justify-between gap-3">
-      <h1 className="text-3xl font-semibold tracking-tight">最近播放</h1>
-      <AlertDialog open={confirmClear} onOpenChange={setConfirmClear}>
-        <AlertDialogTrigger disabled={!history.length} render={<Button variant="outline" />}>清空历史</AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>清空播放历史？</AlertDialogTitle><AlertDialogDescription>清除本设备的最近播放记录。</AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => {
-              clearHistory();
-              setConfirmClear(false);
-            }}>清空</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </header>
-    {history.length ? <ItemGroup className="gap-2">
-      {history.map((track, index) => <TrackListItem key={`${track.source ?? ""}:${track.id}:${index}`} track={track}
-        onPlay={() => { void play(track, history); }}>
-        <Button size="sm" variant="ghost" onClick={() => enqueue(track)}>加入队列</Button>
-      </TrackListItem>)}
-    </ItemGroup> : <Empty><EmptyHeader><EmptyMedia variant="icon"><History /></EmptyMedia><EmptyTitle>暂无播放记录</EmptyTitle><EmptyDescription>播放过的歌曲会显示在这里。</EmptyDescription></EmptyHeader></Empty>}
-  </section>;
 }

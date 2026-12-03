@@ -118,13 +118,13 @@ export function SleepTimer() {
                 {(field) => {
                   const invalid = field.state.meta.isTouched && !field.state.meta.isValid
                   return (
-                    <Field data-invalid={invalid}>
+                    <div className="flex flex-col gap-3">
                       <ToggleGroup aria-label="定时时长预设" variant="outline" size="sm" className="flex-wrap"
                         value={field.state.value === null ? [] : [String(field.state.value)]}
                         onValueChange={([value]) => { if (value) field.handleChange(Number(value)) }}>
                         {presets.map((preset) => <ToggleGroupItem key={preset} value={String(preset)}>{preset} 分钟</ToggleGroupItem>)}
                       </ToggleGroup>
-                      <Field orientation="horizontal">
+                      <Field orientation="horizontal" data-invalid={invalid}>
                         <FieldLabel htmlFor={lengthId}>时长（分钟）</FieldLabel>
                         <Input
                           id={lengthId}
@@ -140,9 +140,9 @@ export function SleepTimer() {
                           aria-invalid={invalid}
                           aria-describedby={invalid ? lengthId + '-error' : undefined}
                         />
+                        {invalid && <FieldError id={lengthId + '-error'} errors={field.state.meta.errors} />}
                       </Field>
-                      {invalid && <FieldError id={lengthId + '-error'} errors={field.state.meta.errors} />}
-                    </Field>
+                    </div>
                   )
                 }}
               </form.Field>

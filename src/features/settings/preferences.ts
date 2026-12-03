@@ -23,7 +23,6 @@ const preferenceObject = z.looseObject({}).catch({})
 
 const preferencesSchema = z.object({
   theme: z.enum(['system', 'light', 'dark']).catch('system'),
-  accent: z.string().catch(''),
   fontFamily: z.string().catch(''),
   sidebarCollapsed: z.boolean().catch(false),
   sidebarHidden: z.array(sidebarItemSchema).catch([]),
@@ -73,7 +72,6 @@ const preferencesSchema = z.object({
   timeFormat: z.enum(['current-total', 'remaining-total', 'current-remaining']).catch('current-total'),
   playerType: z.enum(['cover', 'record', 'fullscreen']).catch('cover'),
   playerBackgroundType: z.enum(['animation', 'blur', 'color', 'none']).catch('none'),
-  playerFollowCoverColor: z.boolean().catch(false),
   dynamicCover: z.boolean().catch(false),
   useRealIP: z.boolean().catch(false),
   realIP: z.string().catch(''),

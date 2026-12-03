@@ -1,15 +1,22 @@
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
 
-export function StatusPage({ status }: { status: 403 | 404 | 500 }) {
+export function StatusPage({ status, children }: { status: 403 | 404 | 500; children?: ReactNode }) {
   const titles = { 403: '无法打开此页面', 404: '找不到此页面', 500: '页面加载失败' }
+  const descriptions = {
+    403: '链接缺少必需参数或参数无效，请检查链接后重试。',
+    404: '此地址不存在，页面可能已移动或被移除。',
+    500: '暂时无法显示此页面，请重试或返回首页。',
+  }
   return <Empty className="min-h-[55dvh]">
     <EmptyHeader>
       <Badge variant="outline">{status}</Badge>
-      <EmptyTitle><h1>{titles[status]}</h1></EmptyTitle>
+      <h1 className="text-3xl font-semibold tracking-tight">{titles[status]}</h1>
+      <EmptyDescription>{descriptions[status]}</EmptyDescription>
     </EmptyHeader>
-    <EmptyContent><Link href="/" className={buttonVariants()}>返回首页</Link></EmptyContent>
+    <EmptyContent>{children}<Link href="/" className={buttonVariants()}>返回首页</Link></EmptyContent>
   </Empty>
 }

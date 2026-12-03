@@ -2,22 +2,23 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
 import { createParser, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs"
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxGroup, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
 import { CatalogGrid, CatalogState, CatalogNavigation, CatalogTracks, Cover, type CatalogEntry } from "./catalog-content"
+import { LoadMore } from "./catalog-pagination"
 import { catalogCover, catalogHref } from "./catalog-model"
 
-const tabs = { playlists: "歌单", toplists: "排行榜", artists: "歌手", new: "最新音乐" }
+import type { DiscoverSection } from "./catalog-routes"
+
+const tabs = { playlists: "歌单", toplists: "排行榜", artists: "歌手", new: "最新音乐" } satisfies Record<DiscoverSection, string>
 const perPage = 50
 
 const filterHistory = { history: "push", clearOnDefault: false } as const
@@ -41,25 +42,13 @@ function Filter({
   onChange: (value: string) => void
 }) {
   return (
-    <Select items={options} value={value} onValueChange={(next) => { if (next !== null) onChange(next) }}>
-      <SelectTrigger aria-label={label}><SelectValue /></SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  )
-}
-
-function LoadMore({ more, busy, failed, load }: { more: boolean; busy: boolean; failed?: boolean; load: () => unknown }) {
-  if (!more) return null
-  return (
-    <div className="flex justify-center">
-      <Button variant="outline" disabled={busy} onClick={() => void load()}>
-        {busy ? "正在加载" : failed ? "重试加载" : "加载更多"}
-      </Button>
-    </div>
+    <Combobox items={options} value={options.find((option) => option.value === value) ?? null}
+      itemToStringLabel={(item) => item.label} onValueChange={(next) => { if (next) onChange(next.value) }}>
+      <ComboboxInput aria-label={label} placeholder={label} />
+      <ComboboxContent><ComboboxEmpty>没有匹配的选项</ComboboxEmpty><ComboboxList>
+        {(item: { value: string; label: string }) => <ComboboxGroup key={item.value}><ComboboxItem value={item}>{item.label}</ComboboxItem></ComboboxGroup>}
+      </ComboboxList></ComboboxContent>
+    </Combobox>
   )
 }
 
@@ -101,6 +90,7 @@ function DiscoverPlaylists() {
         <Button variant={highQuality ? "default" : "outline"} aria-pressed={highQuality}
           onClick={() => void setFilters({ cat: "全部", hq: highQuality ? "false" : "true" })}>精品歌单</Button>
       </div>
+      <CatalogState pending={categories.isPending} error={categories.error} retry={categories.refetch}>{null}</CatalogState>
       <CatalogState pending={lists.isPending} error={lists.isError && !entries.length ? lists.error : null} empty={!entries.length} retry={lists.refetch}>
         <CatalogGrid entries={entries} kind="playlist" />
         <LoadMore more={lists.hasNextPage} busy={lists.isFetchingNextPage} failed={lists.isFetchNextPageError} load={lists.fetchNextPage} />
@@ -129,12 +119,12 @@ function DiscoverToplists() {
           <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
             {official.map((entry) => (
               <li key={entry.id} className="min-w-0">
-                <Link href={catalogHref("playlist", entry.id)} className="group block h-full rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+                <Link href={catalogHref("playlist", entry.id)} className="block h-full">
                   <Card size="sm" className="h-full">
                     <CardHeader className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
                       <Cover url={catalogCover(entry)} className="size-14 rounded-md" />
                       <div className="min-w-0">
-                        <CardTitle><h3 className="truncate group-hover:underline">{entry.name}</h3></CardTitle>
+                        <CardTitle><h3 className="truncate">{entry.name}</h3></CardTitle>
                         {entry.updateFrequency && <Badge variant="secondary">{entry.updateFrequency}</Badge>}
                       </div>
                     </CardHeader>
@@ -266,18 +256,15 @@ function DiscoverNewMusic() {
 
 const views = { playlists: DiscoverPlaylists, toplists: DiscoverToplists, artists: DiscoverArtists, new: DiscoverNewMusic }
 
-export function DiscoverPage() {
-  const pathname = usePathname()
-  const segment = pathname.split("/")[2]
-  const View = Object.hasOwn(views, segment) ? views[segment as keyof typeof views] : DiscoverPlaylists
+export function DiscoverPage({ section = "playlists" }: { section?: keyof typeof views }) {
+  const View = views[section]
 
   return (
     <section className="flex flex-col gap-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+      <header className="flex flex-col gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">发现音乐</h1>
         <CatalogNavigation root="/discover" tabs={tabs} />
       </header>
-      <Separator />
       <View />
     </section>
   )

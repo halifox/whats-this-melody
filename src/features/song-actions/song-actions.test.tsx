@@ -8,7 +8,7 @@ import { afterEach, expect, test, vi } from "vitest"
 
 import type { PlayerTrack } from "@/features/player/player-context"
 import { BatchSongActions, SongActions } from "."
-import { tracksToCsv } from "./song-action-data"
+import { tracksToCsv } from "./batch-song-actions"
 
 const player = vi.hoisted(() => ({ play: vi.fn(), playNext: vi.fn(), enqueue: vi.fn() }))
 vi.mock("@/features/player/player-context", () => ({ usePlayer: () => player }))
@@ -68,4 +68,20 @@ test("selects the filtered songs, preserves selections across filters, and passe
 test("exports CSV with BOM, escaped quotes, duration and inert spreadsheet formulas", () => {
   const csv = tracksToCsv([{ ...first, title: '=1+2', album: { name: 'Some "Quotes", Vol. 2' } }])
   expect(csv).toBe('\uFEFF"标题","歌手","专辑","时长"\r\n"\'=1+2","小提琴","Some ""Quotes"", Vol. 2","01:01"')
+})
+
+
+test("removal requires confirmation and cancellation preserves the song", async () => {
+  const user = userEvent.setup()
+  const remove = vi.fn().mockResolvedValue(undefined)
+  render(<MemoryNavigation><SongActions track={first} onRemoveFromPlaylist={remove} /></MemoryNavigation>)
+  await user.click(screen.getByRole("button", { name: "雨 的操作" }))
+  await user.click(await screen.findByRole("menuitem", { name: "从当前列表移除" }))
+  expect(remove).not.toHaveBeenCalled()
+  await user.click(screen.getByRole("button", { name: "取消" }))
+  expect(remove).not.toHaveBeenCalled()
+  await user.click(screen.getByRole("button", { name: "雨 的操作" }))
+  await user.click(await screen.findByRole("menuitem", { name: "从当前列表移除" }))
+  await user.click(screen.getByRole("button", { name: "移除 1 首歌曲" }))
+  expect(remove).toHaveBeenCalledWith([first])
 })

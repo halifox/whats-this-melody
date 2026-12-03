@@ -1,3 +1,5 @@
+export const metadata = { title: '评论' }
+
 import { RequireQuery } from '@/app/require-query'
 import { CommentPage } from '@/features/media/comments'
 

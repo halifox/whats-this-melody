@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { acceptFirstRun, hasAcceptedFirstRun } from "./acceptance"
+import { FIRST_RUN_STORAGE_KEY, FIRST_RUN_VERSION } from "./acceptance"
 
 const sections = [
   {
@@ -28,6 +28,14 @@ const sections = [
     description: <>网页功能参考 <a href="https://github.com/ITManCHINA/SPlayer-Server" target="_blank" rel="noreferrer">ITManCHINA/SPlayer-Server</a>。</>,
   },
 ]
+
+function hasAcceptedFirstRun() {
+  try { return window.localStorage.getItem(FIRST_RUN_STORAGE_KEY) === FIRST_RUN_VERSION } catch { return false }
+}
+
+function acceptFirstRun() {
+  try { window.localStorage.setItem(FIRST_RUN_STORAGE_KEY, FIRST_RUN_VERSION) } catch { /* Acceptance remains valid for this page. */ }
+}
 
 export function FirstRunDialog() {
   const [accepted, setAccepted] = useState(hasAcceptedFirstRun)
@@ -56,7 +64,7 @@ export function FirstRunDialog() {
         <ScrollArea className="h-[min(38dvh,13rem)]">
           <ItemGroup className="gap-2 pe-4">
             {sections.map(({ title, icon: Icon, description }) => (
-              <Item key={title} variant="outline" size="sm" className="items-start">
+              <Item role="listitem" key={title} variant="outline" size="sm" className="items-start">
                 <ItemMedia variant="icon"><Icon aria-hidden="true" /></ItemMedia>
                 <ItemContent>
                   <ItemTitle>{title}</ItemTitle>
@@ -64,8 +72,8 @@ export function FirstRunDialog() {
                 </ItemContent>
               </Item>
             ))}
-            <p ref={setEndMarker} tabIndex={-1} className="text-sm text-muted-foreground">说明结束。</p>
           </ItemGroup>
+          <p ref={setEndMarker} tabIndex={-1} className="text-sm text-muted-foreground">说明结束。</p>
         </ScrollArea>
         <DialogFooter>
           <Button ref={jumpButton} variant="outline" onClick={() => {

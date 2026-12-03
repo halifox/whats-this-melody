@@ -1,5 +1,4 @@
-import { neteaseAxios as axios } from "@/lib/browser-http"
-import { secureMediaUrl, type NeteaseSong } from "@/lib/netease"
+import { secureMediaUrl } from "@/lib/netease"
 
 export interface CatalogEntry {
   id: number | string
@@ -32,14 +31,4 @@ export function catalogHref(kind: CatalogKind, id: number | string) {
   const query = new URLSearchParams({ id: String(id) })
   if (kind === "video") query.set("type", "mv")
   return `/${kind}?${query}`
-}
-
-export async function songDetails(ids: (number | string)[], signal?: AbortSignal) {
-  if (!ids.length) return []
-  const { data: response } = await axios.post<{ songs?: NeteaseSong[] }>(
-    "/song/detail",
-    new URLSearchParams({ ids: ids.join(",") }),
-    { params: { timestamp: Date.now() }, signal, netease: { checkCode: "catalog" } },
-  )
-  return response.songs ?? []
 }

@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { neteaseAxios as axios } from "@/lib/browser-http"
@@ -99,7 +99,7 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
         {qr.key ? <QRCodeSVG className="rounded-md" value={`https://music.163.com/login?codekey=${qr.key}`} size={176} marginSize={4}
           title="网易云音乐登录二维码" /> : !qr.error && <Skeleton className="size-44" />}
         {qr.error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{qr.error}</AlertDescription></Alert>
-          : <p className="text-muted-foreground" role="status">{qr.key ? qrTips[qr.status] : "正在获取二维码…"}</p>}
+          : <Alert role="status"><AlertDescription>{qr.key ? qrTips[qr.status] : "正在获取二维码…"}</AlertDescription></Alert>}
         {qr.status === 802 && qr.nickname && <p>{qr.nickname}</p>}
       </CardContent>
       <CardFooter className="justify-center">
@@ -116,9 +116,9 @@ interface CountryGroup {
   countryList: { zh: string; code: string | number }[]
 }
 
-const phoneError = "请输入有效的手机号和验证码"
+const phoneError = "请输入有效的手机号"
 const phoneNumberSchema = z.string().regex(/^\d{5,15}$/, phoneError)
-const captchaSchema = z.string().regex(/^\d{4,8}$/, phoneError)
+const captchaSchema = z.string().regex(/^\d{4,8}$/, "请输入 4–8 位数字验证码")
 
 function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
   const [remaining, setRemaining] = useState(0)
@@ -202,25 +202,23 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
             <FieldLabel htmlFor="library-phone">手机号</FieldLabel>
             <div className="flex gap-2">
               <form.Field name="ctcode">
-                {(countryField) => <Select items={countryOptions} name={countryField.name} value={countryField.state.value} onValueChange={(value) => {
-                  if (value) countryField.handleChange(value)
-                }}>
-                  <SelectTrigger aria-label="国家或地区区号" className="max-w-40" onBlur={countryField.handleBlur}>
-                    <SelectValue>+{countryField.state.value}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent alignItemWithTrigger={false}>
-                    {!(countries?.data?.length) && <SelectGroup><SelectItem value="86">中国 (+86)</SelectItem></SelectGroup>}
-                    {countries?.data?.map((group) => <SelectGroup key={group.label}>
-                      <SelectLabel>{group.label}</SelectLabel>
-                      {group.countryList.map((country) => <SelectItem key={country.zh} value={String(country.code)}>{country.zh} (+{country.code})</SelectItem>)}
-                    </SelectGroup>)}
-                  </SelectContent>
-                </Select>}
+                {(countryField) => <Combobox items={countryOptions}
+                  value={countryOptions.find((item) => item.value === countryField.state.value) ?? null}
+                  itemToStringValue={(item) => item.label}
+                  isItemEqualToValue={(left, right) => left.value === right.value}
+                  onValueChange={(item) => { if (item) countryField.handleChange(item.value) }}>
+                  <ComboboxInput aria-label="国家或地区区号" className="max-w-44" onBlur={countryField.handleBlur} />
+                  <ComboboxContent>
+                    <ComboboxEmpty>未找到国家或地区</ComboboxEmpty>
+                    <ComboboxList>{(item) => <ComboboxItem key={item.value} value={item}>{item.label}</ComboboxItem>}</ComboboxList>
+                  </ComboboxContent>
+                </Combobox>}
               </form.Field>
               <Input id="library-phone" name={field.name} type="tel" autoComplete="tel-national" value={field.state.value}
                 onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.target.value.trim())}
                 aria-invalid={!field.state.meta.isValid} aria-describedby={!field.state.meta.isValid ? "library-phone-error" : undefined} required />
             </div>
+            <FieldError id="library-phone-error" errors={field.state.meta.errors} />
           </Field>}
         </form.Field>
         <form.Field name="captcha" validators={{ onSubmit: captchaSchema }}>
@@ -229,7 +227,7 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
             <InputGroup>
               <InputGroupInput id="library-captcha" name={field.name} inputMode="numeric" autoComplete="one-time-code" value={field.state.value}
                 onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.target.value.trim())}
-                aria-invalid={!field.state.meta.isValid} aria-describedby={!field.state.meta.isValid ? "library-phone-error" : undefined} required />
+                aria-invalid={!field.state.meta.isValid} aria-describedby={!field.state.meta.isValid ? "library-captcha-error" : undefined} required />
               <InputGroupAddon align="inline-end">
                 <form.Subscribe selector={(state) => state.isSubmitting}>
                   {(submitting) => <InputGroupButton disabled={sending || submitting || remaining > 0} onClick={() => void sendCaptcha()}>
@@ -239,11 +237,9 @@ function PhoneLogin({ onLogin }: { onLogin: SaveLogin }) {
                 </form.Subscribe>
               </InputGroupAddon>
             </InputGroup>
+            <FieldError id="library-captcha-error" errors={field.state.meta.errors} />
           </Field>}
         </form.Field>
-        <form.Subscribe selector={(state) => state.fieldMeta.phone?.errors[0] ?? state.fieldMeta.captcha?.errors[0]}>
-          {(error) => <FieldError id="library-phone-error" errors={error ? [error] : undefined} />}
-        </form.Subscribe>
         {message && (message === "验证码已发送"
           ? <FieldDescription role="status">{message}</FieldDescription>
           : <Alert variant="destructive"><CircleAlert /><AlertDescription>{message}</AlertDescription></Alert>)}
@@ -295,7 +291,7 @@ function ManualLogin({ mode, onLogin }: { mode: "uid" | "cookie"; onLogin: SaveL
             const fieldProps = {
               id: "library-manual",
               name: field.name,
-              "aria-invalid": !field.state.meta.isValid || !!error,
+              "aria-invalid": !field.state.meta.isValid,
               "aria-describedby": "library-manual-description library-manual-error",
               value: field.state.value,
               onBlur: field.handleBlur,
@@ -308,11 +304,12 @@ function ManualLogin({ mode, onLogin }: { mode: "uid" | "cookie"; onLogin: SaveL
                 ? <Input {...fieldProps} inputMode="numeric" />
                 : <Textarea {...fieldProps} autoComplete="off" spellCheck={false} />}
               <FieldDescription id="library-manual-description">{mode === "uid" ? "使用用户 ID 浏览公开歌单。" : "粘贴包含 MUSIC_U 的 Cookie。"}</FieldDescription>
-              <FieldError id="library-manual-error" errors={field.state.meta.errors}>{error}</FieldError>
+              <FieldError id="library-manual-error" errors={field.state.meta.errors} />
             </Field>
           }}
         </form.Field>
       </FieldGroup>
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(submitting) => <Button disabled={submitting} type="submit">{submitting && <Spinner data-icon="inline-start" />}登录</Button>}
       </form.Subscribe>
@@ -336,9 +333,10 @@ export function LoginDialog({ adding, onClose, onLogin }: { adding: boolean; onC
             {!adding && <TabsTrigger value="uid">UID</TabsTrigger>}
             <TabsTrigger value="cookie">Cookie</TabsTrigger>
           </TabsList>
-          {mode === "qr" && <TabsContent value="qr" className="mt-3"><QRLogin onLogin={onLogin} /></TabsContent>}
-          {mode === "phone" && <TabsContent value="phone" className="mt-3"><PhoneLogin onLogin={onLogin} /></TabsContent>}
-          {(mode === "uid" || mode === "cookie") && <TabsContent key={mode} value={mode} className="mt-3"><ManualLogin mode={mode} onLogin={onLogin} /></TabsContent>}
+          <TabsContent value="qr" keepMounted className="mt-3">{mode === "qr" && <QRLogin onLogin={onLogin} />}</TabsContent>
+          <TabsContent value="phone" keepMounted className="mt-3">{mode === "phone" && <PhoneLogin onLogin={onLogin} />}</TabsContent>
+          {!adding && <TabsContent value="uid" keepMounted className="mt-3">{mode === "uid" && <ManualLogin mode="uid" onLogin={onLogin} />}</TabsContent>}
+          <TabsContent value="cookie" keepMounted className="mt-3">{mode === "cookie" && <ManualLogin mode="cookie" onLogin={onLogin} />}</TabsContent>
         </Tabs>
       </DialogContent>
     </Dialog>

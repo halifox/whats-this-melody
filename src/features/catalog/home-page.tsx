@@ -109,14 +109,21 @@ export function HomePage() {
 
   return (
     <div className="flex flex-col gap-6">
+      {!showHomeGreeting && <h1 className="sr-only">首页</h1>}
       {showHomeGreeting && (
         <header>
-          <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">{greeting}{profile ? `，${profile.name}` : ""}</h1>
+          <h1 className="[overflow-wrap:anywhere] text-3xl font-semibold tracking-tight sm:text-4xl">{greeting}{profile ? `，${profile.name}` : ""}</h1>
         </header>
       )}
       <div className={cn("grid gap-6", profile && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
+
+        <div className="flex min-w-0 flex-col gap-7">
+          {homePageSections.filter(({ visible, key }) => visible && Object.hasOwn(home, key)).map(({ key }) => (
+            <HomeRecommendations key={key} section={key} />
+          ))}
+        </div>
         {profile && (
-          <nav aria-labelledby="home-library-title" className="xl:order-last">
+          <nav aria-labelledby="home-library-title">
             <Card>
               <CardHeader><CardTitle><h2 id="home-library-title">我的音乐</h2></CardTitle></CardHeader>
               <CardContent className="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
@@ -128,18 +135,13 @@ export function HomePage() {
                   <Item key={href} variant="muted" size="sm" render={<Link href={href} />}>
                     <ItemMedia variant="icon"><Icon aria-hidden /></ItemMedia>
                     <ItemContent><ItemTitle>{label}</ItemTitle></ItemContent>
-                    <ItemActions><ChevronRightIcon className="size-4" aria-hidden /></ItemActions>
+                    <ItemActions><ChevronRightIcon aria-hidden /></ItemActions>
                   </Item>
                 ))}
               </CardContent>
             </Card>
           </nav>
         )}
-        <div className="flex min-w-0 flex-col gap-7">
-          {homePageSections.filter(({ visible, key }) => visible && Object.hasOwn(home, key)).map(({ key }) => (
-            <HomeRecommendations key={key} section={key} />
-          ))}
-        </div>
       </div>
     </div>
   )

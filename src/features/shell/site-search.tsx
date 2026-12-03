@@ -6,8 +6,10 @@ import { createSerializer, parseAsString, useQueryState } from 'nuqs'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { Button } from '@/components/ui/button'
-import { Combobox, ComboboxCollection, ComboboxContent, ComboboxGroup, ComboboxInput, ComboboxItem, ComboboxLabel, ComboboxList, ComboboxSeparator } from '@/components/ui/combobox'
-import { InputGroupAddon, InputGroupButton } from '@/components/ui/input-group'
+import { Autocomplete } from '@base-ui/react/autocomplete'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Spinner } from '@/components/ui/spinner'
+import { InputGroup, InputGroupInput, InputGroupAddon, InputGroupButton } from '@/components/ui/input-group'
 import { Kbd } from '@/components/ui/kbd'
 import { usePreferences } from '@/features/settings/preferences'
 import { neteaseAxios as axios } from '@/lib/browser-http'
@@ -46,7 +48,7 @@ onLocalStorageChange(historyKey, useSearchHistory.persist.rehydrate)
 const keywordParser = parseAsString.withDefault('')
 const serializeSearch = createSerializer({ keyword: keywordParser })
 
-type SearchOption = { label: string; value: string; action: 'suggestion' | 'history' | 'hot' | 'clear'; rank?: number }
+type SearchOption = { label: string; value: string; action: 'suggestion' | 'history' | 'hot'; rank?: number }
 type SearchGroup = { value: string; items: SearchOption[] }
 
 export function SiteSearch() {
@@ -67,6 +69,7 @@ export function SiteSearch() {
   const [lastSync, setLastSync] = useState({ key: syncKey, keyword })
   const field = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const historyAction = useRef<HTMLButtonElement>(null)
 
   if (lastSync.key !== syncKey || lastSync.keyword !== keyword) {
     setLastSync({ key: syncKey, keyword })
@@ -115,7 +118,6 @@ export function SiteSearch() {
       value: '最近搜索',
       items: [
         ...history.map((term): SearchOption => ({ label: term, value: term, action: 'history' })),
-        { label: '清除搜索历史', value: 'clear-history', action: 'clear' },
       ],
     })
   }
@@ -141,32 +143,32 @@ export function SiteSearch() {
         if (preferences.searchInputBehavior === 'clear') setInput('')
         else if (preferences.searchInputBehavior === 'sync') setInput(keyword)
       }}>
-      <Combobox<SearchOption> items={groups} filter={null} value={null} inputValue={input} openOnInputClick
-        open={focused && !dismissed && groups.length > 0} highlightItemOnHover={false}
+      <Autocomplete.Root items={groups} filter={null} value={input} openOnInputClick
+        open={focused && !dismissed && (groups.length > 0 || (typed ? preferences.enableSearchKeyword : preferences.showHotSearch))} highlightItemOnHover={false}
         onOpenChange={(open, details) => {
-          if (open || details.reason === 'escape-key' || details.reason === 'focus-out' || details.reason === 'outside-press') {
-            setDismissed(!open)
-          }
+          if (open || ['escape-key', 'focus-out', 'outside-press'].includes(details.reason)) setDismissed(!open)
         }}
-        onInputValueChange={(value, details) => {
+        onValueChange={(value, details) => {
+          if (details.reason === 'item-press') { submitSearch(value); return }
           if (details.reason !== 'input-change') return
           setInput(value)
           setDismissed(false)
-        }}
-        onValueChange={(option, details) => {
-          if (!option) return
-          if (option.action === 'clear') {
-            details.cancel()
-            clearHistory()
-          } else submitSearch(option.value)
         }}>
-        <ComboboxInput ref={field} aria-label="搜索音乐" showTrigger={false} autoComplete="off" spellCheck={false}
+        <InputGroup>
+        <Autocomplete.Input render={<InputGroupInput />} ref={field} aria-label="搜索音乐" autoComplete="off" spellCheck={false}
           placeholder={defaultKeyword?.showKeyword || '搜索歌曲、歌手或播客'} data-shell-search
+          onKeyDown={(event) => {
+            // The typeable popup keeps option navigation on the input; its separate action needs a Tab entry.
+            if (event.key === 'Tab' && !event.shiftKey && !input && !dismissed && historyAction.current) {
+              event.preventDefault()
+              historyAction.current.focus()
+            }
+          }}
           onFocus={() => {
             if (preferences.searchInputBehavior === 'sync' && !focused) setInput(keyword)
             setFocused(true)
             setDismissed(false)
-          }}>
+          }} />
           <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
           <InputGroupAddon align="inline-end" className="hidden sm:flex">
             {input ? <InputGroupButton variant="ghost" size="icon-xs" aria-label="清空搜索" onFocus={() => setDismissed(true)} onClick={() => {
@@ -176,31 +178,42 @@ export function SiteSearch() {
             }}><X aria-hidden="true" /></InputGroupButton>
               : <Kbd>/</Kbd>}
           </InputGroupAddon>
-        </ComboboxInput>
-        <ComboboxContent ref={panel}>
-          <ComboboxList aria-label="搜索建议">
+        </InputGroup>
+        <Autocomplete.Portal>
+        <Autocomplete.Positioner sideOffset={6} align="start" className="isolate z-50">
+        <Autocomplete.Popup ref={panel} className="max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10">
+          {((typed && preferences.enableSearchKeyword && (typed !== debounced || suggestions.isFetching)) || (!typed && preferences.showHotSearch && hot.isPending)) && <Autocomplete.Status className="flex items-center gap-2 p-3"><Spinner />正在加载{typed ? '搜索建议' : '热搜榜'}…</Autocomplete.Status>}
+          {(typed ? suggestions.isError && typed === debounced : preferences.showHotSearch && hot.isError) && <Alert variant="destructive"><AlertDescription>{typed ? '搜索建议' : '热搜榜'}加载失败。<Button type="button" variant="outline" size="sm" onClick={() => void (typed ? suggestions : hot).refetch()}>重试</Button></AlertDescription></Alert>}
+          {(typed ? typed === debounced && suggestions.isSuccess && !suggestionTerms.length : preferences.showHotSearch && hot.isSuccess && !hotTerms.length) && <Autocomplete.Status className="p-3 text-sm text-muted-foreground">{typed ? '暂无搜索建议，可直接按 Enter 搜索。' : '暂无热搜。'}</Autocomplete.Status>}
+          <Autocomplete.List className="p-1" aria-label="搜索建议">
             {(group: SearchGroup, index: number) => (
-              <ComboboxGroup key={group.value} items={group.items}>
-                {index > 0 && <ComboboxSeparator />}
-                <ComboboxLabel>{group.value}</ComboboxLabel>
-                <ComboboxCollection>
+              <Autocomplete.Group key={group.value} items={group.items}>
+                {index > 0 && <Autocomplete.Separator />}
+                <Autocomplete.GroupLabel className="px-2 py-1.5 text-xs text-muted-foreground">{group.value}</Autocomplete.GroupLabel>
+                <Autocomplete.Collection>
                   {(option: SearchOption) => (
-                    <ComboboxItem key={`${option.action}:${option.value}`} value={option}>
+                    <Autocomplete.Item className="relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0" key={`${option.action}:${option.value}`} value={option}>
                       {option.action === 'history' && <Clock3 aria-hidden="true" />}
                       {option.action === 'suggestion' && <Search aria-hidden="true" />}
-                      {option.action === 'clear' && <Trash2 aria-hidden="true" />}
                       {option.rank && <span aria-hidden="true" className="w-5 text-center tabular-nums">{option.rank}</span>}
                       <span className="truncate">{option.label}</span>
                       {option.rank && option.rank <= 3 && <TrendingUp aria-hidden="true" className="ml-auto" />}
-                    </ComboboxItem>
+                    </Autocomplete.Item>
                   )}
-                </ComboboxCollection>
-              </ComboboxGroup>
+                </Autocomplete.Collection>
+              </Autocomplete.Group>
             )}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>
-      {/* The combobox adds a form input for its selected value. */}
+          </Autocomplete.List>
+        {!typed && preferences.showSearchHistory && history.length > 0 && <Button ref={historyAction} type="button" variant="ghost" size="sm" className="m-1" onKeyDown={(event) => {
+          if (event.key === 'Tab' && event.shiftKey) {
+            event.preventDefault()
+            field.current?.focus()
+          }
+        }} onClick={() => { clearHistory(); field.current?.focus() }}><Trash2 data-icon="inline-start" />清除搜索历史</Button>}
+        </Autocomplete.Popup>
+        </Autocomplete.Positioner>
+        </Autocomplete.Portal>
+      </Autocomplete.Root>
       <Button type="submit" hidden>搜索</Button>
     </form>
   )

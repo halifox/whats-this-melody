@@ -10,7 +10,7 @@ const track = { id, name: title, ar: [{ id: 511, name: '验收歌手' }], dt: to
 test('mobile now playing opens the queue and seeks via converted and translated official lyrics after TTML fallback', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => {
-    localStorage.setItem('music.preferences', JSON.stringify({ disableAiAudio: true }))
+    localStorage.setItem('music.preferences', JSON.stringify({ disableAiAudio: true, accent: '#ffffff', playerFollowCoverColor: true }))
     localStorage.setItem('music.lyrics', JSON.stringify({ traditional: 'traditional' }))
     const observedAudio: HTMLAudioElement[] = []
     Reflect.set(window, 'nowPlayingAudio', observedAudio)
@@ -53,6 +53,12 @@ test('mobile now playing opens the queue and seeks via converted and translated 
 
   const nowPlaying = page.getByRole('dialog', { name: '正在播放' })
   await expect(nowPlaying).toBeVisible()
+  const dimensions = await nowPlaying.evaluate((element) => ({ width: element.clientWidth, scrollWidth: element.scrollWidth, height: element.clientHeight }))
+  expect(dimensions.width).toBe(390)
+  expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width)
+  expect(dimensions.height).toBe(844)
+  await expect(nowPlaying.getByRole('tablist', { name: '正在播放内容' })).toBeVisible()
+  expect(await nowPlaying.evaluate((element) => ['--primary', '--primary-foreground'].map((name) => (element.querySelector('[style]') as HTMLElement | null)?.style.getPropertyValue(name) ?? ''))).toEqual(['', ''])
   const firstLine = nowPlaying.getByRole('button', { name: '第一句 First line' })
   const secondLine = nowPlaying.getByRole('button', { name: '第二句音樂 Second line' })
   await expect(firstLine).toHaveAttribute('aria-current', 'true')
@@ -72,6 +78,7 @@ test('mobile now playing opens the queue and seeks via converted and translated 
   await page.keyboard.press('Escape')
   await expect(queue).toHaveCount(0)
   await expect(nowPlaying).toBeVisible()
+  await expect(nowPlaying.getByRole('button', { name: '播放队列' })).toBeFocused()
 
   await nowPlaying.getByRole('combobox', { name: '播放音质' }).click()
   await expect(page.getByRole('option', { name: '杜比全景声' })).toBeVisible()

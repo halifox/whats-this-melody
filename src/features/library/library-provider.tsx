@@ -6,7 +6,7 @@ import { toast } from "@/components/ui/toast"
 import { NeteaseHttpError, setNeteaseCookie } from "@/lib/netease"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { AddToPlaylistDialog } from "./playlist-dialogs"
-import { LibraryContext } from "./library-context"
+import { LibraryContext, type NoticeType } from "./library-context"
 import { LoginDialog } from "./login-dialog"
 import { LibrarySessionExpiredError, libraryAccountsKey, librarySessionKey, readSavedAccounts, readStoredSession,
   restoreSession, storeAccounts, storeSession, type AccountSession, type LibrarySession } from "./library-session"
@@ -49,9 +49,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [isRestoring, setRestoring] = useState(() => !!readStoredSession())
   const [loginMode, setLoginMode] = useState<"login" | "add" | null>(null)
   const [notice, setNoticeText] = useState("")
-  const showNotice = useCallback((message: string) => {
+  const showNotice = useCallback((message: string, type: NoticeType = "info") => {
     setNoticeText(message)
-    toast.add({ title: message, timeout: 4500 })
+    toast.add({ title: message, type, timeout: 4500 })
   }, [])
   const [addTracks, setAddTracks] = useState<readonly PlayerTrack[] | null>(null)
   const pendingLikes = useRef(new Set<string>())
@@ -118,7 +118,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const isExpired = error instanceof LibrarySessionExpiredError
         || error instanceof NeteaseHttpError && [301, 401, 403].includes(error.status)
       if (!isExpired) {
-        showNotice(error instanceof NeteaseHttpError ? error.message : "暂时无法验证登录状态，请检查网络")
+        showNotice(error instanceof NeteaseHttpError ? error.message : "暂时无法验证登录状态，请检查网络", "error")
         return
       }
       const stored = readStoredSession()
@@ -127,7 +127,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         return
       }
       if (await applySession(null, true)) {
-        showNotice("登录已过期，请重新登录")
+        showNotice("登录已过期，请重新登录", "warning")
         setLoginMode("login")
       }
     }).finally(() => {
@@ -154,7 +154,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   async function activate(next: LibrarySession) {
     if (!(await applySession(next, true))) return
     if (next.mode !== "uid") remember(next)
-    showNotice("登录成功")
+    showNotice("登录成功", "success")
   }
 
   async function logout() {
@@ -168,7 +168,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       }).catch(() => {})
     }
     router.push("/")
-    showNotice("已退出登录")
+    showNotice("已退出登录", "success")
   }
 
   async function switchAccount(account: AccountSession) {
@@ -183,7 +183,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       await activate(next)
       router.push("/")
     } catch (error) {
-      if (!controller.signal.aborted) showNotice(error instanceof Error ? error.message : "切换账号失败")
+      if (!controller.signal.aborted) showNotice(error instanceof Error ? error.message : "切换账号失败", "error")
     } finally {
       if (!controller.signal.aborted) setRestoring(false)
     }
@@ -193,7 +193,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     const updated = readSavedAccounts().filter((account) => account.profile.id !== id)
     storeAccounts(updated)
     setAccounts(updated)
-    showNotice("账号已移除")
+    showNotice("账号已移除", "success")
   }
 
   function getActiveAccount() {
@@ -204,7 +204,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   function requireAccount() {
     if (getActiveAccount()) return true
-    if (session?.mode === "uid") showNotice("UID 登录仅支持浏览公开歌单")
+    if (session?.mode === "uid") showNotice("UID 登录仅支持浏览公开歌单", "info")
     else if (!isRestoring && !session) setLoginMode("login")
     return false
   }
@@ -234,9 +234,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       })
       await queryClient.invalidateQueries({ queryKey: ["library", account.profile.id], predicate: ({ queryKey }) =>
         ["likedTracks", "playlists"].includes(String(queryKey[3])) })
-      showNotice(like ? "已添加到我喜欢的音乐" : "已取消喜欢")
+      showNotice(like ? "已添加到我喜欢的音乐" : "已取消喜欢", "success")
     } catch (error) {
-      if (sameSession(account, active.current)) showNotice(error instanceof Error ? error.message : "更新喜欢状态失败")
+      if (sameSession(account, active.current)) showNotice(error instanceof Error ? error.message : "更新喜欢状态失败", "error")
     } finally {
       pendingLikes.current.delete(key)
     }
@@ -249,7 +249,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       openAddToPlaylist: (tracks) => {
         if (!requireAccount()) return
         const supported = tracks.filter((track) => track.source === "netease")
-        if (!supported.length) showNotice("请选择网易云音乐歌曲")
+        if (!supported.length) showNotice("请选择网易云音乐歌曲", "info")
         else setAddTracks(supported)
       },
       openLogin: (add = false) => setLoginMode(add ? "add" : "login"), showNotice,

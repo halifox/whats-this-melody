@@ -9,9 +9,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { PlayerTrack } from "@/features/player/engine/player"
@@ -20,15 +19,18 @@ import { songLevels, usePreferences } from "@/features/settings/preferences"
 import { CategoryNavigation } from "@/features/shell/category-navigation"
 import { BatchSongActions, SongActions } from "@/features/song-actions"
 import type { TrackCallback } from "@/features/song-actions/song-actions"
+import { resolveStreamingArtwork } from "@/features/streaming/servers"
+import { formatTime } from "@/features/now-playing/track-text"
 import { catalogCover, catalogHref, type CatalogEntry, type CatalogKind } from "./catalog-model"
 
 export type { CatalogEntry, CatalogKind } from "./catalog-model"
 
 export function Cover({ url, className }: { url?: string; className?: string }) {
+  const [failedUrl, setFailedUrl] = useState<string>()
   return (
     <div className={cn("grid shrink-0 place-items-center overflow-hidden bg-muted text-muted-foreground", className)}>
-      {url
-        ? <img alt="" src={url} className="size-full object-cover" loading="lazy" />
+      {url && failedUrl !== url
+        ? <img alt="" src={url} className="size-full object-cover" loading="lazy" decoding="async" onError={() => setFailedUrl(url)} />
         : <Disc3Icon className="size-1/3 opacity-40" aria-hidden />}
     </div>
   )
@@ -44,8 +46,8 @@ export function ArtistAvatar({ url, className }: { url?: string; className?: str
 }
 
 export function CatalogGrid({
-  entries, kind, shelf = false,
-}: { entries: CatalogEntry[]; kind: CatalogKind; shelf?: boolean }) {
+  entries, kind, shelf = false, href,
+}: { entries: CatalogEntry[]; kind: CatalogKind; shelf?: boolean; href?: (entry: CatalogEntry) => string }) {
   const results = (
     <ul className={cn(
       "gap-3",
@@ -58,7 +60,7 @@ export function CatalogGrid({
 
         return (
           <li key={entry.id} className={cn("min-w-0", shelf && (kind === "video" ? "w-56" : "w-40"))}>
-            <Link href={catalogHref(kind, entry.id)} className="group block h-full rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+            <Link href={href ? href(entry) : catalogHref(kind, entry.id)} className="block h-full">
               <Card size="sm" className="h-full">
                 <CardContent>
                   {kind === "artist"
@@ -67,7 +69,7 @@ export function CatalogGrid({
                 </CardContent>
                 <CardHeader>
                   <CardTitle className="truncate">
-                    <span title={entry.name} className="group-hover:underline">{entry.name}</span>
+                    <span title={entry.name} >{entry.name}</span>
                   </CardTitle>
                   {description && <CardDescription className="truncate">{description}</CardDescription>}
                 </CardHeader>
@@ -80,10 +82,9 @@ export function CatalogGrid({
   )
 
   return shelf ? (
-    <ScrollArea className="min-w-0 max-w-full">
+    <div role="region" aria-label="横向浏览推荐内容" tabIndex={0} className="min-w-0 max-w-full overflow-x-auto">
       {results}
-      <ScrollBar orientation="horizontal" />
-    </ScrollArea>
+    </div>
   ) : results
 }
 
@@ -140,22 +141,20 @@ export function CatalogState({
   return children
 }
 
-function formatTime(seconds: number) {
-  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`
-}
-
 export function CatalogTracks({
   tracks,
   showPlayAll = true,
   onRemoveFromPlaylist,
   trackActions,
   filterable = false,
+  pageSize = 120,
 }: {
   tracks: (PlayerTrack & { catalogQuality?: string; catalogNonAiQuality?: string })[]
   showPlayAll?: boolean
   onRemoveFromPlaylist?: TrackCallback
   trackActions?: (track: PlayerTrack) => ReactNode
   filterable?: boolean
+  pageSize?: number
 }) {
   const { play, enqueue } = usePlayer()
   const { showSongAlbum, showSongArtist, showSongDuration, showSongOperations, showSongQuality, hideBracketedContent, disableAiAudio } = usePreferences()
@@ -165,6 +164,9 @@ export function CatalogTracks({
     ? tracks.filter((track) => [track.title, track.album?.name, ...(track.aliases ?? []), ...track.artists.map((artist) => artist.name)]
       .some((value) => value?.toLocaleLowerCase().includes(keyword)))
     : tracks
+  const [display, setDisplay] = useState({ keyword: "", count: pageSize })
+  const displayedCount = display.keyword === keyword ? display.count : pageSize
+  const displayed = visible.slice(0, displayedCount)
   const first = visible[0]
   const label = (value: string) => hideBracketedContent ? value.replace(/\([^()]*\)|（[^（）]*）|\[[^\]]*\]|【[^【】]*】/g, "").trim() || value : value
 
@@ -172,8 +174,8 @@ export function CatalogTracks({
     <div className="flex flex-col gap-3">
       {(filterable || (first && (showPlayAll || showSongOperations))) && (
         <div className="flex flex-wrap items-center gap-2">
-          {first && showPlayAll && <Button onClick={() => void play(first, visible)}><PlayIcon data-icon="inline-start" /> 播放全部</Button>}
-          {first && showSongOperations && <BatchSongActions tracks={visible} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
+          {showPlayAll && <Button disabled={!first} onClick={() => { if (first) void play(first, visible) }}><PlayIcon data-icon="inline-start" /> 播放全部</Button>}
+          {first && showSongOperations && first.source !== "streaming" && <BatchSongActions tracks={visible} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
           {filterable && (
             <InputGroup className="w-full sm:ml-auto sm:w-56">
               <InputGroupAddon><SearchIcon /></InputGroupAddon>
@@ -183,7 +185,7 @@ export function CatalogTracks({
           )}
         </div>
       )}
-      {!first && filterable ? <CatalogState empty>{null}</CatalogState> : (
+      {!first ? <Empty><EmptyHeader><EmptyTitle>{keyword ? "没有匹配的歌曲" : "暂无歌曲"}</EmptyTitle></EmptyHeader>{keyword && <EmptyContent><Button variant="outline" onClick={() => setSearch("")}>清除筛选</Button></EmptyContent>}</Empty> : (
         <Table className="table-fixed" aria-label="歌曲">
           <TableHeader>
             <TableRow>
@@ -196,27 +198,16 @@ export function CatalogTracks({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {visible.map((track, index) => {
+            {displayed.map((track, index) => {
               const quality = disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality
               return (
-                <TableRow key={`${track.id}-${index}`}>
-                  <TableCell className="px-0 text-center">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="group/play"
-                      aria-label={`播放 ${track.title}`}
-                      onClick={() => void play(track, visible)}
-                    >
-                      <span className="text-xs tabular-nums group-hover/play:hidden group-focus-visible/play:hidden">{index + 1}</span>
-                      <PlayIcon className="hidden group-hover/play:block group-focus-visible/play:block" />
-                    </Button>
-                  </TableCell>
+                <TableRow key={`${track.source}:${track.id}`}>
+                  <TableCell className="text-center tabular-nums">{index + 1}</TableCell>
                   <TableCell>
                     <div className="flex min-w-0 items-center gap-2">
-                      <Cover url={track.cover} className="size-9 rounded-md" />
+                      <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-9 rounded-md" />
                       <div className="flex min-w-0 flex-col items-start">
-                        <Button type="button" variant="link" size="sm" className="max-w-full justify-start px-0" onClick={() => void play(track, visible)}>
+                        <Button type="button" variant="ghost" size="sm" aria-label={`播放 ${track.title}`} className="max-w-full justify-start" onClick={() => void play(track, visible)}>
                           <span className="truncate">{label(track.title)}
                             {!!track.aliases?.length && <span className="ml-2 text-xs font-normal text-muted-foreground">{track.aliases.join(" / ")}</span>}
                           </span>
@@ -225,7 +216,7 @@ export function CatalogTracks({
                           {track.artists.map((artist, index) => (
                             <span key={`${artist.id ?? artist.name}-${index}`}>
                               {index > 0 && " / "}
-                              {artist.id
+                              {artist.id && track.source !== "streaming"
                                 ? <Link href={catalogHref("artist", artist.id)} className="hover:underline">{label(artist.name)}</Link>
                                 : label(artist.name)}
                             </span>
@@ -235,7 +226,7 @@ export function CatalogTracks({
                     </div>
                   </TableCell>
                   {showSongAlbum && <TableCell className="hidden truncate md:table-cell">
-                    {track.album?.id
+                    {track.album?.id && track.source !== "streaming"
                       ? <Link href={catalogHref("album", track.album.id)} className="hover:underline">{label(track.album.name)}</Link>
                       : track.album?.name && label(track.album.name)}
                   </TableCell>}
@@ -262,6 +253,10 @@ export function CatalogTracks({
           </TableBody>
         </Table>
       )}
+      {visible.length > displayed.length && <div className="flex flex-col items-center gap-2">
+        <p role="status">已显示 {displayed.length} / {visible.length} 首歌曲</p>
+        <Button variant="outline" onClick={() => setDisplay({ keyword, count: displayed.length + pageSize })}>显示更多歌曲</Button>
+      </div>}
     </div>
   )
 }

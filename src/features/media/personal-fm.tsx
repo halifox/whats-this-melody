@@ -108,8 +108,9 @@ export function PersonalFmPage() {
   const current = player.mode === "fm" ? player.current : undefined
   const active = player.status === "playing" || player.status === "loading"
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
       <h1 className="text-3xl font-semibold">私人 FM</h1>
+      {fm.busy && <p role="status">正在更新私人 FM</p>}
       {isRestoring ? <MediaStatus pending /> : !canManageLibrary ? (
         <Empty>
           <EmptyHeader>
@@ -122,16 +123,16 @@ export function PersonalFmPage() {
         <Card className="max-w-3xl">
           <CardContent className="flex flex-wrap items-center gap-5">
             <div className="grid size-32 shrink-0 place-items-center overflow-hidden bg-muted sm:size-48">
-              {current?.cover ? <img className="size-full object-cover" alt="" src={current.cover} /> : <Radio className="size-12 text-muted-foreground" />}
+              {current?.cover ? <img width={192} height={192} decoding="async" className="size-full object-cover" alt="" src={current.cover} /> : <Radio className="size-12 text-muted-foreground" />}
             </div>
-            {current && <div className="min-w-0">
-              <CardTitle className="wrap-break-word"><h2>{current.title}</h2></CardTitle>
+            {current && <div className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
+              <CardTitle className="[overflow-wrap:anywhere]"><h2>{current.title}</h2></CardTitle>
               <CardDescription>{current.artists.map((artist) => artist.name).join(" / ")}</CardDescription>
               {current.album?.name && <CardDescription>{current.album.name}</CardDescription>}
             </div>}
           </CardContent>
           {(fm.error || (current && player.status === "error")) && (
-            <CardContent className="grid gap-2">
+            <CardContent className="grid min-w-0 grid-cols-1 gap-2">
               <MediaStatus pending={fm.busy} error={fm.error} />
               {current && player.status === "error" && <MediaStatus error={new Error(player.error)} />}
             </CardContent>

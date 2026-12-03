@@ -1,5 +1,0 @@
-export { AlbumPage, ArtistPage, PlaylistPage } from "./catalog-details"
-export { DiscoverPage } from "./discover-page"
-export { HomePage } from "./home-page"
-export { SearchPage } from "./search-page"
-export { SongWikiPage } from "./song-wiki-page"

@@ -3,7 +3,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { saveFile } from "./file-download";
@@ -53,11 +53,19 @@ const selects = [
   ["traditional", "简繁显示", [["original", "原文"], ["simplified", "简体"], ["traditional", "繁体"], ["hong-kong", "香港繁体"], ["taiwan", "台湾繁体"]]],
 ] satisfies readonly [KeysOfType<string>, string, [string, string][]][];
 
-export function LyricSettings({ compact = false }: { compact?: boolean }) {
+export function LyricSettings({ compact = false, focus }: { compact?: boolean; focus?: string }) {
   const settings = useLyricPreferences();
   const id = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState("");
+  const filterNames = ["歌词过滤", "正则表达式", "关键词（每行一个）", "过滤官方歌词", "过滤 TTML 歌词"];
+  const focusedGroup = focus ? filterNames.includes(focus) ? "filters" : "appearance" : undefined;
+  const [openGroups, setOpenGroups] = useState<string[]>(() => focusedGroup ? Array.from(new Set([...(compact ? [] : ["appearance"]), focusedGroup])) : compact ? [] : ["appearance"]);
+  const [previousFocus, setPreviousFocus] = useState(focus);
+  if (previousFocus !== focus) {
+    setPreviousFocus(focus);
+    if (focusedGroup && !openGroups.includes(focusedGroup)) setOpenGroups([...openGroups, focusedGroup]);
+  }
   const invalidRegex = !isValidRegex(settings.regex);
 
   async function importFilters(input: HTMLInputElement) {
@@ -77,7 +85,7 @@ export function LyricSettings({ compact = false }: { compact?: boolean }) {
   }
 
   function toggleFields(fields: typeof toggles) {
-    return fields.map(([key, label]) => <Field key={key} orientation="horizontal">
+    return fields.map(([key, label]) => <Field key={key} orientation="horizontal" data-setting-name={label}>
       <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
       <Switch id={`${id}-${key}`} checked={settings[key]} onCheckedChange={(checked) => changeLyricPreference(key, checked)} />
     </Field>);
@@ -85,25 +93,25 @@ export function LyricSettings({ compact = false }: { compact?: boolean }) {
 
   return <FieldGroup className="gap-4">
     {toggleFields(toggles.slice(0, compact ? 5 : 10))}
-    <Accordion multiple defaultValue={compact ? [] : ["appearance"]}>
+    <Accordion multiple value={openGroups} onValueChange={setOpenGroups}>
       <AccordionItem value="appearance">
         <AccordionTrigger>歌词来源和样式</AccordionTrigger>
         <AccordionContent>
           <FieldGroup className="gap-4">
             {compact && toggleFields(toggles.slice(5, 10))}
-            {selects.map(([key, label, values]) => <Field key={key} orientation="horizontal">
-              <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
-              <Select items={values.map(([value, label]) => ({ value, label }))} value={settings[key]} onValueChange={(value) => { if (value) changeLyricPreference(key, value); }}>
-                <SelectTrigger id={`${id}-${key}`} aria-label={label}><SelectValue /></SelectTrigger>
-                <SelectContent><SelectGroup>{values.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectGroup></SelectContent>
-              </Select>
+            {selects.map(([key, label, values]) => <Field key={key} orientation="responsive" data-setting-name={label}>
+              <FieldLabel id={`${id}-${key}-label`}>{label}</FieldLabel>
+              <ToggleGroup className="flex-wrap" id={`${id}-${key}`} aria-labelledby={`${id}-${key}-label`} variant="outline" value={[settings[key]]}
+                onValueChange={(values) => { if (values[0]) changeLyricPreference(key, values[0]); }}>
+                {values.map(([value, label]) => <ToggleGroupItem key={value} value={value}>{label}</ToggleGroupItem>)}
+              </ToggleGroup>
             </Field>)}
-            {settings.source !== "official" && <Field>
+            {settings.source !== "official" && <Field data-setting-name="TTML 地址（用 %s 代表歌曲编号）">
               <FieldLabel htmlFor={`${id}-ttml`}>TTML 地址（用 %s 代表歌曲编号）</FieldLabel>
               <Input id={`${id}-ttml`} value={settings.ttmlUrl} onChange={(event) => changeLyricPreference("ttmlUrl", event.target.value)} />
             </Field>}
             <FieldGroup className="grid gap-3 sm:grid-cols-2">
-              {numbers.map(([key, label, min, max, step = 1]) => <Field key={key}>
+              {numbers.map(([key, label, min, max, step = 1]) => <Field key={key} data-setting-name={label}>
                 <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
                 <Input id={`${id}-${key}`} key={settings[key]} type="number" min={min} max={max} step={step} defaultValue={settings[key]}
                   onBlur={(event) => {
@@ -114,23 +122,23 @@ export function LyricSettings({ compact = false }: { compact?: boolean }) {
                   }} />
               </Field>)}
             </FieldGroup>
-            <Field>
+            <Field data-setting-name="歌词字体">
               <FieldLabel htmlFor={`${id}-font`}>歌词字体</FieldLabel>
               <Input id={`${id}-font`} value={settings.font} placeholder="使用系统字体" onChange={(event) => changeLyricPreference("font", event.target.value)} />
             </Field>
           </FieldGroup>
         </AccordionContent>
       </AccordionItem>
-      <AccordionItem value="filters">
+      <AccordionItem value="filters" data-setting-name="歌词过滤">
         <AccordionTrigger>歌词过滤</AccordionTrigger>
         <AccordionContent>
           <FieldGroup className="gap-4">
             {toggleFields(toggles.slice(10))}
-            <Field>
+            <Field data-setting-name="关键词（每行一个）">
               <FieldLabel htmlFor={`${id}-keywords`}>关键词（每行一个）</FieldLabel>
               <Textarea id={`${id}-keywords`} value={settings.keywords} onChange={(event) => changeLyricPreference("keywords", event.target.value)} />
             </Field>
-            <Field data-invalid={invalidRegex}>
+            <Field data-invalid={invalidRegex} data-setting-name="正则表达式">
               <FieldLabel htmlFor={`${id}-regex`}>正则表达式（每行一个）</FieldLabel>
               <Textarea id={`${id}-regex`} value={settings.regex} aria-invalid={invalidRegex} aria-describedby={invalidRegex ? `${id}-regex-error` : undefined} onChange={(event) => changeLyricPreference("regex", event.target.value)} />
               {invalidRegex && <FieldError id={`${id}-regex-error`}>格式无效的正则表达式已跳过。</FieldError>}

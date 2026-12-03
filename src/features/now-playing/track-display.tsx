@@ -29,18 +29,18 @@ export function TrackListItem({ track, current, onPlay, children }: {
 }) {
   const artist = artistNames(track);
   return (
-    <Item role="listitem" variant={current ? "muted" : "outline"} size="xs" className="relative flex-nowrap">
+    <Item role="listitem" variant={current ? "muted" : "outline"} size="xs" className="flex-nowrap">
       <ItemMedia variant="image"><Artwork track={track} className="size-full" /></ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="max-w-full">
-          <Button variant="link" size="sm" className="h-auto max-w-full justify-start p-0 after:absolute after:inset-0"
+          <Button variant="link" size="sm" className="max-w-full justify-start"
             aria-label={`${track.title} ${artist}`} aria-current={current ? "true" : undefined} onClick={onPlay}>
             <span className="truncate">{track.title}</span>
           </Button>
         </ItemTitle>
         <ItemDescription className="truncate">{artist}</ItemDescription>
       </ItemContent>
-      <ItemActions className="relative shrink-0">{children}</ItemActions>
+      <ItemActions className="shrink-0">{children}</ItemActions>
     </Item>
   );
 }

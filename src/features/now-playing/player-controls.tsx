@@ -1,10 +1,13 @@
-import { useId, useState } from "react";
+import { useId, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, ThumbsDown, LogOut, RefreshCw, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleAlert, ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, ThumbsDown, LogOut, RefreshCw, Volume2, VolumeX, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { ItemGroup } from "@/components/ui/item";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { PlayerScrollArea } from "./player-scroll-area";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { trackRowKeys } from "./track-row-keys";
 import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -26,12 +29,17 @@ import { useFilteredLyrics, useTrackLyrics } from "./lyric-query";
 
 function FmTransportActions({ expanded }: { expanded: boolean }) {
   const { exitFm } = usePlayer();
-  const { trash, refresh, busy, error } = usePersonalFm();
+  const { trash, refresh, busy } = usePersonalFm();
   return <>
-    <Button variant="ghost" size="icon" disabled={busy} aria-label="移出私人 FM" title={error?.message ?? "移出私人 FM"} onClick={trash}><ThumbsDown /></Button>
+    <Button variant="ghost" size="icon" disabled={busy} aria-label="移出私人 FM" title="移出私人 FM" onClick={trash}><ThumbsDown /></Button>
     {expanded && <Button variant="ghost" size="icon" disabled={busy} aria-label="换一批" title="换一批" onClick={refresh}><RefreshCw /></Button>}
     <Button variant="ghost" size="icon" aria-label="退出私人 FM" title="退出私人 FM" onClick={() => { void exitFm(); }}><LogOut /></Button>
   </>;
+}
+
+function FmTransportError() {
+  const { error } = usePersonalFm();
+  return error && <Alert variant="destructive" role="alert" className="absolute bottom-full left-1/2 mb-2 w-64 max-w-[90vw] -translate-x-1/2"><CircleAlert /><AlertDescription>{error.message}</AlertDescription></Alert>;
 }
 
 export function Transport({ className = "", expanded = false }: { className?: string; expanded?: boolean }) {
@@ -41,8 +49,8 @@ export function Transport({ className = "", expanded = false }: { className?: st
   const responsive = expanded ? "inline-flex" : "hidden sm:inline-flex";
   const repeatLabel = { off: "顺序播放", all: "列表循环", one: "单曲循环" }[repeat];
   return (
-    <div className={cn("flex items-center justify-center gap-1", className)} aria-label="播放控制">
-      {mode === "fm" && <FmTransportActions expanded={expanded} />}
+    <div className={cn("relative flex items-center justify-center gap-1", className)} aria-label="播放控制">
+      {mode === "fm" && <><FmTransportActions expanded={expanded} /><FmTransportError /></>}
       {showQueueModes && <Button size="icon" variant={shuffle ? "secondary" : "ghost"} className={responsive} aria-label="随机播放" aria-pressed={shuffle} title="随机播放" onClick={() => setShuffle(!shuffle)}><Shuffle /></Button>}
       {mode === "normal" && <Button size="icon" variant="ghost" className={responsive} disabled={!current} aria-label="上一首" title="上一首" onClick={() => { void previous(); }}><SkipBack /></Button>}
       <Button size={expanded ? "icon-lg" : "icon"} disabled={!current || status === "loading"} aria-label={playing ? "暂停" : "播放"} title={playing ? "暂停" : "播放"} onClick={() => { void toggle(); }}>
@@ -153,6 +161,14 @@ export function Volume() {
 export function QueueSheet() {
   const { queue, index, playAt, removeAt, clearQueue, move } = usePlayer();
   const { showPlaylistCount } = usePreferences();
+  const keys = trackRowKeys(queue);
+  function moveFocused(event: MouseEvent<HTMLButtonElement>, from: number, to: number) {
+    const button = event.currentTarget;
+    const row = button.closest('[role="listitem"]');
+    flushSync(() => move(from, to));
+    // At either edge the pressed direction becomes disabled; keep focus on this row's other move control.
+    if (button.disabled) row?.querySelector<HTMLButtonElement>('button[aria-label^="上移"]:not(:disabled), button[aria-label^="下移"]:not(:disabled)')?.focus();
+  }
   return (
     <Sheet>
       <SheetTrigger data-queue-open aria-label="播放队列" title="播放队列" render={<Button variant="ghost" size="icon" className="relative" />}><ListMusic />
@@ -166,16 +182,16 @@ export function QueueSheet() {
         <div className="flex justify-end px-4">
           <Button variant="outline" size="sm" disabled={!queue.length} onClick={clearQueue}>清空队列</Button>
         </div>
-        {queue.length ? <ScrollArea className="min-h-0 flex-1">
+        {queue.length ? <PlayerScrollArea label="队列歌曲" className="min-h-0 flex-1">
           <ItemGroup className="px-4 pb-4">
-            {queue.map((track, itemIndex) => <TrackListItem key={`${track.source ?? ""}:${track.id}:${itemIndex}`}
+            {queue.map((track, itemIndex) => <TrackListItem key={keys[itemIndex]}
               track={track} current={itemIndex === index} onPlay={() => { void playAt(itemIndex); }}>
-              <Button size="icon-sm" variant="ghost" disabled={itemIndex === 0} aria-label={`上移 ${track.title}`} onClick={() => move(itemIndex, itemIndex - 1)}><ArrowUp /></Button>
-              <Button size="icon-sm" variant="ghost" disabled={itemIndex === queue.length - 1} aria-label={`下移 ${track.title}`} onClick={() => move(itemIndex, itemIndex + 1)}><ArrowDown /></Button>
+              <Button size="icon-sm" variant="ghost" disabled={itemIndex === 0} aria-label={`上移 ${track.title}`} onClick={(event) => moveFocused(event, itemIndex, itemIndex - 1)}><ArrowUp /></Button>
+              <Button size="icon-sm" variant="ghost" disabled={itemIndex === queue.length - 1} aria-label={`下移 ${track.title}`} onClick={(event) => moveFocused(event, itemIndex, itemIndex + 1)}><ArrowDown /></Button>
               <Button size="icon-sm" variant="ghost" aria-label={`移除 ${track.title}`} onClick={() => { void removeAt(itemIndex); }}><X /></Button>
             </TrackListItem>)}
           </ItemGroup>
-        </ScrollArea> : <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>队列为空</EmptyTitle></EmptyHeader></Empty>}
+        </PlayerScrollArea> : <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>队列为空</EmptyTitle></EmptyHeader></Empty>}
       </SheetContent>
     </Sheet>
   );

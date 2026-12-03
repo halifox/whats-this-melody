@@ -1,3 +1,4 @@
+import { settingTitle } from './settings-tabs'
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
 import { useEffect, useState } from 'react'
@@ -73,13 +74,13 @@ export function DeveloperSettings() {
       <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
         <FieldGroup>
           <form.Field name="customCss">
-            {(field) => <Field data-setting-name="自定义 CSS">
+            {(field) => <Field data-setting-id="appearance-custom-css" data-setting-name={settingTitle('appearance-custom-css')}>
               <FieldLabel htmlFor="custom-css">自定义 CSS</FieldLabel>
               <Textarea id="custom-css" name={field.name} className="font-mono" value={field.state.value} rows={4} spellCheck={false} onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.currentTarget.value)} />
             </Field>}
           </form.Field>
           <form.Field name="customJs">
-            {(field) => <Field data-setting-name="自定义 JavaScript">
+            {(field) => <Field data-setting-id="appearance-custom-js" data-setting-name={settingTitle('appearance-custom-js')}>
               <FieldLabel htmlFor="custom-js">自定义 JavaScript</FieldLabel>
               <Textarea id="custom-js" name={field.name} className="font-mono" value={field.state.value} rows={4} spellCheck={false} onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.currentTarget.value)} />
             </Field>}

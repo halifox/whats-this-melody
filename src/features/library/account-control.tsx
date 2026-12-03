@@ -1,0 +1,138 @@
+"use client"
+
+import { neteaseAxios as axios } from "@/lib/browser-http"
+import { useState } from "react"
+import Link from "next/link"
+import { useQuery } from "@tanstack/react-query"
+import { Album, ChevronDown, Heart, ListMusic, LogOut, Mic2, Plus, Trash2, UserRound } from "lucide-react"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Spinner } from "@/components/ui/spinner"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { useLibrary } from "./library-context"
+
+function SavedAccountMenu({ currentId }: { currentId?: string }) {
+  const { accounts, switchAccount, removeAccount } = useLibrary()
+  const choices = accounts.filter(({ profile }) => profile.id !== currentId)
+  return choices.length > 0 && <DropdownMenuGroup>
+    {choices.map((account) => <DropdownMenuSub key={account.profile.id}>
+      <DropdownMenuSubTrigger>
+        <Avatar size="sm">
+          <AvatarImage src={account.profile.avatar} alt="" />
+          <AvatarFallback>{Array.from(account.profile.name)[0]}</AvatarFallback>
+        </Avatar>
+        <span className="truncate">{account.profile.name}</span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => void switchAccount(account)}>切换到此账号</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => removeAccount(account.profile.id)}><Trash2 />移除此账号</DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>)}
+  </DropdownMenuGroup>
+}
+
+export function AccountControl() {
+  const { profile, mode, accounts, isRestoring, openLogin, logout, showNotice } = useLibrary()
+  const [confirm, setConfirm] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const profileQuery = useQuery({
+    queryKey: ["library", profile?.id, mode, "profile-detail"],
+    queryFn: ({ signal }) => axios.get<{ code: number; level?: number }>("/user/detail", {
+      params: { uid: profile?.id, timestamp: Date.now() },
+      signal, netease: { noCookie: mode === "uid", checkCode: "library" },
+    }).then(({ data }) => data),
+    enabled: menuOpen && Boolean(profile) && !isRestoring, staleTime: 300_000,
+  })
+  const subscriptions = useQuery({
+    queryKey: ["library", profile?.id, mode, "profile-counts"],
+    queryFn: ({ signal }) => axios.get<{
+      code: number; createdPlaylistCount?: number; subPlaylistCount?: number; albumCount?: number; artistCount?: number
+    }>("/user/subcount", {
+      params: { timestamp: Date.now() }, signal, netease: { checkCode: "library" },
+    }).then(({ data }) => data),
+    enabled: menuOpen && Boolean(profile) && mode !== "uid" && !isRestoring, staleTime: 60_000,
+  })
+  const count = subscriptions.data
+  const level = profileQuery.data?.level ?? profile?.level
+  const playlistCount = count?.createdPlaylistCount === undefined && count?.subPlaylistCount === undefined
+    ? undefined : (count.createdPlaylistCount ?? 0) + (count.subPlaylistCount ?? 0)
+  if (!profile && !accounts.length) return <Button variant="outline" onClick={() => openLogin()} disabled={isRestoring}>
+    {isRestoring ? <Spinner data-icon="inline-start" /> : <UserRound data-icon="inline-start" />}
+    {isRestoring ? "正在恢复账号…" : "登录"}
+  </Button>
+  if (!profile) return <DropdownMenu>
+    <DropdownMenuTrigger render={<Button variant="outline" disabled={isRestoring} />}><UserRound data-icon="inline-start" />登录<ChevronDown data-icon="inline-end" /></DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuGroup>
+        <DropdownMenuItem onClick={() => openLogin()}><Plus />使用新账号登录</DropdownMenuItem>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <SavedAccountMenu />
+    </DropdownMenuContent>
+  </DropdownMenu>
+
+  return (
+    <>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+        <DropdownMenuTrigger render={<Button variant="outline" className="max-w-48" aria-label="账号菜单" />}>
+          <Avatar size="sm">
+            <AvatarImage src={profile.avatar} alt="" />
+            <AvatarFallback>{Array.from(profile.name)[0]}</AvatarFallback>
+          </Avatar>
+          <span className="hidden truncate sm:inline">{profile.name}</span>
+          <ChevronDown data-icon="inline-end" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="flex flex-col gap-1">
+              <span className="truncate">{profile.name}</span>
+              <span className="text-muted-foreground">UID {profile.id}</span>
+              {(level != null || !!profile.vipType) && <span className="flex flex-wrap gap-1">
+                {level != null && <Badge variant="secondary">Lv. {level}</Badge>}
+                {!!profile.vipType && <Badge variant="outline">VIP</Badge>}
+              </span>}
+              {mode === "uid" && <span className="text-muted-foreground">UID 登录，可浏览公开歌单</span>}
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem render={<Link href="/like/playlists" />}>
+              <ListMusic />我的歌单{playlistCount != null && <span className="ml-auto text-muted-foreground">{playlistCount}</span>}
+            </DropdownMenuItem>
+            {mode !== "uid" && <>
+              <DropdownMenuItem render={<Link href="/like-songs" />}><Heart />我喜欢的音乐</DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/like/albums" />}>
+                <Album />收藏的专辑{count?.albumCount != null && <span className="ml-auto text-muted-foreground">{count.albumCount}</span>}
+              </DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/like/artists" />}>
+                <Mic2 />收藏的歌手{count?.artistCount != null && <span className="ml-auto text-muted-foreground">{count.artistCount}</span>}
+              </DropdownMenuItem>
+            </>}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          {mode !== "uid" && <SavedAccountMenu currentId={profile.id} />}
+          <DropdownMenuGroup>
+            {mode !== "uid" && <DropdownMenuItem onClick={() => {
+              if (accounts.length < 3) openLogin(true)
+              else showNotice("最多只能保留 3 个账号", "warning")
+            }}><Plus />添加账号</DropdownMenuItem>}
+            <DropdownMenuItem variant="destructive" onClick={() => setConfirm(true)}><LogOut />退出登录</DropdownMenuItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {confirm && <AlertDialog open onOpenChange={setConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>退出登录</AlertDialogTitle><AlertDialogDescription>确认退出当前账号？</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => { setConfirm(false); void logout() }}>退出登录</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>}
+    </>
+  )
+}

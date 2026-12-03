@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxContent, ComboboxEmpty, ComboboxItem, ComboboxList, ComboboxValue } from "@/components/ui/combobox"
 import { Switch } from "@/components/ui/switch"
 import { changePlaylistTracks } from "./library-mutations"
 import { useLibraryCollection } from "./library-queries"
@@ -56,7 +56,7 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
     }).then(({ data }) => data),
     enabled: !!playlist, staleTime: 60 * 60 * 1000,
   })
-  const tagOptions = categories.data?.sub?.map(({ name }) => ({ label: name, value: name })) ?? []
+  const tagOptions = [...new Set([...(categories.data?.sub?.map(({ name }) => name) ?? []), ...(playlist?.tags ?? [])])]
   const [error, setError] = useState("")
   const [createdId, setCreatedId] = useState<string | null>(null)
   const title = playlist ? "编辑歌单" : "新建歌单"
@@ -104,7 +104,7 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
           await afterCreate?.(id, account.cookie)
         }
         close()
-        showNotice(playlist ? "已更新歌单" : "已创建歌单")
+        showNotice(playlist ? "已更新歌单" : "已创建歌单", "success")
       } catch (reason) {
         setError(asError(reason, "保存歌单失败"))
       } finally {
@@ -126,8 +126,8 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
             <FieldLabel htmlFor="library-playlist-name">歌单名称</FieldLabel>
             <Input id="library-playlist-name" name={field.name} maxLength={40} value={field.state.value}
               onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.target.value)}
-              aria-invalid={!field.state.meta.isValid} required disabled={!!createdId || playlist?.nameLocked} />
-            <FieldError errors={field.state.meta.errors} />
+              aria-invalid={!field.state.meta.isValid} aria-describedby={!field.state.meta.isValid ? "library-playlist-name-error" : undefined} required disabled={!!createdId || playlist?.nameLocked} />
+            <FieldError id="library-playlist-name-error" errors={field.state.meta.errors} />
           </Field>}
         </form.Field>
         {playlist && <>
@@ -141,26 +141,20 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
           <form.Field name="tags">
             {(field) => <Field>
               <FieldLabel htmlFor="library-playlist-tags">标签</FieldLabel>
-              <Select items={tagOptions} name={field.name} multiple value={field.state.value} onValueChange={(value) => {
+              <Combobox items={tagOptions} multiple value={field.state.value} onValueChange={(value) => {
                 if (playlistTagSelectionSchema.safeParse(value).success) field.handleChange(value)
-                else showNotice("最多只能选择 3 个标签")
+                else showNotice("最多只能选择 3 个标签", "warning")
               }}>
-                <SelectTrigger id="library-playlist-tags" className="w-full" onBlur={field.handleBlur}>
-                  <SelectValue placeholder={categories.isLoading ? "正在加载标签…" : "请选择歌单标签"}>
-                    {field.state.value.length ? field.state.value.join("、") : undefined}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false}>
-                  {Object.entries(categories.data?.categories ?? {}).map(([id, label]) => (
-                    <SelectGroup key={id}>
-                      <SelectLabel>{label}</SelectLabel>
-                      {categories.data?.sub?.filter((item) => String(item.category) === id).map((item) => (
-                        <SelectItem key={item.name} value={item.name}>{item.name}</SelectItem>
-                      ))}
-                    </SelectGroup>
-                  ))}
-                </SelectContent>
-              </Select>
+                <ComboboxChips>
+                  <ComboboxValue>{field.state.value.map((tag) => <ComboboxChip key={tag}>{tag}</ComboboxChip>)}</ComboboxValue>
+                  <ComboboxChipsInput id="library-playlist-tags" onBlur={field.handleBlur}
+                    placeholder={categories.isLoading ? "正在加载标签…" : "搜索歌单标签"} />
+                </ComboboxChips>
+                <ComboboxContent>
+                  <ComboboxEmpty>未找到歌单标签</ComboboxEmpty>
+                  <ComboboxList>{(tag) => <ComboboxItem key={tag} value={tag}>{tag}</ComboboxItem>}</ComboboxList>
+                </ComboboxContent>
+              </Combobox>
               {categories.error && <FieldDescription>标签加载失败，现有标签将保留。</FieldDescription>}
             </Field>}
           </form.Field>
@@ -172,7 +166,7 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
             <FieldLabel htmlFor="library-playlist-private">设为隐私歌单</FieldLabel>
           </Field>}
         </form.Field>}
-        {error && <FieldError>{error}</FieldError>}
+        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       </FieldGroup>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={close}>取消</Button>
@@ -209,7 +203,7 @@ export function AddToPlaylistDialog({ tracks, close }: { tracks: readonly Player
     try {
       await add(playlistId, account.cookie)
       close()
-      showNotice("已添加到歌单")
+      showNotice("已添加到歌单", "success")
     } catch (reason) {
       setError(asError(reason, "添加到歌单失败"))
     } finally {
@@ -220,13 +214,16 @@ export function AddToPlaylistDialog({ tracks, close }: { tracks: readonly Player
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close() }}>
       <DialogContent>
-        {creating ? <PlaylistForm close={close} afterCreate={add} /> : <>
+        {creating ? <>
+          <Button variant="outline" onClick={() => setCreating(false)}>返回选择歌单</Button>
+          <PlaylistForm close={close} afterCreate={add} />
+        </> : <>
           <DialogHeader>
             <DialogTitle>添加到歌单</DialogTitle>
             <DialogDescription>已选择 {tracks.length} 首歌曲</DialogDescription>
           </DialogHeader>
           {collection.isPending && <div className="flex items-center gap-2 text-muted-foreground" role="status"><Spinner />正在加载歌单…</div>}
-          {(collection.error || error) && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error || collection.error?.message}</AlertDescription></Alert>}
+          {(collection.error || error) && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error || collection.error?.message}{collection.error && <Button variant="outline" disabled={collection.isFetching} onClick={() => void collection.refetch()}>重试加载歌单</Button>}</AlertDescription></Alert>}
           {!collection.isPending && !collection.error && own.length === 0 && <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon"><ListMusic /></EmptyMedia>
@@ -240,7 +237,7 @@ export function AddToPlaylistDialog({ tracks, close }: { tracks: readonly Player
                 <ItemTitle className="max-w-full truncate" title={item.name}>{item.name}</ItemTitle>
               </ItemContent>
               <ItemActions>
-                <Button size="sm" variant="ghost" aria-label={item.name} disabled={pending} onClick={() => void choose(item.id)}>添加</Button>
+                <Button size="sm" variant="ghost" aria-label={`添加到「${item.name}」`} disabled={pending} onClick={() => void choose(item.id)}>添加</Button>
               </ItemActions>
             </Item>)}
           </ItemGroup>}

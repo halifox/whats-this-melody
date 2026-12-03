@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryNavigation } from '../../../tests/support/next-navigation'
 import { afterEach, expect, test, vi } from "vitest"
@@ -10,7 +10,9 @@ import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
 
 import { saveLocalPlaylist } from "@/features/library/local-playlists"
 
-import { PlaylistPage } from "./catalog-details"
+import { PlaylistPage } from "./playlist-page"
+import { Cover } from "./catalog-content"
+import { ResourceCommentLink, ResourceHeader } from "./resource-header"
 
 const player = vi.hoisted(() => ({ play: vi.fn(), enqueue: vi.fn() }))
 
@@ -85,6 +87,13 @@ test("restores missing public playlist tracks in playlist order and filters the 
   await userEvent.click(within(table).getByRole("button", { name: "播放 日落" }))
   const selected = expect.objectContaining({ id: "9007199254740993", playlistId: "501" })
   expect(player.play).toHaveBeenCalledWith(selected, [selected])
+  await userEvent.clear(screen.getByRole("searchbox", { name: "筛选当前列表" }))
+  await userEvent.type(screen.getByRole("searchbox", { name: "筛选当前列表" }), "无匹配")
+  expect(screen.getByText("没有匹配的歌曲")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "播放全部" }).hasAttribute("disabled")).toBe(true)
+  await userEvent.click(screen.getByRole("button", { name: "清除筛选" }))
+  expect(within(screen.getByRole("table", { name: "歌曲" })).getAllByRole("button", { name: /^播放 / })).toHaveLength(3)
+
 })
 
 test("resolves a locally stored playlist on the same detail route without a NetEase request", async () => {
@@ -103,4 +112,34 @@ test("resolves a locally stored playlist on the same detail route without a NetE
   expect(await screen.findByRole("heading", { name: "浏览器歌单" })).toBeTruthy()
   expect(screen.getByText("这份歌单保存在本机")).toBeTruthy()
   expect(fetch).not.toHaveBeenCalled()
+})
+
+test("failed cover URL uses the fallback and a changed URL can load", () => {
+  const view = render(<Cover url="https://example.com/broken.jpg" />)
+  fireEvent.error(view.container.querySelector("img")!)
+  expect(view.container.querySelector("img")).toBeNull()
+  view.rerender(<Cover url="https://example.com/replacement.jpg" />)
+  expect(view.container.querySelector("img")?.getAttribute("src")).toBe("https://example.com/replacement.jpg")
+})
+
+test("playlist failure retains a stable page heading and offers retry", async () => {
+  stubNeteaseFetch(vi.fn(async () => Response.json({ code: 500, message: "歌单暂时不可用" })))
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryNavigation initialPath="/playlist?id=999"><PlaylistPage /></MemoryNavigation>
+  </QueryClientProvider>)
+  expect(screen.getByRole("heading", { level: 1, name: "歌单" })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "重试" })).toBeTruthy()
+  expect(screen.queryByText("暂无歌曲")).toBeNull()
+})
+
+test("resource comments preserve link semantics and encode the resource", () => {
+  render(<MemoryNavigation initialPath="/playlist?id=501"><ResourceCommentLink id="501" type={2} /></MemoryNavigation>)
+  expect(screen.getByRole("link", { name: "评论" }).getAttribute("href")).toBe("/comment?id=501&type=2")
+  expect(screen.queryByRole("button", { name: "评论" })).toBeNull()
+})
+
+test("resource metadata retains arbitrary continuous text", () => {
+  const metadata = "连续创作者".repeat(100)
+  render(<ResourceHeader name="歌单" details={<span>{metadata}</span>} />)
+  expect(screen.getByText(metadata)).toBeTruthy()
 })

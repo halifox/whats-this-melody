@@ -5,6 +5,7 @@ import { MemoryNavigation } from '../../../tests/support/next-navigation'
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { afterEach, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
 import { resetPreferences, updatePreferences } from '@/features/settings/preferences'
 import { SiteSearch } from './site-search'
 
@@ -56,9 +57,29 @@ it('clears history without submitting a search', async () => {
   localStorage.setItem('music.search-history', JSON.stringify(['夜曲']))
   const input = mount()
   fireEvent.focus(input)
-  fireEvent.click(await screen.findByRole('option', { name: '清除搜索历史' }))
+  fireEvent.click(await screen.findByRole('button', { name: '清除搜索历史' }))
 
   expect(screen.getByTestId('route').textContent).toBe('/')
   expect(input.value).toBe('')
   expect(localStorage.getItem('music.search-history')).toBe('[]')
+})
+
+it('makes the clear-history action reachable by Tab outside the option list', async () => {
+  const user = userEvent.setup()
+  updatePreferences({ showHotSearch: false, enableSearchKeyword: false, showSearchHistory: true })
+  localStorage.setItem('music.search-history', JSON.stringify(['键盘测试']))
+  const input = mount()
+  await user.click(input)
+  const clear = await screen.findByRole('button', { name: '清除搜索历史' })
+  expect(screen.queryByRole('option', { name: '清除搜索历史' })).toBeNull()
+  await user.tab()
+  expect(document.activeElement).toBe(clear)
+  await user.tab({ shift: true })
+  expect(document.activeElement).toBe(input)
+  await user.tab()
+  expect(document.activeElement).toBe(clear)
+  await user.keyboard('{Enter}')
+  expect(localStorage.getItem('music.search-history')).toBe('[]')
+  expect(document.activeElement).toBe(input)
+  expect(screen.getByTestId('route').textContent).toBe('/')
 })

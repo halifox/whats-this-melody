@@ -122,7 +122,7 @@ test("扫码轮询和手机号登录通过匿名表单发送敏感字段", async
   const captchaInput = screen.getByRole("textbox", { name: "验证码" })
   await user.type(phoneInput, "abc")
   await user.click(screen.getByRole("button", { name: "获取验证码" }))
-  expect((await screen.findByRole("alert")).textContent).toBe("请输入有效的手机号和验证码")
+  expect((await screen.findByRole("alert")).textContent).toBe("请输入有效的手机号")
   expect(requests.has("/xeapi/sms/captcha/sent")).toBe(false)
 
   await user.clear(phoneInput)
@@ -133,7 +133,8 @@ test("扫码轮询和手机号登录通过匿名表单发送敏感字段", async
 
   await user.type(captchaInput, "12")
   await user.click(screen.getByRole("button", { name: /^登录$/ }))
-  expect((await screen.findByRole("alert")).textContent).toBe("请输入有效的手机号和验证码")
+  expect((await screen.findByText("请输入 4–8 位数字验证码")).id).toBe("library-captcha-error")
+  expect(captchaInput.getAttribute("aria-describedby")).toBe("library-captcha-error")
   expect(requests.has("/xeapi/sms/captcha/verify")).toBe(false)
   await user.clear(captchaInput)
   await user.type(captchaInput, captcha)
@@ -312,4 +313,34 @@ test("上游返回 403 HTML 时保留上次会话", async () => {
   expect(screen.getByText("当前账号：账号甲")).toBeTruthy()
   expect(localStorage.getItem(key)).toBe(JSON.stringify(saved))
   expect(screen.queryByRole("dialog", { name: "登录网易云音乐" })).toBeNull()
+})
+
+test("登录方式保留面板关联，并分别播报手机号和验证码错误", async () => {
+  stubNeteaseFetch(vi.fn((input: Request) => {
+    const path = new URL(input.url).pathname
+    if (path.endsWith("/login/qrcode/unikey")) return Response.json({ code: 200, unikey: "qr-fields" })
+    if (path.endsWith("/countries/code/list")) return Response.json({ code: 200, data: [] })
+    return Response.json({ code: 200 })
+  }))
+  const user = userEvent.setup()
+  mountLibrary()
+  await user.click(screen.getByRole("button", { name: "登录" }))
+  for (const tab of screen.getAllByRole("tab")) {
+    const panelId = tab.getAttribute("aria-controls")
+    expect(panelId).toBeTruthy()
+    expect(document.getElementById(panelId!)).toBeTruthy()
+  }
+  expect(screen.queryByLabelText("网易云音乐 Cookie")).toBeNull()
+  await user.click(screen.getByRole("tab", { name: "手机号" }))
+  const phone = screen.getByRole("textbox", { name: "手机号" })
+  const captcha = screen.getByRole("textbox", { name: "验证码" })
+  await user.type(phone, "abc")
+  await user.type(captcha, "xx")
+  await user.click(screen.getByRole("button", { name: /^登录$/ }))
+  await waitFor(() => {
+    expect(phone.getAttribute("aria-describedby")).toBe("library-phone-error")
+    expect(captcha.getAttribute("aria-describedby")).toBe("library-captcha-error")
+  })
+  expect(document.getElementById("library-phone-error")?.textContent).toBe("请输入有效的手机号")
+  expect(document.getElementById("library-captcha-error")?.textContent).toBe("请输入 4–8 位数字验证码")
 })

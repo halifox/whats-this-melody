@@ -1,3 +1,4 @@
+import { RemovalConfirmation } from "./removal-confirmation"
 import { useContext, useState } from "react"
 import { FileDown, ListEnd, ListPlus, ListTodo, Search, Trash2 } from "lucide-react"
 
@@ -10,10 +11,11 @@ import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { LibraryContext } from "@/features/library/library-context"
-import { DownloadTracksButton, saveFile } from "@/features/now-playing/downloads"
+import { saveFile } from "@/features/now-playing/file-download"
+import { DownloadTracksButton } from "@/features/now-playing/downloads"
 import { usePlayer, type PlayerTrack } from "@/features/player/player-context"
 import type { PlaylistActions } from "./song-actions"
-import { isCatalogTrack, trackInfo, trackKey, tracksToCsv } from "./song-action-data"
+import { isCatalogTrack, trackInfo, trackKey } from "./song-action-data"
 
 interface BatchSongActionsProps extends PlaylistActions {
   tracks: readonly PlayerTrack[]
@@ -36,7 +38,8 @@ function BatchSongSelection({ tracks, onAddToPlaylist, onRemoveFromPlaylist }: B
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set())
   const [filter, setFilter] = useState("")
   const [feedback, setFeedback] = useState("")
-  const [pendingRemoval, setPendingRemoval] = useState(false)
+  const [removeOpen, setRemoveOpen] = useState(false)
+  const [failed, setFailed] = useState(false)
   const player = usePlayer()
   const library = useContext(LibraryContext)
   const uniqueTracks = [...new Map(tracks.map((track) => [trackKey(track), track])).values()]
@@ -62,10 +65,12 @@ function BatchSongSelection({ tracks, onAddToPlaylist, onRemoveFromPlaylist }: B
 
   async function run(action: () => void | Promise<void>, success = "") {
     setFeedback("")
+    setFailed(false)
     try {
       await action()
       setFeedback(success)
     } catch (error) {
+      setFailed(true)
       setFeedback(error instanceof Error ? error.message : "操作失败，请重试")
     }
   }
@@ -121,7 +126,8 @@ function BatchSongSelection({ tracks, onAddToPlaylist, onRemoveFromPlaylist }: B
           </EmptyHeader>
         </Empty>}
       </FieldSet>
-      {feedback && <Alert role="status"><AlertDescription>{feedback}</AlertDescription></Alert>}
+      {feedback && <Alert variant={failed ? "destructive" : "default"} role={failed ? "alert" : "status"}><AlertDescription>{feedback}</AlertDescription></Alert>}
+      {onRemoveFromPlaylist && <RemovalConfirmation open={removeOpen} onOpenChange={setRemoveOpen} tracks={selected} onRemove={onRemoveFromPlaylist} onSuccess={() => { setFailed(false); setFeedback(`已从当前列表移除 ${selected.length} 首歌曲`); setSelectedKeys(new Set()) }} />}
       <DialogFooter className="flex-wrap">
         <Button size="sm" variant="outline" disabled={!selected.length} onClick={() => { player.enqueue(selected); setFeedback("已加入播放队列") }}>
           <ListEnd data-icon="inline-start" />加入队列
@@ -132,11 +138,7 @@ function BatchSongSelection({ tracks, onAddToPlaylist, onRemoveFromPlaylist }: B
           </Button>
         )}
         {onRemoveFromPlaylist && (
-          <Button size="sm" variant="destructive" disabled={!selected.length || pendingRemoval} onClick={async () => {
-            setPendingRemoval(true)
-            await run(() => onRemoveFromPlaylist(selected))
-            setPendingRemoval(false)
-          }}>
+          <Button size="sm" variant="destructive" disabled={!selected.length} onClick={() => setRemoveOpen(true)}>
             <Trash2 data-icon="inline-start" />移除
           </Button>
         )}
@@ -149,4 +151,23 @@ function BatchSongSelection({ tracks, onAddToPlaylist, onRemoveFromPlaylist }: B
       </DialogFooter>
     </>
   )
+}
+
+export function tracksToCsv(tracks: readonly PlayerTrack[]) {
+  function cell(value: string) {
+    // Music metadata is untrusted and may be opened in a spreadsheet.
+    const text = /^[\s]*[=+\-@]|^[\t\r\n]/.test(value) ? `'${value}` : value
+    return `"${text.replaceAll('"', '""')}"`
+  }
+
+  const rows = [["标题", "歌手", "专辑", "时长"], ...tracks.map((track) => {
+    const duration = Math.max(0, Math.floor(track.duration ?? 0))
+    return [
+      track.title,
+      track.artists.map(({ name }) => name).join(" / "),
+      track.album?.name ?? "",
+      `${String(Math.floor(duration / 60)).padStart(2, "0")}:${String(duration % 60).padStart(2, "0")}`,
+    ]
+  })]
+  return `\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}`
 }

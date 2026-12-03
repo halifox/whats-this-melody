@@ -4,20 +4,22 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { ChevronRightIcon } from "lucide-react"
 import { useContext } from "react"
 import Link from "next/link"
-import { useSearchParams, usePathname } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { parseAsString, useQueryState } from "nuqs"
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { cn } from "cn"
-import { Button } from "@/components/ui/button"
 import { LibraryContext } from "@/features/library/library-context"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
 import { ArtistAvatar, CatalogGrid, CatalogState, CatalogNavigation, CatalogTracks, Cover } from "./catalog-content"
+import { LoadMore } from "./catalog-pagination"
 import { catalogCover, catalogHref, type CatalogEntry } from "./catalog-model"
+
+import type { SearchSection } from "./catalog-routes"
 
 const searchTypes = {
   songs: { label: "单曲", type: 1, entries: "songs", count: "songCount" },
@@ -26,7 +28,7 @@ const searchTypes = {
   albums: { label: "专辑", type: 10, entries: "albums", count: "albumCount", kind: "album" },
   videos: { label: "MV", type: 1004, entries: "mvs", count: "mvCount", kind: "video" },
   radios: { label: "播客", type: 1009, entries: "djRadios", count: "djRadiosCount", kind: "radio" },
-} as const
+} as const satisfies Record<SearchSection, unknown>
 
 type Category = keyof typeof searchTypes
 type SearchResponse = {
@@ -39,13 +41,11 @@ type SearchResponse = {
 const limit = 50
 const tabs = Object.fromEntries(Object.entries(searchTypes).map(([key, { label }]) => [key, label]))
 
-export function SearchPage() {
+export function SearchPage({ section = "songs" }: { section?: Category }) {
   const searchParams = useSearchParams()
-  const pathname = usePathname()
   const [rawKeyword] = useQueryState("keyword", parseAsString)
   const keyword = rawKeyword?.trim() ?? ""
-  const segment = pathname.split("/")[2]
-  const category = Object.hasOwn(searchTypes, segment) ? segment as Category : "songs"
+  const category = section
   const selected = searchTypes[category]
   const library = useContext(LibraryContext)
   const account = library?.profile?.id
@@ -93,13 +93,22 @@ export function SearchPage() {
   return (
     <section className="flex flex-col gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="min-w-0 break-words font-heading text-3xl font-semibold tracking-tight">搜索「{keyword}」</h1>
+        <h1 className="min-w-0 [overflow-wrap:anywhere] font-heading text-3xl font-semibold tracking-tight">搜索「{keyword}」</h1>
         {typeof total === "number" && <Badge variant="secondary">共 {total.toLocaleString()} 个结果</Badge>}
       </header>
       <CatalogNavigation root="/search" tabs={tabs} query={searchParams} />
       <div className={cn("grid items-start gap-5", related.length > 0 && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <CatalogState pending={results.isPending} error={results.isError && !pages.length ? results.error : null} empty={!tracks.length && !entries.length} retry={results.refetch}>
+            {"kind" in selected
+              ? <CatalogGrid entries={entries} kind={selected.kind} />
+              : <CatalogTracks tracks={tracks} />}
+            <LoadMore more={results.hasNextPage} busy={results.isFetchingNextPage} failed={results.isFetchNextPageError} load={results.fetchNextPage} />
+          </CatalogState>
+        </div>
         {related.length > 0 && (
-          <aside className="xl:order-last">
+          <aside>
             <Card size="sm">
               <CardHeader><CardTitle><h2>相关歌手与专辑</h2></CardTitle></CardHeader>
               <CardContent>
@@ -116,7 +125,7 @@ export function SearchPage() {
                           <ItemTitle className="min-w-0"><span className="truncate">{entry.name}</span></ItemTitle>
                           <ItemDescription>{description}</ItemDescription>
                         </ItemContent>
-                        <ItemActions><ChevronRightIcon className="size-4" aria-hidden /></ItemActions>
+                        <ItemActions><ChevronRightIcon aria-hidden /></ItemActions>
                       </Item>
                     </li>
                   ))}
@@ -125,20 +134,6 @@ export function SearchPage() {
             </Card>
           </aside>
         )}
-        <div className="flex min-w-0 flex-col gap-4">
-          <CatalogState pending={results.isPending} error={results.isError && !pages.length ? results.error : null} empty={!tracks.length && !entries.length} retry={results.refetch}>
-            {"kind" in selected
-              ? <CatalogGrid entries={entries} kind={selected.kind} />
-              : <CatalogTracks tracks={tracks} />}
-            {results.hasNextPage && (
-              <div className="flex justify-center">
-                <Button variant="outline" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()}>
-                  {results.isFetchingNextPage ? "正在加载" : results.isFetchNextPageError ? "重试加载" : "加载更多"}
-                </Button>
-              </div>
-            )}
-          </CatalogState>
-        </div>
       </div>
     </section>
   )

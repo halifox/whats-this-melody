@@ -39,7 +39,7 @@ const count = new Intl.NumberFormat("zh-CN", { notation: "compact" })
 
 function CategoryLink({ category }: { category: { id: number; name: string } }) {
   const query = new URLSearchParams({ id: String(category.id), name: category.name })
-  return <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/radio-type?${query}`}>{category.name}</Link>
+  return <Link className={buttonVariants({ variant: "outline", size: "sm", className: "h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]" })} href={`/radio-type?${query}`}>{category.name}</Link>
 }
 
 function RadioGrid({ stations }: { stations: Station[] }) {
@@ -50,11 +50,11 @@ function RadioGrid({ stations }: { stations: Station[] }) {
           <Item variant="outline" className="h-full min-w-0 flex-col items-stretch" render={<Link href={`/radio?id=${item.id}`} />}>
             <ItemHeader className="grid aspect-square place-items-center overflow-hidden bg-muted">
               {item.picUrl || item.coverUrl
-                ? <img className="size-full object-cover" loading="lazy" src={secureMediaUrl(item.picUrl || item.coverUrl)} alt="" />
+                ? <img className="size-full object-cover" loading="lazy" decoding="async" width={256} height={256} src={secureMediaUrl(item.picUrl || item.coverUrl)} alt="" />
                 : <RadioTower aria-hidden />}
             </ItemHeader>
-            <ItemContent>
-              <ItemTitle className="block truncate">{item.name}</ItemTitle>
+            <ItemContent className="min-w-0">
+              <ItemTitle className="block w-full max-w-full truncate">{item.name}</ItemTitle>
               {(item.dj?.nickname || item.desc) && <ItemDescription>{item.dj?.nickname || item.desc}</ItemDescription>}
             </ItemContent>
           </Item>
@@ -66,8 +66,8 @@ function RadioGrid({ stations }: { stations: Station[] }) {
 
 function stationSection(title: string, stations: Station[] | undefined, loading: boolean, error: Error | null, retry: () => void) {
   return (
-    <section className="grid gap-4">
-      <h2 className="text-xl font-semibold">{title}</h2>
+    <section className="grid min-w-0 grid-cols-1 gap-4">
+      <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{title}</h2>
       <MediaStatus pending={loading} error={error} retry={retry} empty={!stations?.length ? "暂无播客" : undefined} />
       {!!stations?.length && <RadioGrid stations={stations} />}
     </section>
@@ -91,20 +91,20 @@ export function RadioHotPage() {
     ).then(({ data }) => data),
   })
   return (
-    <div className="grid gap-7">
-      <h1 className="text-3xl font-semibold">播客</h1>
+    <div className="grid min-w-0 grid-cols-1 gap-7">
+      <h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">播客</h1>
       <Card>
         <CardHeader><CardTitle><h2>全部分类</h2></CardTitle></CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          <MediaStatus pending={categories.isPending} error={categories.error} retry={() => { void categories.refetch() }} />
+          <MediaStatus pending={categories.isPending} error={categories.error} retry={() => { void categories.refetch() }} empty={!categories.data?.categories?.length ? "暂无播客分类" : undefined} />
           {categories.data?.categories?.map((category) => <CategoryLink key={category.id} category={category} />)}
         </CardContent>
       </Card>
       {stationSection("热门推荐", top.data?.toplist, top.isPending, top.error, () => { void top.refetch() })}
-      <MediaStatus pending={recommended.isPending} error={recommended.error} retry={() => { void recommended.refetch() }} />
+      <MediaStatus pending={recommended.isPending} error={recommended.error} retry={() => { void recommended.refetch() }} empty={!recommended.data?.data?.some((category) => category.radios?.length) ? "暂无分类推荐" : undefined} />
       {recommended.data?.data?.filter((category) => category.radios?.length).map((category) => (
-        <section key={category.categoryId} className="grid gap-4">
-          <h2 className="text-xl font-semibold">
+        <section key={category.categoryId} className="grid min-w-0 grid-cols-1 gap-4">
+          <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">
             <Link className="hover:underline" href={`/radio-type?${new URLSearchParams({ id: String(category.categoryId), name: category.categoryName })}`}>{category.categoryName}</Link>
           </h2>
           <RadioGrid stations={category.radios ?? []} />
@@ -134,20 +134,21 @@ export function RadioTypePage() {
   const stations = hot.data?.pages.flatMap((page) => page.djRadios ?? [])
   if (!id || !name) redirect("/403")
   return (
-    <div className="grid gap-5">
+    <div className="grid min-w-0 grid-cols-1 gap-5">
       <Link className={buttonVariants({ variant: "ghost", className: "w-fit" })} href="/radio-hot"><ArrowLeft data-icon="inline-start" />全部分类</Link>
-      <h1 className="text-3xl font-semibold">{name}</h1>
-      <Tabs defaultValue="hot">
-          <TabsList variant="line">
+      <h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">{name}</h1>
+      <Tabs className="min-w-0" defaultValue="hot">
+          <TabsList variant="line" aria-label="播客内容">
             <TabsTrigger value="hot">热门</TabsTrigger>
             <TabsTrigger value="recommended">推荐</TabsTrigger>
           </TabsList>
-          <TabsContent className="grid gap-4 pt-4" value="hot">
+          <TabsContent className="grid min-w-0 grid-cols-1 gap-4 pt-4" value="hot">
             <MediaStatus pending={hot.isPending} error={hot.error} retry={() => { void (hot.isFetchNextPageError ? hot.fetchNextPage() : hot.refetch()) }} empty={!stations?.length ? "暂无热门播客" : undefined} />
             {!!stations?.length && <RadioGrid stations={stations} />}
+            {hot.isFetchingNextPage && <p role="status">正在加载更多播客</p>}
             {hot.hasNextPage && !hot.isFetchNextPageError && <Button className="justify-self-start" variant="outline" disabled={hot.isFetching} onClick={() => { void hot.fetchNextPage() }}>加载更多</Button>}
           </TabsContent>
-          <TabsContent className="pt-4" value="recommended">
+          <TabsContent className="min-w-0 pt-4" value="recommended">
             <MediaStatus pending={recommended.isPending} error={recommended.error} retry={() => { void recommended.refetch() }} empty={!recommended.data?.djRadios?.length ? "暂无推荐播客" : undefined} />
             {!!recommended.data?.djRadios?.length && <RadioGrid stations={recommended.data.djRadios} />}
           </TabsContent>
@@ -211,20 +212,21 @@ function RadioDetail({ id }: { id: string }) {
   })
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
       <Link className={buttonVariants({ variant: "ghost", className: "w-fit" })} href="/radio-hot"><ArrowLeft data-icon="inline-start" />播客</Link>
+      {!station && <h1 className="text-2xl font-semibold">播客详情</h1>}
       <MediaStatus pending={detail.isPending} error={detail.error} retry={() => { void detail.refetch() }} />
       {station && (
         <Card>
           <CardHeader className="flex flex-wrap gap-5">
-            {station.picUrl && <img className="size-24 object-cover sm:size-32" src={secureMediaUrl(station.picUrl)} alt="" />}
-            <div className="grid min-w-0 flex-1 content-start gap-2">
-              <h1 className="text-2xl font-semibold wrap-break-word">{station.name}</h1>
-              <CardDescription>{[station.dj?.nickname, station.category, station.subCount !== undefined ? `${count.format(station.subCount)} 人订阅` : undefined, station.programCount !== undefined ? `${station.programCount} 期节目` : undefined].filter(Boolean).join(" · ")}</CardDescription>
+            {station.picUrl && <img width={128} height={128} className="size-24 shrink-0 object-cover sm:size-32" src={secureMediaUrl(station.picUrl)} alt="" />}
+            <div className="grid min-w-0 grid-cols-1 flex-1 basis-40 content-start gap-2">
+              <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{station.name}</h1>
+              <CardDescription className="[overflow-wrap:anywhere]">{[station.dj?.nickname, station.category, station.subCount !== undefined ? `${count.format(station.subCount)} 人订阅` : undefined, station.programCount !== undefined ? `${station.programCount} 期节目` : undefined].filter(Boolean).join(" · ")}</CardDescription>
             </div>
           </CardHeader>
-          {(station.desc || playingAll.error) && <CardContent className="grid gap-3">
-            {station.desc && <p className="whitespace-pre-wrap text-sm">{station.desc}</p>}
+          {(station.desc || playingAll.error) && <CardContent className="grid min-w-0 grid-cols-1 gap-3">
+            {station.desc && <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{station.desc}</p>}
             <MediaStatus error={playingAll.error} retry={() => playingAll.mutate()} />
           </CardContent>}
           <CardFooter className="flex-wrap gap-2">
@@ -236,12 +238,12 @@ function RadioDetail({ id }: { id: string }) {
           </CardFooter>
         </Card>
       )}
-      <Tabs defaultValue="episodes">
-        <TabsList variant="line">
+      <Tabs className="min-w-0" defaultValue="episodes">
+        <TabsList variant="line" aria-label="播客内容">
           <TabsTrigger value="episodes">节目</TabsTrigger>
           <TabsTrigger value="comments">评论</TabsTrigger>
         </TabsList>
-        <TabsContent className="grid gap-4 pt-4" value="episodes">
+        <TabsContent className="grid min-w-0 grid-cols-1 gap-4 pt-4" value="episodes">
           <FieldGroup className="max-w-xs">
             <Field>
               <FieldLabel htmlFor="radio-episode-search" className="sr-only">搜索节目</FieldLabel>
@@ -249,15 +251,15 @@ function RadioDetail({ id }: { id: string }) {
             </Field>
           </FieldGroup>
           <MediaStatus pending={programs.isPending} error={programs.error} retry={() => { void (programs.isFetchNextPageError ? programs.fetchNextPage() : programs.refetch()) }} empty={!displayed.length ? (trimmed ? "没有匹配的节目" : "暂无节目") : undefined} />
-          <ItemGroup role="list" aria-label="节目列表" className="gap-2">
+          <ItemGroup role="list" aria-label="节目列表" className="min-w-0 gap-2">
             {displayed.map((episode, index) => {
               const track = queue[index]
               return (
-                <Item key={episode.id} role="listitem" variant="outline" size="sm">
+                <Item key={episode.id} role="listitem" variant="outline" size="sm" className="min-w-0">
                   <Button variant="ghost" size="icon-sm" aria-label={`播放 ${episode.name}`} onClick={() => player.play(track, queue)}>{player.current?.commentId === track.commentId ? <AudioLines /> : <Play />}</Button>
-                  {track.cover && <ItemMedia variant="image" className="hidden sm:flex"><img src={track.cover} alt="" loading="lazy" /></ItemMedia>}
+                  {track.cover && <ItemMedia variant="image" className="hidden sm:flex"><img width={32} height={32} decoding="async" src={track.cover} alt="" loading="lazy" /></ItemMedia>}
                   <ItemContent className="min-w-0">
-                    <ItemTitle className="block truncate">{episode.name}</ItemTitle>
+                    <ItemTitle className="block w-full max-w-full truncate">{episode.name}</ItemTitle>
                     <ItemDescription>{[episode.createTime !== undefined ? new Date(episode.createTime).toLocaleDateString("zh-CN") : undefined, episode.listenerCount !== undefined ? `${count.format(episode.listenerCount)} 次播放` : undefined].filter(Boolean).join(" · ")}</ItemDescription>
                   </ItemContent>
                   <ItemActions>
@@ -269,9 +271,10 @@ function RadioDetail({ id }: { id: string }) {
               )
             })}
           </ItemGroup>
+          {programs.isFetchingNextPage && <p role="status">正在加载更多节目</p>}
           {programs.hasNextPage && !programs.isFetchNextPageError && <Button className="justify-self-start" variant="outline" disabled={programs.isFetching} onClick={() => { void programs.fetchNextPage() }}>加载更多节目</Button>}
         </TabsContent>
-        <TabsContent className="pt-4" value="comments"><CommentPanel id={id} type={7} /></TabsContent>
+        <TabsContent className="min-w-0 pt-4" value="comments"><CommentPanel id={id} type={7} /></TabsContent>
       </Tabs>
     </div>
   )
