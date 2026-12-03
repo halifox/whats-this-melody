@@ -503,16 +503,11 @@ for (const width of [390, 1440]) {
     const songHeader = content.getByRole('heading', { name: '歌曲', level: 2, exact: true })
     const headerBounds = await songHeader.boundingBox()
     const countBounds = await content.getByText('1 首', { exact: true }).boundingBox()
-    const refresh = content.getByRole('button', { name: '刷新', exact: true })
-    const refreshBounds = await refresh.boundingBox()
+    await expect(content.getByRole('button', { name: '刷新', exact: true })).toHaveCount(0)
     expect(headerBounds).not.toBeNull()
     expect(countBounds).not.toBeNull()
-    expect(refreshBounds).not.toBeNull()
-    if (headerBounds && countBounds && refreshBounds) {
+    if (headerBounds && countBounds) {
       expect(countBounds.x).toBeGreaterThanOrEqual(headerBounds.x + headerBounds.width)
-      expect(refreshBounds.x).toBeGreaterThanOrEqual(countBounds.x + countBounds.width)
-      expect(refreshBounds.y).toBeLessThan(headerBounds.y + headerBounds.height)
-      expect(refreshBounds.y + refreshBounds.height).toBeGreaterThan(headerBounds.y)
     }
     await expect(content.getByRole('toolbar', { name: '歌曲列表操作' }).getByRole('button', { name: '播放全部' })).toBeVisible()
     if (width === 390) await expect(drawer).toHaveCount(0)

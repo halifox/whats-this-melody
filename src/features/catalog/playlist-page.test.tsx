@@ -54,11 +54,13 @@ test("restores missing public playlist tracks in playlist order and filters the 
   const missingIds: string[] = []
   const paths: string[] = []
   let detailRequests = 0
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   stubNeteaseFetch(vi.fn(async (input: Request) => {
     const url = new URL(input.url)
     paths.push(url.pathname)
     if (url.pathname.endsWith("/playlist/detail")) {
       detailRequests++
+      if (detailRequests === 2) return Response.json({ code: 500, message: "歌单暂时不可用" })
       return Response.json({ playlist: {
         id: 501,
         name: detailRequests > 1 ? "夏日歌单已更新" : "夏日歌单",
@@ -80,7 +82,7 @@ test("restores missing public playlist tracks in playlist order and filters the 
   }))
 
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryNavigation initialPath={"/playlist?id=501"}>
         <PlaylistPage />
       </MemoryNavigation>
@@ -122,9 +124,13 @@ test("restores missing public playlist tracks in playlist order and filters the 
   expect(await screen.findByText("评论示例")).toBeTruthy()
   await userEvent.click(screen.getByRole("tab", { name: "歌曲" }))
   expect(screen.getByRole("table", { name: "歌曲" })).toBeTruthy()
-  await userEvent.click(screen.getByRole("button", { name: "刷新" }))
+  expect(screen.queryByRole("button", { name: "刷新" })).toBeNull()
+  await client.invalidateQueries({ queryKey: ["playlist", "501", "details"] })
+  const retry = await screen.findByRole("button", { name: "重试" })
+  expect(screen.getByRole("heading", { name: "夏日歌单" })).toBeTruthy()
+  await userEvent.click(retry)
   expect(await screen.findByRole("heading", { name: "夏日歌单已更新" })).toBeTruthy()
-  expect(detailRequests).toBe(2)
+  expect(detailRequests).toBe(3)
 })
 
 test("resolves a locally stored playlist on the same detail route without a NetEase request", async () => {
@@ -173,15 +179,13 @@ test("private online playlists hide their comment tab", async () => {
   expect(screen.queryByRole("tab", { name: "评论" })).toBeNull()
 })
 
-test("album details use the page metadata preferences and refresh into an inline comment tab", async () => {
-  let loads = 0
+test("album details use the page metadata preferences and provide an inline comment tab", async () => {
   updatePreferences({ playlistPageElements: { creator: false, time: false, description: false, tags: false } })
   stubNeteaseFetch((input) => {
     const path = new URL(input.url).pathname
     if (path.endsWith("/v1/album/900")) {
-      loads++
       return Response.json({ album: {
-        id: 900, name: `样例专辑 ${loads}`, artist: { name: "唱片歌手" }, description: "专辑简介", publishTime: 1700000000000, tags: ["独立"],
+        id: 900, name: "样例专辑", artist: { name: "唱片歌手" }, description: "专辑简介", publishTime: 1700000000000, tags: ["独立"],
       }, songs: [{ id: 901, name: "专辑曲目" }] })
     }
     if (path.endsWith("/v2/resource/comments")) return Response.json({ data: { comments: [{ commentId: 2, content: "专辑留言" }] } })
@@ -190,7 +194,7 @@ test("album details use the page metadata preferences and refresh into an inline
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryNavigation initialPath="/album?id=900"><AlbumPage /></MemoryNavigation>
   </QueryClientProvider>)
-  expect(await screen.findByRole("heading", { name: "样例专辑 1" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "样例专辑" })).toBeTruthy()
   expect(screen.queryByText("唱片歌手")).toBeNull()
   expect(screen.queryByText("专辑简介")).toBeNull()
   expect(screen.queryByText("独立")).toBeNull()
@@ -199,8 +203,7 @@ test("album details use the page metadata preferences and refresh into an inline
   await userEvent.keyboard("{ArrowDown}")
   expect((await screen.findByRole("menuitem", { name: "在网易云音乐打开" })).getAttribute("href")).toBe("https://music.163.com/#/album?id=900")
   await userEvent.keyboard("{Escape}")
-  await userEvent.click(screen.getByRole("button", { name: "刷新" }))
-  expect(await screen.findByRole("heading", { name: "样例专辑 2" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "刷新" })).toBeNull()
   await userEvent.click(screen.getByRole("tab", { name: "评论" }))
   expect(await screen.findByText("专辑留言")).toBeTruthy()
 })

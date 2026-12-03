@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react"
 import { useForm } from "@tanstack/react-form"
 import { z } from "zod"
 import { useQuery } from "@tanstack/react-query"
-import { CircleAlert, RefreshCw } from "lucide-react"
+import { CircleAlert } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Card, CardContent, CardFooter } from "@/components/ui/card"
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
+import { Card, CardContent } from "@/components/ui/card"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -96,7 +96,7 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
           break
         }
         default:
-          throw new Error("二维码状态异常，请刷新二维码")
+          throw new Error("二维码状态异常")
       }
     }
 
@@ -112,7 +112,14 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
       <CardContent className="flex flex-col items-center gap-3 text-center">
         {qr.key ? <QRCodeSVG className="rounded-md" value={`https://music.163.com/login?codekey=${qr.key}`} size={176} marginSize={4}
           title="网易云音乐登录二维码" /> : !qr.error && <Skeleton className="size-44" />}
-        {qr.error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{qr.error}</AlertDescription></Alert>
+        {qr.error ? <Alert variant="destructive">
+          <CircleAlert />
+          <AlertDescription>{qr.error}</AlertDescription>
+          <AlertAction><Button variant="outline" size="sm" onClick={() => {
+            setQR({ status: 801 })
+            setAttempt((previous) => previous + 1)
+          }}>重试</Button></AlertAction>
+        </Alert>
           : <Alert role="status"><AlertDescription>{qr.key ? qrTips[qr.status] : "正在获取二维码…"}</AlertDescription></Alert>}
         {qr.status === 802 && (qr.nickname || qr.avatarUrl) && <div className="flex items-center gap-2">
           <Avatar>
@@ -122,11 +129,6 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
           {qr.nickname && <p>{qr.nickname}</p>}
         </div>}
       </CardContent>
-      <CardFooter className="justify-center">
-        <Button variant="outline" onClick={() => { setQR({ status: 801 }); setAttempt(attempt + 1) }}>
-          <RefreshCw data-icon="inline-start" />刷新二维码
-        </Button>
-      </CardFooter>
     </Card>
   )
 }

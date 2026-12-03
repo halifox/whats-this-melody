@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test, vi } from "vitest"
 import type { ReactNode } from "react"
@@ -85,8 +85,8 @@ test("daily recommendation shows the successful fetch time and keeps it when a r
   let loads = 0
   stubNeteaseFetch(() => {
     loads++
-    if (loads === 1) return Response.json({ code: 200, data: { dailySongs: [{ id: 51, name: "每日曲目" }] } })
-    return Response.json({ code: 500, message: "暂时无法刷新" })
+    if (loads === 2) return Response.json({ code: 500, message: "暂时无法刷新" })
+    return Response.json({ code: 200, data: { dailySongs: [{ id: 51, name: "每日曲目" }] } })
   })
   const { client, container } = mount("/daily-songs", <DailySongsPage />)
   expect(screen.getByText("每日 6:00 更新")).toBeTruthy()
@@ -94,10 +94,16 @@ test("daily recommendation shows the successful fetch time and keeps it when a r
   expect(await screen.findByText("每日曲目")).toBeTruthy()
   expect(container.querySelector("time")?.dateTime).toBe(successAt.toISOString())
   expect(client.getQueryCache().getAll()[0].queryKey.at(-1)).toBe(new Date(2026, 11, 2).toDateString())
-  vi.setSystemTime(new Date(2026, 11, 3, 5, 50))
-  await userEvent.click(screen.getByRole("button", { name: "刷新" }))
-  expect(await screen.findByRole("alert")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "刷新" })).toBeNull()
+  const retryAt = new Date(2026, 11, 3, 5, 50)
+  vi.setSystemTime(retryAt)
+  await client.invalidateQueries({ queryKey: ["library", "12", "cookie", "daily"] })
+  const retry = await screen.findByRole("button", { name: "重试" })
   expect(container.querySelector("time")?.dateTime).toBe(successAt.toISOString())
+  expect(screen.getByText("每日曲目")).toBeTruthy()
+  await userEvent.click(retry)
+  await waitFor(() => expect(container.querySelector("time")?.dateTime).toBe(retryAt.toISOString()))
+  expect(screen.queryByRole("alert")).toBeNull()
 })
 
 test("cloud tracks render file sizes from inventory metadata", async () => {

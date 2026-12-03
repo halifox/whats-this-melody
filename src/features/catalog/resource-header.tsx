@@ -1,10 +1,9 @@
 "use client"
 
 import Link from "next/link"
-import { ListPlusIcon, PlayIcon, RefreshCwIcon } from "lucide-react"
+import { ListPlusIcon, PlayIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { ReactNode } from "react"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
@@ -15,14 +14,13 @@ import { usePlayer, type PlayerTrack } from "@/features/player/player-context"
 import { ArtistAvatar, Cover } from "./catalog-content"
 
 export function ResourceHeader({
-  name, cover, description, details, actions, headerAction, tracks, artist, showCover = true,
+  name, cover, description, details, actions, tracks, artist, showCover = true,
 }: {
   name: string
   cover?: string
   description?: string
   details?: ReactNode
   actions?: ReactNode
-  headerAction?: ReactNode
   tracks?: PlayerTrack[]
   artist?: boolean
   showCover?: boolean
@@ -35,7 +33,6 @@ export function ResourceHeader({
             ? <ArtistAvatar url={cover} className="size-20 shrink-0 sm:size-36" />
             : <Cover url={cover} className="size-20 shrink-0 rounded-lg sm:size-36" />)}
           <div className="min-w-0 flex-1 self-center"><PageHeader title={name} description={details} /></div>
-          {headerAction && <div className="shrink-0">{headerAction}</div>}
         </div>
         {description && (
           <div role="region" aria-label={`${name}简介`} tabIndex={0} className="max-h-28 overflow-y-auto">
@@ -75,12 +72,6 @@ export function ResourceSongTabs({ id, type, children }: { id: string; type: 2 |
       <TabsContent value="comments"><CommentPanel id={id} type={type} /></TabsContent>
     </Tabs>
   )
-}
-
-export function RefreshResourceButton({ refreshing, refresh, label = "刷新" }: { refreshing: boolean; refresh: () => unknown; label?: string }) {
-  return <Button variant="outline" size="icon-sm" aria-label={label} title={label} disabled={refreshing} onClick={() => void refresh()}>
-    {refreshing ? <Spinner /> : <RefreshCwIcon />}
-  </Button>
 }
 
 export function EnqueuePlaylistButton({ tracks }: { tracks: PlayerTrack[] }) {

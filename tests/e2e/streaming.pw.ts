@@ -276,8 +276,10 @@ test("歌单首次失败与空态互斥，重试保留缓存歌曲", async ({ pa
   fail = false
   await page.getByRole("button", { name: "重试读取歌曲" }).click()
   await expect(page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "刷新歌单", exact: true })).toHaveCount(0)
   fail = true
-  await page.getByRole("button", { name: "刷新歌单", exact: true }).click()
+  await page.clock.setFixedTime(Date.now() + 120_000)
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
   await expect(page.getByRole("button", { name: "重试读取歌曲" })).toBeVisible({ timeout: 20000 })
   await expect(page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true })).toBeVisible()
   await expect(page.getByText("暂无歌曲", { exact: true })).toHaveCount(0)

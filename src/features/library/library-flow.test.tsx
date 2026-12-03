@@ -84,6 +84,31 @@ test("Cookie 登录恢复后可取消喜欢，并随会话发送歌曲操作", a
   expect(requests.some((request) => new URL(request.url).pathname.endsWith("/xeapi/w/nuser/account/get"))).toBe(true)
 })
 
+test("扫码登录仅在失败时提供重试，二维码到期后自动更新", async () => {
+  let keyRequests = 0
+  stubNeteaseFetch((input) => {
+    const path = new URL(input.url).pathname
+    if (path.endsWith("/login/qrcode/unikey")) {
+      keyRequests++
+      return Response.json({ code: 200, unikey: keyRequests === 1 ? undefined : `qr-${keyRequests}` })
+    }
+    if (path.endsWith("/login/qrcode/client/login")) {
+      return Response.json({ code: keyRequests === 2 ? 800 : 801 })
+    }
+    throw new Error(`Unexpected fixture request: ${path}`)
+  })
+
+  const user = userEvent.setup()
+  mountLibrary()
+  await user.click(screen.getByRole("button", { name: "登录" }))
+  expect(await screen.findByText("获取二维码失败")).toBeTruthy()
+  await user.click(screen.getByRole("button", { name: "重试" }))
+  expect(await screen.findByText("请用网易云音乐 App 扫码")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "刷新二维码" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "重试" })).toBeNull()
+  await waitFor(() => expect(keyRequests).toBe(3), { timeout: 3_000 })
+})
+
 test("扫码轮询和手机号登录通过匿名表单发送敏感字段", async () => {
   const requests = new Map<string, { url: URL; request: Request }>()
   let pendingQrSignal: AbortSignal | undefined

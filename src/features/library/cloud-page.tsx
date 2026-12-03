@@ -155,7 +155,7 @@ export function CloudPage() {
         </Progress>
       </CardContent>
     </Card>}
-    <LibrarySongList tracks={cloud.data?.tracks} error={cloud.error} pending={cloud.isPending} refreshing={cloud.isFetching} refresh={cloud.refetch}
+    <LibrarySongList tracks={cloud.data?.tracks} error={cloud.error} pending={cloud.isPending} refreshing={cloud.isFetching} retry={cloud.refetch}
       showFileSize onMatch={setMatching} onRemove={(tracks) => { remove.reset(); setRemoving(tracks) }} />
     {matching && <CloudMatchDialog track={matching} close={() => setMatching(null)} onMatched={() => void cloud.refetch()} />}
     {removing && <AlertDialog open onOpenChange={(open) => { if (!open) setRemoving(null) }}><AlertDialogContent>

@@ -31,14 +31,10 @@ export function LikedSongsPage() {
     showNotice("已从我喜欢的音乐移除", "success")
   }
 
-  async function refresh() {
-    await playlists.refetch()
-    if (liked) await tracks.refetch()
-  }
-
   return <LibraryAccess title="我喜欢的音乐" publicOnly>
     <LibrarySongList tracks={tracks.data} pending={playlists.isPending || (!!liked && tracks.isPending)}
-      refreshing={playlists.isFetching || tracks.isFetching} error={playlists.error ?? tracks.error} refresh={refresh} onRemove={canManageLibrary ? remove : undefined}
+      refreshing={playlists.isFetching || tracks.isFetching} error={playlists.error ?? tracks.error}
+      retry={playlists.error ? playlists.refetch : tracks.refetch} onRemove={canManageLibrary ? remove : undefined}
       commands={liked && <>
         <ResourceActions kind="playlist" id={liked.id} name={liked.name} inline />
         {canManageLibrary && <>

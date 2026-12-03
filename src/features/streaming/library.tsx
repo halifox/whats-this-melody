@@ -3,11 +3,11 @@
 import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryState } from "nuqs"
 import { useEffect, useMemo, useState } from "react"
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, ListMusic, ListPlus, Plus, RefreshCw, Server } from "lucide-react"
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query"
+import { ArrowLeft, ListMusic, ListPlus, Plus, Server } from "lucide-react"
 import Link from "next/link"
 import { CatalogState, CatalogTracks, Cover } from "@/features/catalog/catalog-content"
-import { RefreshResourceButton, ResourceHeader } from "@/features/catalog/resource-header"
+import { ResourceHeader } from "@/features/catalog/resource-header"
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty, ComboboxTrigger, ComboboxValue, ComboboxGroup } from "@/components/ui/combobox"
 import { streamingSections } from "./sections"
 import { CategoryNavigation } from "@/features/shell/category-navigation"
@@ -177,7 +177,6 @@ export function StreamingLibrary({ section }: { section: Section }) {
   const { servers, activeServerId } = useStreamingServers()
   const active = servers.find(({ id }) => id === activeServerId)
   const [editor, setEditor] = useState<"new" | "active" | undefined>()
-  const queryClient = useQueryClient()
   const { query, tracks } = useLibrarySongs(active, section !== "playlists")
   const connection = useMutation({
     mutationFn: async (id: string | null) => {
@@ -186,11 +185,6 @@ export function StreamingLibrary({ section }: { section: Section }) {
       if (server) await connectServer(server)
     },
   })
-
-  function refresh() {
-    if (!active) return
-    void queryClient.resetQueries({ queryKey: ["streaming", active.id, active.revision, section === "playlists" ? "playlists" : "songs"] })
-  }
 
   return (
     <section aria-labelledby="streaming-title" className="flex min-w-0 flex-col gap-5">
@@ -218,7 +212,6 @@ export function StreamingLibrary({ section }: { section: Section }) {
                 </Field>
               </FieldGroup>
             )}
-            {active && <Button variant="outline" size="icon-sm" aria-label="刷新流媒体" title="刷新流媒体" onClick={refresh}><RefreshCw /></Button>}
             {active && <Button variant="outline" size="sm" onClick={() => setEditor("active")}>编辑服务器</Button>}
             <Button variant={servers.length ? "ghost" : "default"} size="sm" onClick={() => setEditor("new")}><Plus data-icon="inline-start" />添加服务器</Button>
             {active && <Button variant="ghost" size="sm" disabled={connection.isPending} onClick={() => connection.mutate(null)}>断开连接</Button>}
@@ -258,8 +251,7 @@ function PlaylistDetail({ server, id }: { server: ActiveServer; id: string }) {
   return <>
     <ResourceHeader name={list?.name ?? "流媒体歌单"} tracks={query.data} cover={resolveStreamingCollectionArtwork(server.id, list?.artwork)}
       description={list?.description} details={<><span className="wrap-anywhere">{server.name}</span>{query.data && <span>{tracks.length} 首歌曲</span>}</>}
-      headerAction={<RefreshResourceButton label="刷新歌单" refreshing={query.isFetching || playlists.isFetching}
-        refresh={() => { void query.refetch(); void playlists.refetch() }} />} />
+    />
     {playlists.error && <div className="flex flex-col items-start gap-2"><ServerError error={playlists.error} /><Button variant="outline" onClick={() => void playlists.refetch()}>重试读取歌单信息</Button></div>}
     {query.error && <div className="flex flex-col items-start gap-2"><ServerError error={query.error} />{query.data && <p role="status">刷新失败，正在显示已读取的歌曲。</p>}<Button variant="outline" onClick={() => void query.refetch()}>重试读取歌曲</Button></div>}
     {(query.data || !query.isError) && <Tracks tracks={tracks} loading={query.isPending} playAllInHeader />}

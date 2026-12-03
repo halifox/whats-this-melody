@@ -5,15 +5,14 @@ import { parseAsString, useQueryState, useQueryStates } from "nuqs"
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, AudioLines, ListPlus, Play, RefreshCw } from "lucide-react"
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query"
+import { ArrowLeft, AudioLines, ListPlus, Play } from "lucide-react"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { CatalogGrid, CatalogState } from "@/features/catalog/catalog-content"
 import { ResourceActions } from "@/features/catalog/resource-actions"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useCoverVisible } from "@/features/settings/preferences"
 import { useLibraryCollection } from "@/features/library/library-queries"
 import { Spinner } from "@/components/ui/spinner"
@@ -176,13 +175,10 @@ interface ProgramResponse {
 function RadioDetail({ id }: { id: string }) {
   const player = usePlayer()
   const { profile, mode } = useLibrary()
-  const cache = useQueryClient()
   const coverVisible = useCoverVisible("radio")
   const [search, setSearch] = useState("")
-  const detailKey = ["radio-detail", id, profile?.id, mode]
-  const programsKey = ["radio-programs", id]
   const detail = useQuery({
-    queryKey: detailKey,
+    queryKey: ["radio-detail", id, profile?.id, mode],
     queryFn: async ({ signal }) => {
       const { data } = await axios.get<{ data?: Station; djRadio?: Station; subed?: boolean }>("/dj/detail", { params: { rid: id }, signal })
       if (!(data.data ?? data.djRadio)?.id) throw new Error("未找到播客详情")
@@ -191,7 +187,7 @@ function RadioDetail({ id }: { id: string }) {
   })
   const station = detail.data?.data ?? detail.data?.djRadio
   const programs = useInfiniteQuery({
-    queryKey: programsKey,
+    queryKey: ["radio-programs", id],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => axios.get<ProgramResponse>("/dj/program", { params: { rid: id, limit: 50, offset: pageParam }, signal }).then(({ data }) => data),
     getNextPageParam: (last, _pages, offset) => {
@@ -229,17 +225,6 @@ function RadioDetail({ id }: { id: string }) {
     },
   })
 
-  async function refresh(resetCache: boolean) {
-    playRequest.current?.abort()
-    playingAll.reset()
-    setSearch("")
-    await Promise.all([detailKey, programsKey].map(async (queryKey) => {
-      await cache.cancelQueries({ queryKey, exact: true })
-      if (resetCache) await cache.resetQueries({ queryKey, exact: true })
-      else await cache.refetchQueries({ queryKey, exact: true })
-    }))
-  }
-
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6">
       <Link className={buttonVariants({ variant: "ghost", className: "w-fit" })} href="/radio-hot"><ArrowLeft data-icon="inline-start" />播客</Link>
@@ -253,19 +238,6 @@ function RadioDetail({ id }: { id: string }) {
               <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{station.name}</h1>
               <CardDescription className="[overflow-wrap:anywhere]">{[station.dj?.nickname, station.category, station.subCount !== undefined ? `${count.format(station.subCount)} 人订阅` : undefined, station.programCount !== undefined ? `${station.programCount} 期节目` : undefined].filter(Boolean).join(" · ")}</CardDescription>
             </div>
-            <CardAction>
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" aria-label="刷新" title="刷新播客" disabled={detail.isFetching || programs.isFetching} />}>
-                  {detail.isFetching || programs.isFetching ? <Spinner /> : <RefreshCw />}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem onClick={() => { void refresh(false) }}>刷新播客</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => { void refresh(true) }}>刷新缓存</DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </CardAction>
           </CardHeader>
           {(station.desc || playingAll.error) && <CardContent className="grid min-w-0 grid-cols-1 gap-3">
             {station.desc && <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{station.desc}</p>}

@@ -2,7 +2,8 @@
 import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryState } from "nuqs"
 import { useQuery } from "@tanstack/react-query"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
 import { LibraryResourceAction } from "@/features/library/library-controls"
 import { useLibrary } from "@/features/library/library-context"
 import { useCoverVisible, usePreferences } from "@/features/settings/preferences"
@@ -11,7 +12,7 @@ import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 import { CatalogState, CatalogTracks } from "./catalog-content"
 import { catalogCover, type CatalogEntry } from "./catalog-model"
 import { ResourceActions } from "./resource-actions"
-import { RefreshResourceButton, ResourceHeader, ResourceSongTabs, ResourceTags } from "./resource-header"
+import { ResourceHeader, ResourceSongTabs, ResourceTags } from "./resource-header"
 
 interface Album extends CatalogEntry {
   artists?: { name?: string }[]
@@ -50,16 +51,19 @@ export function AlbumPage() {
   const artist = info?.artists?.map(({ name }) => name).filter(Boolean).join(" / ") || info?.artist?.name
   const tags = typeof info?.tags === "string" ? info.tags.split(";").map((tag) => tag.trim()).filter(Boolean) : info?.tags
 
-  async function refresh() {
-    await Promise.all([album.refetch(), canManageLibrary && dynamic.refetch()])
-  }
-
   if (!id) return <CatalogState empty>{null}</CatalogState>
   return (
     <section className="flex flex-col gap-5">
       {!info && <PageHeader title="专辑" />}
       <CatalogState pending={album.isPending} error={info ? undefined : album.error} empty={!info} retry={album.refetch}>
-        {info && album.error && <Alert variant="destructive"><AlertDescription>{album.error.message}</AlertDescription></Alert>}
+        {info && album.error && <Alert variant="destructive">
+          <AlertDescription>{album.error.message}</AlertDescription>
+          <AlertAction><Button variant="outline" size="sm" onClick={() => void album.refetch()}>重试</Button></AlertAction>
+        </Alert>}
+        {info && canManageLibrary && dynamic.error && <Alert variant="destructive">
+          <AlertDescription>读取专辑收藏状态失败</AlertDescription>
+          <AlertAction><Button variant="outline" size="sm" onClick={() => void dynamic.refetch()}>重试</Button></AlertAction>
+        </Alert>}
         {info && <ResourceHeader
           name={info.name}
           cover={catalogCover(info)}
@@ -72,7 +76,6 @@ export function AlbumPage() {
             {playlistPageElements.tags && tags && <ResourceTags tags={tags} />}
           </>}
           tracks={tracks}
-          headerAction={<RefreshResourceButton refreshing={album.isFetching || dynamic.isFetching} refresh={refresh} />}
           actions={<>
             <LibraryResourceAction kind="albums" id={id} subscribed={dynamic.data?.isSub} />
             <ResourceActions kind="album" id={id} name={info.name} inline />

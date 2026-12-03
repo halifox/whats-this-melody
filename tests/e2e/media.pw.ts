@@ -373,7 +373,7 @@ test("podcast subscription tab asks guests to sign in and retains selected tab o
   expect(requests.some((request) => request.path.includes("djradio/get/subed"))).toBe(false)
 })
 
-test("refreshes podcast details and its cached first page, and shares the official URL", async ({ page, context }) => {
+test("filters loaded podcast episodes and shares the official URL", async ({ page, context }) => {
   const requests: NeteaseFixtureRequest[] = []
   await page.addInitScript(() => {
     localStorage.setItem("music.preferences", JSON.stringify({ shareUrlFormat: "mobile" }))
@@ -391,20 +391,9 @@ test("refreshes podcast details and its cached first page, and shares the offici
   await expect(page.getByText("验收节目二")).toBeVisible()
   await page.getByRole("searchbox", { name: "搜索节目" }).fill("无结果")
   await expect(page.getByText("没有匹配的节目")).toBeVisible()
-
-  await page.getByRole("button", { name: "刷新", exact: true }).click()
-  await page.getByRole("menuitem", { name: "刷新播客" }).click()
-  await expect(page.getByRole("searchbox", { name: "搜索节目" })).toHaveValue("")
-  await expect.poll(() => requests.filter(({ path }) => path === "/xeapi/djradio/v2/get").length).toBe(2)
-  await expect.poll(() => requests.filter(({ path }) => path === "/xeapi/dj/program/byradio").map(({ data }) => data.offset)).toEqual(["0", "1", "0", "1"])
+  await page.getByRole("searchbox", { name: "搜索节目" }).clear()
   await expect(page.getByText("验收节目二")).toBeVisible()
-
-  await page.getByRole("button", { name: "刷新", exact: true }).click()
-  await page.getByRole("menuitem", { name: "刷新缓存" }).click()
-  await expect.poll(() => requests.filter(({ path }) => path === "/xeapi/djradio/v2/get").length).toBe(3)
-  await expect(page.getByText("验收节目二")).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "加载更多节目" })).toBeVisible()
-  expect(requests.filter(({ path }) => path === "/xeapi/dj/program/byradio").map(({ data }) => data.offset)).toEqual(["0", "1", "0", "1", "0"])
+  await expect(page.getByRole("button", { name: "刷新", exact: true })).toHaveCount(0)
 
   await page.getByRole("button", { name: "更多操作", exact: true }).click()
   await page.getByRole("menuitem", { name: "复制分享链接" }).click()
@@ -422,7 +411,7 @@ test("refreshes podcast details and its cached first page, and shares the offici
   expect(requests.findLast(({ path }) => path === "/xeapi/v2/resource/comments")?.data.threadId).toBe("A_DR_14_202")
 })
 
-test("shows podcast refresh failure and retries without discarding cached details", async ({ page }) => {
+test("retries a failed automatic podcast update without discarding cached details", async ({ page }) => {
   let fail = false
   let detailRequests = 0
   await mountNeteaseFixture(page, ({ path }) => {
@@ -435,8 +424,8 @@ test("shows podcast refresh failure and retries without discarding cached detail
   await page.goto("/radio?id=202")
   await expect(page.getByRole("heading", { name: "可恢复播客" })).toBeVisible()
   fail = true
-  await page.getByRole("button", { name: "刷新", exact: true }).click()
-  await page.getByRole("menuitem", { name: "刷新播客" }).click()
+  await page.clock.setFixedTime(Date.now() + 120_000)
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
   await expect(page.getByText("未找到播客详情")).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole("heading", { name: "可恢复播客" })).toBeVisible()
   fail = false

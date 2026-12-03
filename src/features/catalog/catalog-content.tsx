@@ -1,4 +1,4 @@
-import { AlertCircleIcon, ArrowDownUpIcon, ArrowUpIcon, AudioLinesIcon, Disc3Icon, HeadphonesIcon, LocateFixedIcon, PauseIcon, PlayIcon, SearchIcon } from "lucide-react"
+import { AlertCircleIcon, ArrowDownUpIcon, AudioLinesIcon, Disc3Icon, HeadphonesIcon, LocateFixedIcon, PauseIcon, PlayIcon, SearchIcon } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -255,7 +255,6 @@ export function CatalogTracks({
   const [displayedCount, setDisplayedCount] = useState(pageSize)
   const [locateRequest, setLocateRequest] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
-  const toolbarRef = useRef<HTMLDivElement>(null)
   const sortFields = useMemo(() => availableTrackSortFields(tracks), [tracks])
   const activeField = sortFields.includes(sortField) ? sortField : "default"
   const sorted = useMemo(() => sortCatalogTracks(tracks, activeField, sortOrder), [tracks, activeField, sortOrder])
@@ -290,11 +289,6 @@ export function CatalogTracks({
     if (currentIndex === -1) setSearch("")
     setDisplayedCount(Math.max(displayedCount, Math.ceil((position + 1) / pageSize) * pageSize))
     setLocateRequest((request) => request + 1)
-  }
-
-  function backToTop() {
-    toolbarRef.current?.scrollIntoView?.({ block: "start" })
-    toolbarRef.current?.focus({ preventScroll: true })
   }
 
   const renderAlbum = (track: PlayerTrack) => {
@@ -381,7 +375,7 @@ export function CatalogTracks({
 
   return (
     <div ref={listRef} className="flex min-w-0 flex-col gap-3">
-      <div ref={toolbarRef} tabIndex={-1} role="toolbar" aria-label="歌曲列表操作" className="flex min-w-0 flex-wrap items-center gap-2 py-1">
+      <div role="toolbar" aria-label="歌曲列表操作" className="flex min-w-0 flex-wrap items-center gap-2 py-1">
         <div className="flex flex-wrap items-center gap-2 empty:hidden">
           {showPlayAll && (!playAllInHeader || keyword || activeField !== "default") &&
             <Button disabled={!first} onClick={() => { if (first) void play(first, visible) }}>
@@ -443,9 +437,6 @@ export function CatalogTracks({
       {visible.length > displayed.length && <div className="flex flex-col items-center gap-2">
         <p role="status">已显示 {displayed.length} / {visible.length} 首歌曲</p>
         <Button variant="outline" onClick={() => setDisplayedCount(displayed.length + pageSize)}>显示更多歌曲</Button>
-      </div>}
-      {displayed.length > 1 && <div className="sticky bottom-2 z-10 self-end">
-        <Button variant="outline" onClick={backToTop}><ArrowUpIcon data-icon="inline-start" />返回顶部</Button>
       </div>}
     </div>
   )

@@ -2,7 +2,8 @@
 import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryState } from "nuqs"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
 import { PlaylistLibraryActions } from "@/features/library/library-controls"
 import { useLibrary } from "@/features/library/library-context"
 import { changePlaylistTracks } from "@/features/library/library-mutations"
@@ -18,7 +19,7 @@ import { CatalogState, CatalogTracks } from "./catalog-content"
 import { catalogCover } from "./catalog-model"
 import { fetchPlaylistTracks, type PlaylistDetail } from "./playlist-queries"
 import { ResourceActions } from "./resource-actions"
-import { EnqueuePlaylistButton, RefreshResourceButton, ResourceHeader, ResourceSongTabs, ResourceTags } from "./resource-header"
+import { EnqueuePlaylistButton, ResourceHeader, ResourceSongTabs, ResourceTags } from "./resource-header"
 
 function formattedDate(timestamp?: number) {
   return timestamp ? new Date(timestamp).toLocaleDateString("zh-CN") : undefined
@@ -76,7 +77,10 @@ function OnlinePlaylistPage({ id }: { id: string }) {
     <section className="flex flex-col gap-5">
       {!info && <PageHeader title="歌单" />}
       <CatalogState pending={playlist.isPending} error={info ? undefined : playlist.error} empty={!info} retry={playlist.refetch}>
-        {info && playlist.error && <Alert variant="destructive"><AlertDescription>{playlist.error.message}</AlertDescription></Alert>}
+        {info && playlist.error && <Alert variant="destructive">
+          <AlertDescription>{playlist.error.message}</AlertDescription>
+          <AlertAction><Button variant="outline" size="sm" onClick={() => void playlist.refetch()}>重试</Button></AlertAction>
+        </Alert>}
         {info && <ResourceHeader
           name={info.name}
           cover={catalogCover(info)}
@@ -89,7 +93,6 @@ function OnlinePlaylistPage({ id }: { id: string }) {
             {playlistPageElements.tags && info.tags && <ResourceTags tags={info.tags} />}
           </>}
           tracks={tracks}
-          headerAction={<RefreshResourceButton refreshing={playlist.isFetching || songs.isFetching} refresh={playlist.refetch} />}
           actions={<>
             <EnqueuePlaylistButton tracks={tracks} />
             <PlaylistLibraryActions playlistId={id} ownerId={owner == null ? undefined : String(owner)} subscribed={info.subscribed}

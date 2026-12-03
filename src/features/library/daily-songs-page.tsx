@@ -63,6 +63,6 @@ export function DailySongsPage() {
   return <LibraryAccess title="每日推荐" description={updated
     ? <span>更新于 <time dateTime={updated.toISOString()}>{updated.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</time></span>
     : "每日 6:00 更新"}>
-    <LibrarySongList tracks={daily.data?.tracks} pending={daily.isPending} refreshing={daily.isFetching} error={daily.error} refresh={daily.refetch} onDislike={dislike} />
+    <LibrarySongList tracks={daily.data?.tracks} pending={daily.isPending} refreshing={daily.isFetching} error={daily.error} retry={daily.refetch} onDislike={dislike} />
   </LibraryAccess>
 }

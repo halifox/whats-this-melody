@@ -41,7 +41,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-test("temporarily sorts numerically, locates the current song through filters and pages, and returns to the toolbar", async () => {
+test("temporarily sorts numerically and locates the current song through filters and pages", async () => {
   const user = userEvent.setup()
   player.current = second
   const tracks = [first, second]
@@ -62,8 +62,7 @@ test("temporarily sorts numerically, locates the current song through filters an
   expect(tracks).toEqual([first, second])
 
   await user.click(screen.getByRole("button", { name: "显示更多歌曲" }))
-  await user.click(screen.getByRole("button", { name: "返回顶部" }))
-  expect(document.activeElement).toBe(screen.getByRole("toolbar", { name: "歌曲列表操作" }))
+  expect(screen.queryByRole("button", { name: "返回顶部" })).toBeNull()
 
   await user.type(search, "Blu Mornng")
   expect(within(table).getByRole("button", { name: "播放 Blue Morning" })).toBeTruthy()
