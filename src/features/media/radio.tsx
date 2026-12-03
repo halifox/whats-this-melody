@@ -9,6 +9,9 @@ import { ArrowLeft, AudioLines, ListPlus, Play, RadioTower } from "lucide-react"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemHeader, ItemMedia, ItemTitle } from "@/components/ui/item"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { CatalogGrid, CatalogState } from "@/features/catalog/catalog-content"
+import { useLibraryCollection } from "@/features/library/library-queries"
 import { Spinner } from "@/components/ui/spinner"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -48,9 +51,9 @@ function RadioGrid({ stations }: { stations: Station[] }) {
       {stations.map((item) => (
         <li key={item.id} className="min-w-0">
           <Item variant="outline" className="h-full min-w-0 flex-col items-stretch" render={<Link href={`/radio?id=${item.id}`} />}>
-            <ItemHeader className="grid aspect-square place-items-center overflow-hidden bg-muted">
+            <ItemHeader className="relative grid aspect-square w-full basis-auto place-items-center overflow-hidden rounded-md bg-muted">
               {item.picUrl || item.coverUrl
-                ? <img className="size-full object-cover" loading="lazy" decoding="async" width={256} height={256} src={secureMediaUrl(item.picUrl || item.coverUrl)} alt="" />
+                ? <img className="absolute inset-0 size-full object-cover" loading="lazy" decoding="async" width={256} height={256} src={secureMediaUrl(item.picUrl || item.coverUrl)} alt="" />
                 : <RadioTower aria-hidden />}
             </ItemHeader>
             <ItemContent className="min-w-0">
@@ -74,7 +77,22 @@ function stationSection(title: string, stations: Station[] | undefined, loading:
   )
 }
 
+function RadioSubscriptions() {
+  const { profile, canManageLibrary, isRestoring, openLogin } = useLibrary()
+  const subscriptions = useLibraryCollection("radios")
+  if (isRestoring) return <MediaStatus pending />
+  if (!canManageLibrary) return <Empty><EmptyHeader><EmptyTitle>{profile ? "订阅需要完整登录" : "登录后查看订阅"}</EmptyTitle><EmptyDescription>登录网易云账号，同步你订阅的播客。</EmptyDescription></EmptyHeader><EmptyContent><Button onClick={() => openLogin()}>登录账号</Button></EmptyContent></Empty>
+  return <section className="flex flex-col gap-4" aria-label="我的订阅">
+    <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">我的订阅</h2><Link href="/like/radios" className={buttonVariants({ variant: "ghost", size: "sm" })}>管理订阅</Link></div>
+    <CatalogState pending={subscriptions.isPending} error={subscriptions.error} empty={!subscriptions.data?.length} retry={subscriptions.refetch}>
+      <CatalogGrid kind="radio" entries={(subscriptions.data ?? []).map((station) => ({ ...station, cover: station.image, artistName: station.detail }))} />
+    </CatalogState>
+  </section>
+}
+
 export function RadioHotPage() {
+  const [tab, setTab] = useQueryState("tab", parseAsString.withDefault("recommended").withOptions({ history: "push" }))
+  const activeTab = ["recommended", "categories", "subscriptions"].includes(tab) ? tab : "recommended"
   const categories = useQuery({
     queryKey: ["radio-categories"],
     queryFn: ({ signal }) => axios.get<{ categories?: { id: number; name: string }[] }>("/dj/catelist", { signal }).then(({ data }) => data),
@@ -93,6 +111,9 @@ export function RadioHotPage() {
   return (
     <div className="grid min-w-0 grid-cols-1 gap-7">
       <h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">播客</h1>
+      <Tabs value={activeTab} onValueChange={(value) => { void setTab(String(value)) }}>
+        <TabsList variant="line" aria-label="播客内容"><TabsTrigger value="recommended">推荐</TabsTrigger><TabsTrigger value="categories">分类</TabsTrigger><TabsTrigger value="subscriptions">我的订阅</TabsTrigger></TabsList>
+        <TabsContent value="categories" className="flex flex-col gap-6">
       <Card>
         <CardHeader><CardTitle><h2>全部分类</h2></CardTitle></CardHeader>
         <CardContent className="flex flex-wrap gap-2">
@@ -100,7 +121,6 @@ export function RadioHotPage() {
           {categories.data?.categories?.map((category) => <CategoryLink key={category.id} category={category} />)}
         </CardContent>
       </Card>
-      {stationSection("热门推荐", top.data?.toplist, top.isPending, top.error, () => { void top.refetch() })}
       <MediaStatus pending={recommended.isPending} error={recommended.error} retry={() => { void recommended.refetch() }} empty={!recommended.data?.data?.some((category) => category.radios?.length) ? "暂无分类推荐" : undefined} />
       {recommended.data?.data?.filter((category) => category.radios?.length).map((category) => (
         <section key={category.categoryId} className="grid min-w-0 grid-cols-1 gap-4">
@@ -110,6 +130,10 @@ export function RadioHotPage() {
           <RadioGrid stations={category.radios ?? []} />
         </section>
       ))}
+        </TabsContent>
+        <TabsContent value="recommended">{stationSection("热门推荐", top.data?.toplist, top.isPending, top.error, () => { void top.refetch() })}</TabsContent>
+        <TabsContent value="subscriptions"><RadioSubscriptions /></TabsContent>
+      </Tabs>
     </div>
   )
 }
@@ -219,7 +243,7 @@ function RadioDetail({ id }: { id: string }) {
       {station && (
         <Card>
           <CardHeader className="flex flex-wrap gap-5">
-            {station.picUrl && <img width={128} height={128} className="size-24 shrink-0 object-cover sm:size-32" src={secureMediaUrl(station.picUrl)} alt="" />}
+            {station.picUrl && <img width={128} height={128} className="aspect-square w-24 max-w-full shrink-0 rounded-md h-auto object-cover sm:w-32" src={secureMediaUrl(station.picUrl)} alt="" />}
             <div className="grid min-w-0 grid-cols-1 flex-1 basis-40 content-start gap-2">
               <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{station.name}</h1>
               <CardDescription className="[overflow-wrap:anywhere]">{[station.dj?.nickname, station.category, station.subCount !== undefined ? `${count.format(station.subCount)} 人订阅` : undefined, station.programCount !== undefined ? `${station.programCount} 期节目` : undefined].filter(Boolean).join(" · ")}</CardDescription>

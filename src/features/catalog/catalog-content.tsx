@@ -1,8 +1,9 @@
-import { AlertCircleIcon, AudioLinesIcon, Disc3Icon, ListPlusIcon, PlayIcon, SearchIcon } from "lucide-react"
+import { AlertCircleIcon, AudioLinesIcon, Disc3Icon, PlayIcon, SearchIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "cn"
+import { useIsMobile } from "@/hooks/use-mobile"
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -156,7 +157,8 @@ export function CatalogTracks({
   filterable?: boolean
   pageSize?: number
 }) {
-  const { play, enqueue } = usePlayer()
+  const { play } = usePlayer()
+  const isMobile = useIsMobile()
   const { showSongAlbum, showSongArtist, showSongDuration, showSongOperations, showSongQuality, hideBracketedContent, disableAiAudio } = usePreferences()
   const [search, setSearch] = useState("")
   const keyword = search.trim().toLocaleLowerCase()
@@ -173,7 +175,7 @@ export function CatalogTracks({
   return (
     <div className="flex flex-col gap-3">
       {(filterable || (first && (showPlayAll || showSongOperations))) && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div role="toolbar" aria-label="歌曲列表操作" className="flex flex-wrap items-center gap-2">
           {showPlayAll && <Button disabled={!first} onClick={() => { if (first) void play(first, visible) }}><PlayIcon data-icon="inline-start" /> 播放全部</Button>}
           {first && showSongOperations && first.source !== "streaming" && <BatchSongActions tracks={visible} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
           {filterable && (
@@ -186,7 +188,22 @@ export function CatalogTracks({
         </div>
       )}
       {!first ? <Empty><EmptyHeader><EmptyTitle>{keyword ? "没有匹配的歌曲" : "暂无歌曲"}</EmptyTitle></EmptyHeader>{keyword && <EmptyContent><Button variant="outline" onClick={() => setSearch("")}>清除筛选</Button></EmptyContent>}</Empty> : (
-        <Table className="table-fixed" aria-label="歌曲">
+        <>
+        {isMobile ? <ul aria-label="歌曲" className="flex flex-col divide-y">
+          {displayed.map((track) => <li key={`${track.source}:${track.id}`} className="flex min-w-0 items-center gap-3 py-3">
+            <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-10 rounded-md" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <Button variant="ghost" size="sm" className="max-w-full justify-start" aria-label={`播放 ${track.title}`} onClick={() => void play(track, visible)}><span className="truncate">{label(track.title)}{!!track.aliases?.length && <span className="ml-2 text-muted-foreground">{track.aliases.join(" / ")}</span>}</span></Button>
+              {showSongArtist && <p className="truncate text-sm text-muted-foreground">{track.artists.map((artist, index) => <span key={`${artist.id ?? artist.name}-${index}`}>
+                {index > 0 && " / "}{artist.id && track.source !== "streaming" ? <Link href={catalogHref("artist", artist.id)} className="hover:underline">{label(artist.name)}</Link> : label(artist.name)}
+              </span>)}</p>}
+              {showSongAlbum && track.album && <p className="truncate text-xs text-muted-foreground">{track.album.id && track.source !== "streaming" ? <Link href={catalogHref("album", track.album.id)} className="hover:underline">{label(track.album.name)}</Link> : label(track.album.name)}</p>}
+              {showSongQuality && (disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality) && <Badge variant="secondary">{songLevels.find(({ value }) => value === (disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality))?.label ?? (disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality)}</Badge>}
+            </div>
+            {showSongDuration && track.duration !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{formatTime(track.duration)}</span>}
+            {showSongOperations && <div className="flex shrink-0 items-center gap-1">{trackActions ? trackActions(track) : <SongActions track={track} onRemoveFromPlaylist={onRemoveFromPlaylist} />}</div>}
+          </li>)}
+        </ul> : <div><Table className="table-fixed" aria-label="歌曲">
           <TableHeader>
             <TableRow>
               <TableHead scope="col" className="w-10 text-center"><span aria-label="序号">#</span></TableHead>
@@ -194,7 +211,7 @@ export function CatalogTracks({
               {showSongAlbum && <TableHead scope="col" className="hidden w-1/4 md:table-cell">专辑</TableHead>}
               {showSongQuality && <TableHead scope="col" className="hidden w-20 lg:table-cell">音质</TableHead>}
               {showSongDuration && <TableHead scope="col" className="hidden w-16 text-right sm:table-cell">时长</TableHead>}
-              {showSongOperations && <TableHead scope="col" className={cn("text-right", trackActions ? "w-28" : "w-20")}>操作</TableHead>}
+              {showSongOperations && <TableHead scope="col" className={cn("text-right", trackActions ? "w-24" : "w-14")}>操作</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -238,12 +255,6 @@ export function CatalogTracks({
                   </TableCell>}
                   {showSongOperations && <TableCell>
                     <div className="flex items-center justify-end gap-1">
-                      <Button
-                        aria-label={`将 ${track.title} 加入播放队列`}
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => enqueue(track)}
-                      ><ListPlusIcon /></Button>
                       {trackActions ? trackActions(track) : <SongActions track={track} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
                     </div>
                   </TableCell>}
@@ -251,7 +262,8 @@ export function CatalogTracks({
               )
             })}
           </TableBody>
-        </Table>
+        </Table></div>}
+        </>
       )}
       {visible.length > displayed.length && <div className="flex flex-col items-center gap-2">
         <p role="status">已显示 {displayed.length} / {visible.length} 首歌曲</p>

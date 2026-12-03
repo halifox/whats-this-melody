@@ -5,7 +5,6 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { FirstRunDialog } from '@/features/first-run'
 import { LibraryProvider } from '@/features/library/library-provider'
 import { PersonalFmProvider } from '@/features/media/personal-fm'
 import { NeteaseScrobblePlayback } from '@/features/netease-scrobble'
@@ -44,7 +43,6 @@ function PlaybackApp({ children }: { children: ReactNode }) {
         <LastfmPlayback />
         <NeteaseScrobblePlayback />
         <AppShell timer={<SleepTimer />}>{children}</AppShell>
-        <FirstRunDialog />
       </PersonalFmProvider>
     </LibraryProvider>
   </PlayerProvider>

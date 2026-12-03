@@ -15,7 +15,9 @@ export function shortcutAction(event: KeyboardEvent): Action | undefined {
   if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return
   const target = event.target
   if (target instanceof Element && target.closest('input, textarea, select, [contenteditable], [role="slider"], [role="combobox"]')) return
-  if (target instanceof Element && target.closest('[role="dialog"]') && event.code !== 'Escape') return
+  const dialog = target instanceof Element ? target.closest('[role="dialog"]') : null
+  if (dialog && !dialog.hasAttribute('data-player-surface')) return
+  if (target instanceof Element && target.closest('[role="menu"]')) return
   return (event.ctrlKey || event.metaKey ? withCommand : withoutCommand)[event.code]
 }
 
@@ -51,8 +53,8 @@ export function BrowserEffects() {
     const action = shortcutAction(event)
     if (!action) return
     if (action === 'search') document.querySelector<HTMLElement>('[data-shell-search]')?.focus()
-    else if (action === 'player') document.querySelector<HTMLElement>('[data-player-open]')?.click()
-    else if (action === 'queue') document.querySelector<HTMLElement>('[data-queue-open]')?.click()
+    else if (action === 'player') (document.querySelector<HTMLElement>('[data-player-close]') ?? document.querySelector<HTMLElement>('[data-player-open]'))?.click()
+    else if (action === 'queue') (document.querySelector<HTMLElement>('[data-player-surface] [data-queue-open]') ?? document.querySelector<HTMLElement>('[data-queue-open]'))?.click()
     else if (action === 'close') {
       const close = document.querySelector<HTMLElement>('[data-player-close]')
       if (!close) return

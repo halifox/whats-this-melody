@@ -89,10 +89,44 @@ async function mockSignedInAccount(page: Page) {
   })
 }
 
+for (const width of [320, 1280]) {
+  test(`keeps adjacent podcast covers inside their cards at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const artwork = "https://artwork.example.test/podcast.svg"
+    await page.route(artwork, (route) => route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="450"><rect width="100%" height="100%"/></svg>',
+    }))
+    await mountNeteaseFixture(page, ({ path }) => path === "/xeapi/djradio/toplist"
+      ? { toplist: [{ id: 202, name: "宽幅封面播客", picUrl: artwork }, { id: 203, name: "相邻播客", picUrl: artwork }] }
+      : { code: 200 })
+    await page.goto("/radio-hot")
+
+    const card = page.getByRole("link", { name: "宽幅封面播客" })
+    const image = card.locator("img")
+    await expect(image).toHaveJSProperty("naturalWidth", 1800)
+    const cover = (await image.boundingBox())!
+    const bounds = (await card.boundingBox())!
+    expect(Math.abs(cover.width - cover.height)).toBeLessThan(1)
+    expect(cover.x).toBeGreaterThanOrEqual(bounds.x)
+    expect(cover.x + cover.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+    expect(cover.y).toBeGreaterThanOrEqual(bounds.y)
+    expect(cover.y + cover.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+    const adjacent = page.getByRole("link", { name: "相邻播客" }).locator("img")
+    await expect(adjacent).toHaveJSProperty("naturalWidth", 1800)
+    const nextCover = (await adjacent.boundingBox())!
+    expect(cover.y).toBe(nextCover.y)
+    expect(cover.x + cover.width).toBeLessThan(nextCover.x)
+    await expect(page.locator("#main-content")).toHaveJSProperty("scrollWidth",
+      await page.locator("#main-content").evaluate((element) => element.clientWidth))
+  })
+}
+
 test("navigates podcast categories, pages through episodes, and opens program comments", async ({ page }) => {
   const requests: NeteaseFixtureRequest[] = []
   await mountMediaFixtures(page, requests)
   await page.goto("/radio-hot")
+  await page.getByRole("tab", { name: "分类", exact: true }).click()
   await page.getByRole("link", { name: "验收分类" }).click()
   await expect(page.getByRole("heading", { name: "验收分类" })).toBeVisible()
   await page.getByRole("link", { name: "验收播客" }).click()
@@ -286,4 +320,16 @@ test("keeps the current video mounted while another resolution is pending", asyn
   await expect(video).toHaveAttribute("src", "/fixtures/quality-720.mp4")
   release?.()
   await expect(video).toHaveAttribute("src", "/fixtures/quality-480.mp4")
+})
+
+test("podcast subscription tab asks guests to sign in and retains selected tab on reload", async ({ page }) => {
+  const requests: NeteaseFixtureRequest[] = []
+  await mountMediaFixtures(page, requests)
+  await page.goto("/radio-hot")
+  await page.getByRole("tab", { name: "我的订阅", exact: true }).click()
+  await expect(page.getByRole("tabpanel", { name: "我的订阅" }).getByText("登录后查看订阅", { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/tab=subscriptions/)
+  await page.reload()
+  await expect(page.getByRole("tab", { name: "我的订阅", exact: true })).toHaveAttribute("aria-selected", "true")
+  expect(requests.some((request) => request.path.includes("djradio/get/subed"))).toBe(false)
 })

@@ -9,6 +9,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
+import { SidebarMenuButton } from "@/components/ui/sidebar"
 import { Badge } from "@/components/ui/badge"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useLibrary } from "./library-context"
@@ -35,7 +36,7 @@ function SavedAccountMenu({ currentId }: { currentId?: string }) {
   </DropdownMenuGroup>
 }
 
-export function AccountControl() {
+export function AccountControl({ sidebar = false, onNavigate }: { sidebar?: boolean; onNavigate?: () => void }) {
   const { profile, mode, accounts, isRestoring, openLogin, logout, showNotice } = useLibrary()
   const [confirm, setConfirm] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -60,15 +61,21 @@ export function AccountControl() {
   const level = profileQuery.data?.level ?? profile?.level
   const playlistCount = count?.createdPlaylistCount === undefined && count?.subPlaylistCount === undefined
     ? undefined : (count.createdPlaylistCount ?? 0) + (count.subPlaylistCount ?? 0)
-  if (!profile && !accounts.length) return <Button variant="outline" onClick={() => openLogin()} disabled={isRestoring}>
+  const loginLabel = isRestoring ? "正在恢复账号…" : "登录"
+  const trigger = sidebar
+    ? <SidebarMenuButton size={profile ? "lg" : "default"} className="group-data-[collapsible=icon]:justify-center" aria-label={profile ? "账号菜单" : loginLabel} tooltip={profile ? profile.name : loginLabel} />
+    : <Button variant="outline" className="max-w-48" aria-label={profile ? "账号菜单" : loginLabel} />
+  if (!profile && !accounts.length) return sidebar ? <SidebarMenuButton className="group-data-[collapsible=icon]:justify-center" aria-label={loginLabel} tooltip={loginLabel} onClick={() => { onNavigate?.(); openLogin() }} disabled={isRestoring}>
+    {isRestoring ? <Spinner /> : <UserRound />}<span className="group-data-[collapsible=icon]:hidden">{loginLabel}</span>
+  </SidebarMenuButton> : <Button variant="outline" onClick={() => { onNavigate?.(); openLogin() }} disabled={isRestoring}>
     {isRestoring ? <Spinner data-icon="inline-start" /> : <UserRound data-icon="inline-start" />}
     {isRestoring ? "正在恢复账号…" : "登录"}
   </Button>
   if (!profile) return <DropdownMenu>
-    <DropdownMenuTrigger render={<Button variant="outline" disabled={isRestoring} />}><UserRound data-icon="inline-start" />登录<ChevronDown data-icon="inline-end" /></DropdownMenuTrigger>
+    <DropdownMenuTrigger render={trigger} disabled={isRestoring}><UserRound data-icon="inline-start" /><span className={sidebar ? "group-data-[collapsible=icon]:hidden" : undefined}>登录</span>{!sidebar && <ChevronDown data-icon="inline-end" />}</DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-56">
       <DropdownMenuGroup>
-        <DropdownMenuItem onClick={() => openLogin()}><Plus />使用新账号登录</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => { onNavigate?.(); openLogin() }}><Plus />使用新账号登录</DropdownMenuItem>
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <SavedAccountMenu />
@@ -78,13 +85,13 @@ export function AccountControl() {
   return (
     <>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-        <DropdownMenuTrigger render={<Button variant="outline" className="max-w-48" aria-label="账号菜单" />}>
+        <DropdownMenuTrigger render={trigger}>
           <Avatar size="sm">
             <AvatarImage src={profile.avatar} alt="" />
             <AvatarFallback>{Array.from(profile.name)[0]}</AvatarFallback>
           </Avatar>
-          <span className="hidden truncate sm:inline">{profile.name}</span>
-          <ChevronDown data-icon="inline-end" />
+          <span className={sidebar ? "truncate group-data-[collapsible=icon]:hidden" : "hidden truncate sm:inline"}>{profile.name}</span>
+          {!sidebar && <ChevronDown data-icon="inline-end" />}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
           <DropdownMenuGroup>
@@ -100,15 +107,15 @@ export function AccountControl() {
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem render={<Link href="/like/playlists" />}>
+            <DropdownMenuItem onClick={onNavigate} render={<Link href="/like/playlists" />}>
               <ListMusic />我的歌单{playlistCount != null && <span className="ml-auto text-muted-foreground">{playlistCount}</span>}
             </DropdownMenuItem>
             {mode !== "uid" && <>
-              <DropdownMenuItem render={<Link href="/like-songs" />}><Heart />我喜欢的音乐</DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/like/albums" />}>
+              <DropdownMenuItem onClick={onNavigate} render={<Link href="/like-songs" />}><Heart />我喜欢的音乐</DropdownMenuItem>
+              <DropdownMenuItem onClick={onNavigate} render={<Link href="/like/albums" />}>
                 <Album />收藏的专辑{count?.albumCount != null && <span className="ml-auto text-muted-foreground">{count.albumCount}</span>}
               </DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/like/artists" />}>
+              <DropdownMenuItem onClick={onNavigate} render={<Link href="/like/artists" />}>
                 <Mic2 />收藏的歌手{count?.artistCount != null && <span className="ml-auto text-muted-foreground">{count.artistCount}</span>}
               </DropdownMenuItem>
             </>}
@@ -117,7 +124,7 @@ export function AccountControl() {
           {mode !== "uid" && <SavedAccountMenu currentId={profile.id} />}
           <DropdownMenuGroup>
             {mode !== "uid" && <DropdownMenuItem onClick={() => {
-              if (accounts.length < 3) openLogin(true)
+              if (accounts.length < 3) { onNavigate?.(); openLogin(true) }
               else showNotice("最多只能保留 3 个账号", "warning")
             }}><Plus />添加账号</DropdownMenuItem>}
             <DropdownMenuItem variant="destructive" onClick={() => setConfirm(true)}><LogOut />退出登录</DropdownMenuItem>

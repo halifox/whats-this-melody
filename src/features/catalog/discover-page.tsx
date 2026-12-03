@@ -16,9 +16,11 @@ import { CatalogGrid, CatalogState, CatalogNavigation, CatalogTracks, Cover, typ
 import { LoadMore } from "./catalog-pagination"
 import { catalogCover, catalogHref } from "./catalog-model"
 
+import { HomeRecommendations } from "./home-page"
+
 import type { DiscoverSection } from "./catalog-routes"
 
-const tabs = { playlists: "歌单", toplists: "排行榜", artists: "歌手", new: "最新音乐" } satisfies Record<DiscoverSection, string>
+const tabs = { recommendations: "为你推荐", playlists: "歌单", toplists: "排行榜", artists: "歌手", new: "最新音乐" } satisfies Record<DiscoverSection, string>
 const perPage = 50
 
 const filterHistory = { history: "push", clearOnDefault: false } as const
@@ -254,9 +256,13 @@ function DiscoverNewMusic() {
   )
 }
 
-const views = { playlists: DiscoverPlaylists, toplists: DiscoverToplists, artists: DiscoverArtists, new: DiscoverNewMusic }
+function DiscoverRecommendations() {
+  return <div className="flex min-w-0 flex-col gap-7">{(["playlist", "radar", "album", "artist", "video", "radio"] as const).map((section) => <HomeRecommendations key={section} section={section} />)}</div>
+}
 
-export function DiscoverPage({ section = "playlists" }: { section?: keyof typeof views }) {
+const views = { recommendations: DiscoverRecommendations, playlists: DiscoverPlaylists, toplists: DiscoverToplists, artists: DiscoverArtists, new: DiscoverNewMusic }
+
+export function DiscoverPage({ section = "recommendations" }: { section?: keyof typeof views }) {
   const View = views[section]
 
   return (

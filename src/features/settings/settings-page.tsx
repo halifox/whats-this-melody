@@ -15,7 +15,7 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/componen
 import { Kbd } from '@/components/ui/kbd'
 import { CategoryNavigation } from '@/features/shell/category-navigation'
 import { Input } from '@/components/ui/input'
-import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from '@/components/ui/field'
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSet, FieldTitle } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -41,17 +41,22 @@ import { settingTabs, settingFields, settingTitle, type SettingsSection } from '
 
 type BooleanPreference = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences]
 const sidebarItems: [SidebarItem, string][] = [
-  ['discover', '发现音乐'], ['personal-fm', '私人漫游'], ['radio-hot', '播客电台'], ['like', '我的收藏'],
+  ['personal-fm', '私人漫游'], ['radio-hot', '播客电台'],
   ['cloud', '我的云盘'], ['history', '最近播放'], ['user-playlists', '创建的歌单'], ['liked-playlists', '收藏的歌单'], ['heartbeat', '心动模式'],
 ]
 const homeLabels: Record<HomeSection, string> = { playlist: '专属歌单', radar: '雷达歌单', artist: '歌手推荐', video: '推荐 MV', radio: '推荐播客', album: '新碟上架' }
 const playlistLabels: Record<keyof Preferences['playlistPageElements'], string> = { tags: '标签', creator: '创建者 / 艺术家', time: '创建 / 更新时间', description: '描述' }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  const headingId = useId()
   return (
     <Card size="sm">
-      <CardHeader><CardTitle role="heading" aria-level={2}>{title}</CardTitle></CardHeader>
-      <CardContent><FieldGroup>{children}</FieldGroup></CardContent>
+      <CardHeader><CardTitle><h2 id={headingId}>{title}</h2></CardTitle></CardHeader>
+      <CardContent>
+        <FieldSet aria-labelledby={headingId}>
+          <FieldGroup>{children}</FieldGroup>
+        </FieldSet>
+      </CardContent>
     </Card>
   )
 }
@@ -373,12 +378,11 @@ function ShortcutSettings() {
 
 function AboutSettings() {
   const links = [
-    ['SPlayer-Server 参考项目', 'https://github.com/ITManCHINA/SPlayer-Server'],
     ['网易云音乐', 'https://music.163.com/'],
   ]
   return (
     <Card size="sm">
-      <CardHeader><CardTitle id="settings-about-title" role="heading" aria-level={2}>SPlayer Web</CardTitle></CardHeader>
+      <CardHeader><CardTitle id="settings-about-title" role="heading" aria-level={2}>音乐空间</CardTitle></CardHeader>
       <CardContent>
         <ItemGroup aria-labelledby="settings-about-title" className="gap-2">
           {links.map(([title, href]) => (

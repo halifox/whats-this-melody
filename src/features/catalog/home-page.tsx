@@ -1,14 +1,17 @@
 'use client'
 
 import { useQuery } from "@tanstack/react-query"
-import { CalendarDaysIcon, ChevronRightIcon, HeartIcon, RadioIcon } from "lucide-react"
+import { CalendarDaysIcon, ChevronRightIcon, HeartIcon, HistoryIcon, PauseIcon, PlayIcon, RadioIcon } from "lucide-react"
 import Link from "next/link"
 
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item"
+import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle, ItemDescription, ItemGroup } from "@/components/ui/item"
 import { cn } from "cn"
 import { useLibrary } from "@/features/library/library-context"
+import { usePlayer } from "@/features/player/player-context"
+import { Artwork, TrackListItem } from "@/features/now-playing/track-display"
+import { trackRowKeys } from "@/features/now-playing/track-row-keys"
 import { usePreferences } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 
@@ -75,7 +78,7 @@ async function recommendations(section: HomeSection, signal: AbortSignal): Promi
   }
 }
 
-function HomeRecommendations({ section }: { section: HomeSection }) {
+export function HomeRecommendations({ section }: { section: HomeSection }) {
   const { profile, mode } = useLibrary()
   const definition: { heading: string; kind: CatalogKind; path?: string } = home[section]
   const result = useQuery({
@@ -101,6 +104,26 @@ function HomeRecommendations({ section }: { section: HomeSection }) {
   )
 }
 
+function ContinueListening() {
+  const player = usePlayer()
+  const recent = player.history.slice(0, 5)
+  const keys = trackRowKeys(recent)
+  return <section className="flex flex-col gap-4" aria-label="继续聆听">
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="text-xl font-semibold tracking-tight">继续聆听</h2>
+      <Link href="/history" className={buttonVariants({ variant: "ghost", size: "sm" })}><HistoryIcon data-icon="inline-start" />最近播放</Link>
+    </div>
+    {player.current ? <Item variant="muted" className="flex-nowrap">
+      <ItemMedia variant="image"><Artwork track={player.current} className="size-full" /></ItemMedia>
+      <ItemContent className="min-w-0"><ItemTitle className="truncate">{player.current.title}</ItemTitle><ItemDescription className="truncate">{player.current.artists.map(({ name }) => name).join(" / ")}</ItemDescription></ItemContent>
+      <ItemActions><Button onClick={() => { if (player.status === "playing") player.pause(); else void player.resume() }}>
+        {player.status === "playing" ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{player.status === "playing" ? "暂停" : "继续播放"}
+      </Button></ItemActions>
+    </Item> : <Item variant="muted"><ItemContent><ItemTitle>开始今天的聆听</ItemTitle><ItemDescription>从发现音乐挑一首喜欢的歌曲。</ItemDescription></ItemContent><ItemActions><Link href="/discover" className={buttonVariants({ variant: "outline", size: "sm" })}>发现音乐</Link></ItemActions></Item>}
+    {!!recent.length && <ItemGroup className="gap-2">{recent.map((track, index) => <TrackListItem key={keys[index]} track={track} onPlay={() => { void player.play(track, recent) }}><Button variant="ghost" size="sm" onClick={() => player.enqueue(track)}>加入队列</Button></TrackListItem>)}</ItemGroup>}
+  </section>
+}
+
 export function HomePage() {
   const { profile, canManageLibrary } = useLibrary()
   const { showHomeGreeting, homePageSections } = usePreferences()
@@ -118,6 +141,7 @@ export function HomePage() {
       <div className={cn("grid gap-6", profile && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
 
         <div className="flex min-w-0 flex-col gap-7">
+          <ContinueListening />
           {homePageSections.filter(({ visible, key }) => visible && Object.hasOwn(home, key)).map(({ key }) => (
             <HomeRecommendations key={key} section={key} />
           ))}

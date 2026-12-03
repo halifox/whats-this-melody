@@ -118,12 +118,11 @@ test('distinguishes cancelling from clearing playback history', async ({ page })
   await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
   const bar = page.getByRole('contentinfo', { name: '播放器' })
   await expect(bar.getByRole('button', { name: '暂停', exact: true })).toBeVisible()
-  await bar.getByRole('button', { name: '播放队列' }).click()
-  const queue = page.getByRole('dialog', { name: '播放队列' })
+  await bar.getByRole('link', { name: '播放队列' }).click()
+  const queue = page.getByRole('main')
   await queue.getByRole('button', { name: `移除 ${track.name}` }).click()
   await expect(queue.getByText('队列为空')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(queue).toHaveCount(0)
+  await expect(page).toHaveURL('/queue')
   await page.getByRole('link', { name: '最近播放' }).click()
 
   const row = page.getByRole('main').getByRole('listitem').filter({ hasText: track.name })
@@ -198,6 +197,7 @@ test('fits the search results and player into a mobile viewport', async ({ page 
   )
   expect(overflow).toBeLessThanOrEqual(1)
 
+  await expect(player.getByRole('slider', { name: '音量' })).toBeVisible()
   const bounds = await player.boundingBox()
   if (!bounds) throw new Error('The player has no visible bounding box')
   expect(bounds.x).toBeGreaterThanOrEqual(0)
@@ -213,8 +213,8 @@ test('legacy playback rows keep keyboard focus and instance identity when reorde
   })
   await page.goto('/history')
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3)
-  await page.getByRole('contentinfo', { name: '播放器' }).getByRole('button', { name: '播放队列' }).click()
-  const queue = page.getByRole('dialog', { name: '播放队列' })
+  await page.getByRole('contentinfo', { name: '播放器' }).getByRole('link', { name: '播放队列' }).click()
+  const queue = page.getByRole('main')
   const up = queue.getByRole('button', { name: '上移 第二首' })
   const down = queue.getByRole('button', { name: '下移 第二首' })
   await down.evaluate((button) => Reflect.set(button, 'rowIdentityMarker', 'preserved'))
@@ -230,3 +230,67 @@ test('legacy playback rows keep keyboard focus and instance identity when reorde
   expect(saved.queue.map((entry: { title: string }) => entry.title)).toEqual(['第一首', '第二首', '第三首'])
   expect(saved.history).toHaveLength(3)
 })
+
+
+for (const width of [320, 1024, 1280]) {
+  test(`player transport stays beside a usable seek bar without overflow at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 })
+    await prepare(page)
+    await page.goto('/')
+    await searchForTrack(page)
+    await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
+    const bar = page.getByRole('contentinfo', { name: '播放器' })
+    await expect(bar.getByRole('slider', { name: '音量' })).toBeVisible()
+    await expect(bar.getByRole('combobox', { name: '播放音质' })).toBeVisible()
+    await expect(bar.getByRole('slider', { name: '播放进度' })).toBeVisible()
+    await expect(bar.getByRole('link', { name: '播放队列' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+    await bar.getByRole('button', { name: '暂停', exact: true }).click()
+    await expect(bar.getByRole('button', { name: '播放', exact: true })).toBeVisible()
+    await expect(bar.getByRole('slider', { name: '播放进度' })).toBeEnabled()
+    const play = await bar.getByRole('button', { name: '播放', exact: true }).boundingBox()
+    const previous = await bar.getByRole('button', { name: '上一首', exact: true }).boundingBox()
+    const next = await bar.getByRole('button', { name: '下一首', exact: true }).boundingBox()
+    const seek = await bar.getByRole('group', { name: '播放进度' }).locator('[data-slot="slider-track"]').boundingBox()
+    if (!play || !previous || !next || !seek) throw new Error('Playback controls must have visible bounds')
+    expect(Math.abs(play.y + play.height / 2 - seek.y - seek.height / 2)).toBeLessThanOrEqual(2)
+    expect(Math.abs(previous.y + previous.height / 2 - seek.y - seek.height / 2)).toBeLessThanOrEqual(2)
+    expect(Math.abs(next.y + next.height / 2 - seek.y - seek.height / 2)).toBeLessThanOrEqual(2)
+    expect(seek.x).toBeGreaterThanOrEqual(next.x + next.width)
+    expect(seek.width).toBeGreaterThanOrEqual(width === 320 ? 64 : 120)
+    const zones = await bar.locator('[data-player-zone]').evaluateAll((elements) => elements.map((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect()
+      return { x, y, width, height }
+    }))
+    const [trackZone, transportZone, optionsZone] = zones
+    for (let index = 1; index < zones.length; index++) {
+      const prior = zones[index - 1]
+      const zone = zones[index]
+      const sameRow = Math.abs(prior.y + prior.height / 2 - zone.y - zone.height / 2) < 2
+      if (sameRow) expect(zone.x).toBeGreaterThanOrEqual(prior.x + prior.width)
+      else expect(zone.y).toBeGreaterThanOrEqual(prior.y + prior.height)
+    }
+    if (width === 1280) {
+      const barBounds = await bar.boundingBox()
+      if (!barBounds) throw new Error('The player bar must have visible bounds')
+      expect(Math.abs(trackZone.width - optionsZone.width)).toBeLessThanOrEqual(1)
+      expect(Math.abs(transportZone.x + transportZone.width / 2 - barBounds.x - barBounds.width / 2)).toBeLessThanOrEqual(1)
+      expect(Math.abs(transportZone.x - trackZone.x - trackZone.width - (optionsZone.x - transportZone.x - transportZone.width))).toBeLessThanOrEqual(1)
+    }
+    await bar.getByRole('link', { name: '播放队列' }).focus()
+    await page.keyboard.press('Tab')
+    await expect(bar.getByRole('button', { name: '打开正在播放' })).toBeFocused()
+    await bar.getByRole('slider', { name: '播放进度' }).focus()
+    const before = Number(await bar.getByRole('slider', { name: '播放进度' }).getAttribute('aria-valuenow'))
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(async () => Number(await bar.getByRole('slider', { name: '播放进度' }).getAttribute('aria-valuenow'))).toBeGreaterThan(before)
+    const controls = await bar.evaluate((element) => Array.from(element.querySelectorAll('button, [role="combobox"], [role="slider"], a')).map((control) => {
+      const { left, right } = control.getBoundingClientRect()
+      return { left, right }
+    }))
+    for (const bounds of controls) {
+      expect(bounds.left).toBeGreaterThanOrEqual(0)
+      expect(bounds.right).toBeLessThanOrEqual(width + 1)
+    }
+  })
+}

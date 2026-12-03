@@ -60,3 +60,13 @@ it('reads existing plain JSON from another tab and defaults only invalid fields'
   window.dispatchEvent(new StorageEvent('storage'))
   expect(getPreferences()).toMatchObject({ theme: 'system', songLevel: 'exhigh' })
 })
+
+ it('keeps home focused by default and restores explicit shelf choices', () => {
+  resetPreferences()
+  expect(getPreferences().homePageSections.filter((section) => section.visible).map((section) => section.key)).toEqual(['playlist', 'radar'])
+  expect(getPreferences().homePageSections).toHaveLength(6)
+  const choices = [{ key: 'album', visible: true }, { key: 'playlist', visible: false }] as const
+  localStorage.setItem('music.preferences', JSON.stringify({ homePageSections: choices }))
+  window.dispatchEvent(new StorageEvent('storage', { key: 'music.preferences' }))
+  expect(getPreferences().homePageSections).toEqual(choices)
+ })

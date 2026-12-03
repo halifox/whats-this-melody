@@ -1,11 +1,12 @@
 'use client'
 
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
+import { Dialog, DialogClose, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PlayerDialogContent } from "./player-dialog";
 import { ChevronUp, CircleAlert, Heart, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { usePreferences } from "@/features/settings/preferences";
 import { findLyricIndex } from "./lyrics";
 import { useLyricPreferences } from "./lyric-preferences";
@@ -13,10 +14,10 @@ import { useFilteredLyrics, useTrackLyrics } from "./lyric-query";
 import { useLyricClockOffset, useLyricText } from "./lyric-text";
 import { useLibrary } from "@/features/library/library-context";
 import { usePlayer } from "@/features/player/player-context";
-import { Progress, QualitySelector, QueueSheet, Transport, Volume } from "./player-controls";
+import { Progress, QualitySelector, Transport, Volume } from "./player-controls";
 import { Artwork } from "./track-display";
+import { QueueLink } from "./queue-link";
 import { Separator } from "@/components/ui/separator";
-import { PlayerDialogContent } from "./player-dialog";
 import { artistNames } from "./track-text";
 
 const NowPlaying = lazy(() => import("./now-playing").then((module) => ({ default: module.NowPlaying })));
@@ -31,6 +32,7 @@ function LikeCurrentTrack() {
 
 export function PlayerBar() {
   const { current, mode, position, error, outputLatency } = usePlayer();
+  const [expanded, setExpanded] = useState(false);
   const { barLyricShow } = usePreferences();
   const lyrics = useTrackLyrics(current, barLyricShow);
   const lines = useFilteredLyrics(lyrics);
@@ -39,36 +41,36 @@ export function PlayerBar() {
   const offset = useLyricClockOffset(current, outputLatency);
   const currentLyric = lines[findLyricIndex(lines, position * 1000 + offset)]?.text;
   return (
-    <footer role="contentinfo" className="relative shrink-0 bg-background" aria-label="播放器">
+    <footer role="contentinfo" className="@container/player relative shrink-0 bg-background" aria-label="播放器">
       <Separator />
-      <div className="mx-auto grid max-w-screen-2xl px-3 py-2 sm:px-6 sm:py-3 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-2 sm:grid-cols-[minmax(0,1fr)_minmax(220px,480px)_minmax(0,1fr)] sm:gap-x-6">
-        <div className="row-start-1 flex min-w-0 items-center gap-2">
-          <Dialog>
-            <DialogTrigger data-player-open disabled={!current} aria-label="打开正在播放" render={<Button variant="ghost" className="min-w-0 justify-start text-left" />}>
-              <Artwork track={current} className="size-9 sm:size-10" />
-              <span className="grid min-w-0 gap-0.5">
-                <span className="truncate">{current?.title ?? "尚未播放"}</span>
-                {current && <span className="truncate text-xs text-muted-foreground">{barLyricShow && currentLyric ? transform(currentLyric) : artistNames(current)}</span>}
-              </span>
-              {current && <ChevronUp data-icon="inline-end" className="hidden shrink-0 sm:block" />}
-            </DialogTrigger>
+      <div className="mx-auto grid max-w-screen-2xl grid-cols-1 items-center gap-2 px-3 py-2 @min-[680px]/player:grid-cols-[minmax(0,1fr)_auto] @min-[680px]/player:px-6 @min-[1000px]/player:grid-cols-[minmax(296px,1fr)_minmax(320px,440px)_minmax(296px,1fr)] @min-[1000px]/player:gap-x-3 @min-[1000px]/player:py-3">
+        <div data-player-zone="track" className="flex min-w-0 items-center gap-2 @min-[680px]/player:col-span-2 @min-[1000px]/player:col-span-1">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Artwork track={current} className="size-9 sm:size-10" />
+            <span className="grid min-w-0 gap-0.5">
+              <span className="truncate">{current?.title ?? "尚未播放"}</span>
+              {current && <span className="truncate text-xs text-muted-foreground">{barLyricShow && currentLyric ? transform(currentLyric) : artistNames(current)}</span>}
+            </span>
+          </div>
+          <LikeCurrentTrack />
+        </div>
+        <div data-player-zone="transport" className="flex min-w-0 items-center gap-2" aria-label="播放控制与进度">
+          <Transport className="shrink-0" />
+          <Progress className="flex-1" />
+        </div>
+        <div data-player-zone="options" className="flex min-w-0 items-center justify-end gap-1">
+          <QualitySelector />
+          <Volume />
+          {mode === "normal" && <QueueLink />}
+          <Dialog open={expanded} onOpenChange={setExpanded}>
+            <DialogTrigger data-player-open aria-label="打开正在播放" title="展开播放器" render={<Button variant="ghost" size="icon" />}><ChevronUp /></DialogTrigger>
             <PlayerDialogContent>
               <DialogTitle className="sr-only">正在播放</DialogTitle>
-              <Suspense fallback={<div role="status" aria-label="正在加载播放器" className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-8"><DialogClose data-player-close aria-label="关闭正在播放" render={<Button variant="ghost" size="icon" className="self-end" />}><X /></DialogClose><Skeleton className="h-8 w-40" /><Skeleton className="h-56 w-full" /></div>}>
-                <NowPlaying />
+              <Suspense fallback={<div role="status" aria-label="正在加载播放器" className="flex flex-col gap-4 p-6"><DialogClose data-player-close aria-label="关闭正在播放" render={<Button variant="ghost" size="icon" className="self-end" />}><X /></DialogClose><Skeleton className="h-8 w-40" /><Skeleton className="h-56 w-full" /></div>}>
+                <NowPlaying onQueueNavigate={() => setExpanded(false)} />
               </Suspense>
             </PlayerDialogContent>
           </Dialog>
-          <div className="hidden sm:block"><LikeCurrentTrack /></div>
-        </div>
-        <div className="contents sm:flex sm:flex-col sm:gap-1">
-          <Transport className="row-start-1" />
-          <Progress className="col-span-3 row-start-2" />
-        </div>
-        <div className="row-start-1 flex items-center justify-end gap-1">
-          <div className="hidden xl:block"><QualitySelector /></div>
-          <div className="hidden lg:block"><Volume /></div>
-          {mode === "normal" && <QueueSheet />}
         </div>
       </div>
       {error && <Alert variant="destructive" className="absolute bottom-full left-1/2 mb-2 w-max max-w-[90vw] -translate-x-1/2"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}

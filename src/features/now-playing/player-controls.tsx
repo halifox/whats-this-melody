@@ -1,26 +1,18 @@
-import { useId, useState, type MouseEvent } from "react";
-import { flushSync } from "react-dom";
+import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CircleAlert, ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, ThumbsDown, LogOut, RefreshCw, Volume2, VolumeX, X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { ItemGroup } from "@/components/ui/item";
-import { PlayerScrollArea } from "./player-scroll-area";
+import { CircleAlert, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, ThumbsDown, LogOut, RefreshCw, Volume2, VolumeX } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { trackRowKeys } from "./track-row-keys";
 import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/lib/netease-quality";
 import { neteaseAxios as axios } from "@/lib/browser-http";
 import { usePersonalFm } from "@/features/media/personal-fm-context";
 import { usePlayer } from "@/features/player/player-context";
 import { songLevels, updatePreferences, usePreferences, type SongLevel } from "@/features/settings/preferences";
-import { TrackListItem } from "./track-display";
 import { formatTime } from "./track-text";
 import { findLyricIndex } from "./lyrics";
 import { useLyricPreferences } from "./lyric-preferences";
@@ -46,13 +38,13 @@ export function Transport({ className = "", expanded = false }: { className?: st
   const { current, status, mode, toggle, next, previous, shuffle, setShuffle, repeat, setRepeat } = usePlayer();
   const playing = status === "playing";
   const showQueueModes = mode === "normal" && current?.commentType !== 4;
-  const responsive = expanded ? "inline-flex" : "hidden sm:inline-flex";
+  const responsive = expanded ? "inline-flex" : "hidden";
   const repeatLabel = { off: "顺序播放", all: "列表循环", one: "单曲循环" }[repeat];
   return (
     <div className={cn("relative flex items-center justify-center gap-1", className)} aria-label="播放控制">
       {mode === "fm" && <><FmTransportActions expanded={expanded} /><FmTransportError /></>}
       {showQueueModes && <Button size="icon" variant={shuffle ? "secondary" : "ghost"} className={responsive} aria-label="随机播放" aria-pressed={shuffle} title="随机播放" onClick={() => setShuffle(!shuffle)}><Shuffle /></Button>}
-      {mode === "normal" && <Button size="icon" variant="ghost" className={responsive} disabled={!current} aria-label="上一首" title="上一首" onClick={() => { void previous(); }}><SkipBack /></Button>}
+      {mode === "normal" && <Button size="icon" variant="ghost" disabled={!current} aria-label="上一首" title="上一首" onClick={() => { void previous(); }}><SkipBack /></Button>}
       <Button size={expanded ? "icon-lg" : "icon"} disabled={!current || status === "loading"} aria-label={playing ? "暂停" : "播放"} title={playing ? "暂停" : "播放"} onClick={() => { void toggle(); }}>
         {status === "loading" ? <Spinner /> : playing ? <Pause /> : <Play />}
       </Button>
@@ -155,45 +147,6 @@ export function Volume() {
         format={{ style: "percent" }}
         onChange={(value) => { setVolume(value); if (muted) setMuted(false); }} /></div>
     </div>
-  );
-}
-
-export function QueueSheet() {
-  const { queue, index, playAt, removeAt, clearQueue, move } = usePlayer();
-  const { showPlaylistCount } = usePreferences();
-  const keys = trackRowKeys(queue);
-  function moveFocused(event: MouseEvent<HTMLButtonElement>, from: number, to: number) {
-    const button = event.currentTarget;
-    const row = button.closest('[role="listitem"]');
-    flushSync(() => move(from, to));
-    // At either edge the pressed direction becomes disabled; keep focus on this row's other move control.
-    if (button.disabled) row?.querySelector<HTMLButtonElement>('button[aria-label^="上移"]:not(:disabled), button[aria-label^="下移"]:not(:disabled)')?.focus();
-  }
-  return (
-    <Sheet>
-      <SheetTrigger data-queue-open aria-label="播放队列" title="播放队列" render={<Button variant="ghost" size="icon" className="relative" />}><ListMusic />
-        {showPlaylistCount && queue.length > 0 && <Badge aria-hidden="true" variant="secondary" className="absolute -right-2 -top-1">{queue.length > 99 ? "99+" : queue.length}</Badge>}
-      </SheetTrigger>
-      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-md">
-        <SheetHeader className="pr-12">
-          <SheetTitle>播放队列</SheetTitle>
-          <SheetDescription>{queue.length} 首歌曲</SheetDescription>
-        </SheetHeader>
-        <div className="flex justify-end px-4">
-          <Button variant="outline" size="sm" disabled={!queue.length} onClick={clearQueue}>清空队列</Button>
-        </div>
-        {queue.length ? <PlayerScrollArea label="队列歌曲" className="min-h-0 flex-1">
-          <ItemGroup className="px-4 pb-4">
-            {queue.map((track, itemIndex) => <TrackListItem key={keys[itemIndex]}
-              track={track} current={itemIndex === index} onPlay={() => { void playAt(itemIndex); }}>
-              <Button size="icon-sm" variant="ghost" disabled={itemIndex === 0} aria-label={`上移 ${track.title}`} onClick={(event) => moveFocused(event, itemIndex, itemIndex - 1)}><ArrowUp /></Button>
-              <Button size="icon-sm" variant="ghost" disabled={itemIndex === queue.length - 1} aria-label={`下移 ${track.title}`} onClick={(event) => moveFocused(event, itemIndex, itemIndex + 1)}><ArrowDown /></Button>
-              <Button size="icon-sm" variant="ghost" aria-label={`移除 ${track.title}`} onClick={() => { void removeAt(itemIndex); }}><X /></Button>
-            </TrackListItem>)}
-          </ItemGroup>
-        </PlayerScrollArea> : <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>队列为空</EmptyTitle></EmptyHeader></Empty>}
-      </SheetContent>
-    </Sheet>
   );
 }
 

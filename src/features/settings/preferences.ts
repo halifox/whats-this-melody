@@ -31,7 +31,7 @@ const preferencesSchema = z.object({
   routeAnimation: z.enum(['none', 'fade', 'zoom', 'slide', 'up', 'flow', 'mask-left', 'mask-top']).catch('none'),
   showHomeGreeting: z.boolean().catch(true),
   homePageSections: z.array(z.object({ key: homeSectionSchema, visible: z.boolean() }))
-    .catch(homeSectionSchema.options.map((key) => ({ key, visible: true }))),
+    .catch(homeSectionSchema.options.map((key) => ({ key, visible: key === "playlist" || key === "radar" }))),
   playlistPageElements: preferenceObject.pipe(z.object({
     tags: z.boolean().catch(true), creator: z.boolean().catch(true),
     time: z.boolean().catch(true), description: z.boolean().catch(true),

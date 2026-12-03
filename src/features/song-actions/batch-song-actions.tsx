@@ -88,7 +88,7 @@ function BatchSongSelection({ tracks, onAddToPlaylist, onRemoveFromPlaylist }: B
           <InputGroupAddon><Search /></InputGroupAddon>
         </InputGroup>
       </Field>
-      <div className="flex items-center gap-2">
+      <div role="toolbar" aria-label="歌曲选择" className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" disabled={!shown.length} onClick={() => setSelection(shown, !allShownSelected)}>
           {allShownSelected ? "取消选择当前结果" : filter.trim() ? "全选当前结果" : "全选"}
         </Button>
@@ -144,7 +144,7 @@ function BatchSongSelection({ tracks, onAddToPlaylist, onRemoveFromPlaylist }: B
         )}
         <DownloadTracksButton tracks={downloadable} />
         <Button size="sm" variant="outline" disabled={!selected.length} onClick={() => {
-          void run(() => saveFile(new Blob([tracksToCsv(selected)], { type: "text/csv;charset=utf-8" }), "splayer-songs.csv"), "已导出 CSV")
+          void run(() => saveFile(new Blob([tracksToCsv(selected)], { type: "text/csv;charset=utf-8" }), "music-songs.csv"), "已导出 CSV")
         }}>
           <FileDown data-icon="inline-start" />导出 CSV
         </Button>

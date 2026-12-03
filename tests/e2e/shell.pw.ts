@@ -7,6 +7,15 @@ test.beforeEach(async ({ page }) => {
 
 test('search, navigation, and theme preference survive normal application transitions', async ({ page }) => {
   await page.goto('/')
+  const navigation = page.getByRole('navigation', { name: '音乐导航' })
+  for (const name of ['首页', '发现', '音乐库']) {
+    await expect(navigation.getByRole('link', { name, exact: true })).toHaveCount(1)
+  }
+  const footer = page.getByLabel('账号与设置')
+  await expect(footer.getByRole('link', { name: '设置', exact: true })).toBeVisible()
+  await expect(footer.getByRole('button', { name: '登录', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('link', { name: '设置', exact: true })).toHaveCount(0)
+  await expect(navigation.getByRole('link', { name: '正在播放', exact: true })).toHaveCount(0)
   const search = page.getByRole('combobox', { name: '搜索音乐' })
   await expect(search).toBeVisible()
   await page.keyboard.press('/')
@@ -22,6 +31,8 @@ test('search, navigation, and theme preference survive normal application transi
   await expect(page.locator('html')).toHaveAttribute('data-music-theme', 'dark')
   await page.getByRole('button', { name: '收起侧边栏' }).click()
   await expect(page.getByRole('button', { name: '展开侧边栏' })).toBeVisible()
+  await expect(footer.getByRole('link', { name: '设置', exact: true })).toBeVisible()
+  await expect(footer.getByRole('button', { name: '登录', exact: true })).toBeVisible()
   await page.getByRole('link', { name: '播客电台' }).click()
   await expect(page).toHaveURL(/\/radio-hot$/)
 })
@@ -44,7 +55,7 @@ test('sleep timer survives navigation and reload and can be cancelled', async ({
   await expect(minutes).toHaveValue('20')
   await page.getByRole('button', { name: '开始定时' }).click()
   await expect(page.getByRole('button', { name: /定时关闭 (19:59|20:00)/ })).toBeVisible()
-  await page.getByRole('link', { name: '最近播放' }).click()
+  await page.getByRole('navigation', { name: '音乐导航' }).getByRole('link', { name: '最近播放', exact: true }).click()
   await page.reload()
   await page.getByRole('button', { name: /定时关闭 \d+:\d+/ }).click()
   await page.getByRole('button', { name: '取消定时' }).click()
@@ -56,7 +67,13 @@ test('mobile navigation reaches settings and dismisses the drawer', async ({ pag
   await page.goto('/')
   const trigger = page.getByRole('button', { name: '打开导航' })
   await trigger.click()
-  await page.getByRole('dialog').getByRole('link', { name: '设置' }).click()
+  const drawer = page.getByRole('dialog')
+  for (const name of ['首页', '发现', '音乐库', '设置', '播客电台']) {
+    await expect(drawer.getByRole('link', { name, exact: true })).toHaveCount(1)
+  }
+  await expect(drawer.getByLabel('账号与设置').getByRole('button', { name: '登录', exact: true })).toBeVisible()
+  await expect(drawer.getByRole('link', { name: '正在播放', exact: true })).toHaveCount(0)
+  await drawer.getByRole('link', { name: '设置' }).click()
   await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
@@ -323,7 +340,7 @@ test('keyboard skips navigation and browser directions follow known entries', as
   await page.keyboard.press('Enter')
   await expect(page.locator('#main-content')).toBeFocused()
   await expect(page).toHaveURL(/\/$/)
-  await page.getByRole('link', { name: '最近播放' }).click()
+  await page.getByRole('navigation', { name: '音乐导航' }).getByRole('link', { name: '最近播放', exact: true }).click()
   await expect(page.getByRole('button', { name: '返回', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: '返回', exact: true }).click()
   await expect(page).toHaveURL(/\/$/)
@@ -343,4 +360,48 @@ test('search history clearing remains an action outside suggestion options', asy
   await clear.click()
   await expect(page.getByRole('option', { name: '历史测试', exact: true })).toHaveCount(0)
   await expect(search).toBeFocused()
+})
+
+
+test('mobile footer login opens one accessible login dialog after closing navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.getByRole('button', { name: '打开导航' }).click()
+  await page.getByRole('dialog', { name: '音乐导航' }).getByLabel('账号与设置').getByRole('button', { name: '登录', exact: true }).click()
+  const login = page.getByRole('dialog', { name: '登录网易云音乐' })
+  await expect(login).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '音乐导航' })).toHaveCount(0)
+  await login.getByRole('tab', { name: 'Cookie', exact: true }).click()
+  await expect(login.getByLabel('网易云音乐 Cookie')).toBeEditable()
+  await page.keyboard.press('Escape')
+  await expect(login).toHaveCount(0)
+  await expect(page.getByRole('contentinfo', { name: '播放器' })).toBeInViewport()
+})
+
+test('signed-in sidebar footer keeps account identity, navigation and add-account actions on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => localStorage.setItem('music.library.active', JSON.stringify({
+    mode: 'cookie', profile: { id: '1', name: '页脚账号' },
+    cookie: 'MUSIC_U=footer-test-only;os=pc;', refreshedAt: Date.now(),
+  })))
+  await mountNeteaseFixture(page, ({ path }) => path.endsWith('/w/nuser/account/get')
+    ? { code: 200, profile: { userId: 1, nickname: '页脚账号' } }
+    : { code: 200, ids: [], playlist: [], data: [] })
+  await page.goto('/')
+  await page.getByRole('button', { name: '打开导航' }).click()
+  const drawer = page.getByRole('dialog', { name: '音乐导航' })
+  const account = drawer.getByLabel('账号与设置').getByRole('button', { name: '账号菜单' })
+  await expect(account.getByText('页脚账号', { exact: true })).toBeVisible()
+  await expect(account.locator('[data-slot="avatar"]')).toBeVisible()
+  await account.click()
+  await expect(page.getByRole('menuitem', { name: '添加账号', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '退出登录', exact: true })).toBeVisible()
+  await page.getByRole('menuitem', { name: '我的歌单', exact: true }).click()
+  await expect(page).toHaveURL(/\/like\/playlists$/)
+  await expect(drawer).toHaveCount(0)
+  await page.getByRole('button', { name: '打开导航' }).click()
+  await drawer.getByRole('button', { name: '账号菜单' }).click()
+  await page.getByRole('menuitem', { name: '添加账号', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '添加账号', exact: true })).toBeVisible()
+  await expect(drawer).toHaveCount(0)
 })

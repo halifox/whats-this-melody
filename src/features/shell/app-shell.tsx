@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Cloud, Compass, Heart, History, House, ListMusic, Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Star, X } from "lucide-react"
+import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Cloud, Compass, Heart, History, House, ListMusic, Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Library, X } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -53,16 +53,18 @@ function Navigation() {
   const playlists = useLibraryCollection("playlists")
   const { isMobile, state, setOpenMobile } = useSidebar()
   const collapsed = !isMobile && state === "collapsed"
+  const primary: NavItem[] = [
+    { label: "首页", path: "/", icon: House },
+    { label: "发现", path: "/discover", icon: Compass },
+    { label: "音乐库", path: "/like", icon: Library },
+  ]
   const listening: NavItem[] = [
-    { label: "为我推荐", path: "/", icon: House },
-    { label: "发现音乐", path: "/discover", icon: Compass, preference: "discover" },
     { label: "每日推荐", path: "/daily-songs", icon: CalendarDays, enabled: library.canManageLibrary },
     { label: "私人漫游", path: "/personal-fm", icon: Radio, preference: "personal-fm", enabled: Boolean(library.profile) },
     { label: "播客电台", path: "/radio-hot", icon: AudioLines, preference: "radio-hot" },
   ]
   const collection: NavItem[] = [
     { label: "我喜欢的音乐", path: "/like-songs", icon: Heart },
-    { label: "我的收藏", path: "/like", icon: Star, preference: "like" },
     { label: "最近播放", path: "/history", icon: History, preference: "history" },
     { label: "我的云盘", path: "/cloud", icon: Cloud, preference: "cloud", enabled: library.canManageLibrary },
     { label: "流媒体", path: "/streaming", icon: ArrowDownWideNarrow, enabled: streamingEnabled },
@@ -126,11 +128,15 @@ function Navigation() {
   return (
     <nav aria-label="音乐导航">
       <SidebarGroup>
-        <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">浏览</SidebarGroupLabel>
+        <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">工作区</SidebarGroupLabel>
+        <SidebarGroupContent><SidebarMenu>{links(primary)}</SidebarMenu></SidebarGroupContent>
+      </SidebarGroup>
+      <SidebarGroup>
+        <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">收听</SidebarGroupLabel>
         <SidebarGroupContent><SidebarMenu>{links(listening)}</SidebarMenu></SidebarGroupContent>
       </SidebarGroup>
       <SidebarGroup>
-        <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">音乐库</SidebarGroupLabel>
+        <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">资料与来源</SidebarGroupLabel>
         <SidebarGroupContent><SidebarMenu>{links(collection)}</SidebarMenu></SidebarGroupContent>
       </SidebarGroup>
       {playlistLinks("创建的歌单", "user-playlists", userPlaylists)}
@@ -146,10 +152,10 @@ function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
       <SidebarHeader className="flex-row items-center">
         <SidebarMenu className="min-w-0 flex-1">
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip={!mobile && state === "collapsed" ? "SPlayer 首页" : undefined}
-              render={<Link href="/" aria-label="SPlayer 首页" onClick={() => setOpenMobile(false)} />}>
+            <SidebarMenuButton tooltip={!mobile && state === "collapsed" ? "音乐空间 首页" : undefined}
+              render={<Link href="/" aria-label="音乐空间 首页" onClick={() => setOpenMobile(false)} />}>
               <AudioLines aria-hidden="true" />
-              <span>SPlayer</span>
+              <span>音乐空间</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -160,9 +166,10 @@ function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
         )}
       </SidebarHeader>
       <SidebarContent><Navigation /></SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter aria-label="账号与设置">
         <SidebarMenu>
           <SidebarMenuItem><NavigationLink item={{ label: "设置", path: "/settings", icon: Settings2 }} /></SidebarMenuItem>
+          <SidebarMenuItem><AccountControl sidebar onNavigate={() => setOpenMobile(false)} /></SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
     </>
@@ -172,7 +179,7 @@ function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
 function MusicSidebar() {
   const { isMobile } = useSidebar()
   if (isMobile) return null
-  return <Sidebar collapsible="icon"><SidebarNavigation /></Sidebar>
+  return <Sidebar collapsible="icon" variant="floating"><SidebarNavigation /></Sidebar>
 }
 
 function Toolbar({ timer }: { timer: ReactNode }) {
@@ -203,7 +210,7 @@ function Toolbar({ timer }: { timer: ReactNode }) {
   }, [historyUrl])
   const toggleLabel = open ? "收起侧边栏" : "展开侧边栏"
   return (
-    <header className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 sm:gap-4 sm:px-4">
+    <header className="flex shrink-0 items-center justify-between gap-2 border-b bg-background px-3 py-3 sm:gap-4 sm:px-6">
       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         <Sheet open={openMobile} onOpenChange={setOpenMobile}>
           <SheetTrigger render={<Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="打开导航" />}>
@@ -224,7 +231,7 @@ function Toolbar({ timer }: { timer: ReactNode }) {
         </div>
         <SiteSearch />
       </div>
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2">{timer}<AccountControl /></div>
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">{timer}</div>
     </header>
   )
 }
@@ -254,7 +261,7 @@ export function AppShell({ children, timer }: { children: ReactNode; timer: Reac
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Toolbar timer={timer} />
         <SidebarInset id="main-content" ref={scroll} tabIndex={-1} className="min-h-0 min-w-0 overflow-y-auto overscroll-contain">
-          <div key={pathname} className="music-page mx-auto w-full max-w-screen-2xl px-4 py-6 lg:px-8" data-motion={routeAnimation}>{children}</div>
+          <div key={pathname} className="music-page mx-auto w-full max-w-screen-2xl px-4 py-6 lg:px-10 lg:py-8" data-motion={routeAnimation}>{children}</div>
         </SidebarInset>
         <PlayerBar />
       </div>

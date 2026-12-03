@@ -1,5 +1,7 @@
+'use client'
+
 import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { AudioLines, CircleAlert, Clipboard, Download, Focus, ListMusic, Maximize, MessageCircle, Minimize, SlidersHorizontal, X } from "lucide-react";
+import { AudioLines, CircleAlert, Clipboard, Download, Focus, ListMusic, Maximize, MessageCircle, Minimize, SlidersHorizontal, ChevronDown, Ellipsis } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +23,8 @@ import { useFilteredLyrics, useTrackLyrics } from "./lyric-query";
 import { exportLrc, type LyricLine } from "./lyrics";
 import { DownloadTracksButton } from "./downloads";
 import { saveFile } from "./file-download";
-import { Progress, QualitySelector, QueueSheet, Transport, Volume } from "./player-controls";
+import { Progress, QualitySelector, Transport, Volume } from "./player-controls";
+import { QueueLink } from "./queue-link";
 import { Artwork } from "./track-display";
 import { artistNames, formatTime } from "./track-text";
 import { resolveStreamingArtwork } from "@/features/streaming/servers";
@@ -35,6 +38,7 @@ import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { AnimatedPlayerBackdrop, type CoverPalette } from "./player-appearance";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { usePlayerAppearance } from "./player-appearance-preferences";
 
 const CommentPanel = lazy(() => import("@/features/media/comments").then((module) => ({ default: module.CommentPanel })));
@@ -91,14 +95,13 @@ function Equalizer() {
   </Accordion>;
 }
 
-function PlaybackSettings() {
+function PlaybackSettings({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { rate, setRate, range, position, duration, setRange } = usePlayer();
   const [start, setStart] = useState<number>();
   const id = useId();
   const pointA = range?.start ?? start;
   return (
-    <Dialog onOpenChange={(open) => { if (!open) setStart(undefined); }}>
-      <DialogTrigger aria-label="播放设置" title="播放设置" render={<Button variant="ghost" size="icon" />}><SlidersHorizontal /></DialogTrigger>
+    <Dialog open={open} onOpenChange={(open) => { onOpenChange(open); if (!open) setStart(undefined); }}>
       <DialogContent className="max-h-[86dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>播放设置</DialogTitle><DialogDescription>调整播放速度，或连续播放选定的片段。</DialogDescription></DialogHeader>
         <FieldGroup className="gap-4">
@@ -128,7 +131,6 @@ function PlaybackSettings() {
             <Button variant="ghost" disabled={pointA === undefined} onClick={() => { setRange(undefined); setStart(undefined); }}>清除</Button>
           </div>
         </FieldSet>
-        <div className="md:hidden"><Volume /></div>
         <Equalizer />
       </DialogContent>
     </Dialog>
@@ -190,7 +192,9 @@ function CopyLyrics({ lines, settings, track }: {
   </Dialog>;
 }
 
-function LyricOptions({ settings, lines, yrc, ttml, track }: {
+function LyricOptions({ settings, lines, yrc, ttml, track, open, onOpenChange }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   settings: LyricPreferences;
   lines: readonly LyricLine[];
   yrc: string;
@@ -221,8 +225,7 @@ function LyricOptions({ settings, lines, yrc, ttml, track }: {
     saveFile(new Blob([content], { type: "text/plain;charset=utf-8" }), `${filename}.${format}`);
   }
 
-  return <Dialog>
-    <DialogTrigger aria-label="歌词设置" title="歌词设置" render={<Button variant="ghost" size="icon" />}><AudioLines /></DialogTrigger>
+  return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[86dvh] overflow-y-auto">
       <DialogHeader><DialogTitle>歌词设置</DialogTitle><DialogDescription>同步方式、翻译和显示样式。</DialogDescription></DialogHeader>
       <div className="grid gap-4">
@@ -247,8 +250,10 @@ function LyricOptions({ settings, lines, yrc, ttml, track }: {
   </Dialog>;
 }
 
-export function NowPlaying() {
+export function NowPlaying({ onQueueNavigate }: { onQueueNavigate?: () => void }) {
   const { current, mode, position, seek, error, outputLatency, status } = usePlayer();
+  const [playbackOpen, setPlaybackOpen] = useState(false);
+  const [lyricOpen, setLyricOpen] = useState(false);
   const { countDownShow, playerType, playerBackgroundType, dynamicCover } = usePreferences();
   const lyrics = useTrackLyrics(current);
   const settings = useLyricPreferences();
@@ -294,7 +299,7 @@ export function NowPlaying() {
 
   if (!current) return <div className="flex flex-col items-center justify-center gap-4 p-8">
     <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>尚未播放</EmptyTitle></EmptyHeader></Empty>
-    <DialogClose data-player-close render={<Button variant="outline" />} aria-label="关闭正在播放">关闭</DialogClose>
+    <DialogClose data-player-close render={<Button variant="outline" />}>关闭播放器</DialogClose>
   </div>;
 
   const palette = coverTheme?.cover === cover ? coverTheme?.palette : undefined;
@@ -309,19 +314,26 @@ export function NowPlaying() {
   } as CSSProperties;
 
   return (
-    <div ref={screen} className="relative isolate flex min-h-full flex-col bg-background text-foreground [&:fullscreen]:overflow-auto" style={presentation}>
+    <div ref={screen} role="region" aria-label="正在播放" className="relative isolate flex min-h-full flex-col bg-background text-foreground [&:fullscreen]:overflow-auto" style={presentation}>
       {playerBackgroundType === "animation" && <AnimatedPlayerBackdrop palette={palette} playing={status === "playing"} />}
       {coverBackdrop && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <img src={cover} referrerPolicy="no-referrer" alt="" className={cn("size-full object-cover", playerType !== "fullscreen" && "scale-110 opacity-20 blur-3xl")}
           style={playerType === "fullscreen" ? { opacity: fullscreenGradient / 100, maskImage: "linear-gradient(black, transparent 95%)" } : undefined} />
       </div>}
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-8">
+        <DialogClose data-player-close aria-label="关闭正在播放" render={<Button variant="ghost" />}><ChevronDown data-icon="inline-start" />收起</DialogClose>
         <p className="font-heading text-sm font-medium">正在播放</p>
-        <div className="flex gap-1">
-          {document.fullscreenEnabled && <Button variant="ghost" size="icon" aria-label={fullscreen ? "退出全屏" : "全屏"} title={fullscreen ? "退出全屏" : "全屏"} onClick={() => { if (fullscreen) void document.exitFullscreen(); else void screen.current?.requestFullscreen().catch(() => undefined); }}>{fullscreen ? <Minimize /> : <Maximize />}</Button>}
-          <Button variant={focus ? "secondary" : "ghost"} size="icon" aria-label="专注歌词" title="专注歌词" aria-pressed={focus} onClick={() => { setFocus(!focus); setPanel("lyrics"); }}><Focus /></Button>
-          <DialogClose data-player-close aria-label="关闭正在播放" render={<Button variant="ghost" size="icon" />}><X /></DialogClose>
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="更多播放选项" />}><Ellipsis /></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuGroup>
+              <DropdownMenuItem onClick={() => setPlaybackOpen(true)}><SlidersHorizontal />播放设置</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setLyricOpen(true)}><AudioLines />歌词设置</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { setFocus(!focus); setPanel("lyrics"); }}><Focus />{focus ? "显示封面" : "专注歌词"}</DropdownMenuItem>
+              {document.fullscreenEnabled && <DropdownMenuItem onClick={() => { if (fullscreen) void document.exitFullscreen(); else void screen.current?.requestFullscreen().catch(() => undefined); }}>{fullscreen ? <Minimize /> : <Maximize />}{fullscreen ? "退出全屏" : "全屏"}</DropdownMenuItem>}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </header>
       <Separator />
       <div className={cn("mx-auto grid w-full flex-1 content-center gap-4 px-4 py-4 sm:gap-6 sm:px-8 lg:items-start", focus ? "max-w-3xl" : "max-w-6xl lg:grid-cols-[var(--player-grid)]")}>
@@ -347,7 +359,7 @@ export function NowPlaying() {
                 <TabsTrigger value="lyrics"><ListMusic data-icon="inline-start" />歌词</TabsTrigger>
                 {online && <TabsTrigger value="comments"><MessageCircle data-icon="inline-start" />评论</TabsTrigger>}
               </TabsList>
-              <LyricOptions settings={settings} lines={lines} yrc={lyrics.data?.yrc ?? ""} ttml={lyrics.data?.ttml ?? ""} track={current} />
+
             </div>
             <TabsContent value="lyrics">
               {lines.length ? <CurrentLyrics lines={lines} time={position * 1000 + offset} settings={settings} seek={seek} countDownShow={countDownShow} offset={offset} />
@@ -365,18 +377,21 @@ export function NowPlaying() {
           </Tabs>
         </section>
       </div>
+      <PlaybackSettings key={`${current.source}:${current.id}`} open={playbackOpen} onOpenChange={setPlaybackOpen} />
+      <LyricOptions settings={settings} lines={lines} yrc={lyrics.data?.yrc ?? ""} ttml={lyrics.data?.ttml ?? ""} track={current} open={lyricOpen} onOpenChange={setLyricOpen} />
       <footer className="sticky bottom-0 mt-auto bg-background">
         <Separator />
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 sm:px-8">
           {error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
-          <Progress />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Transport expanded />
-            <div className="flex items-center gap-1">
-              <div className="hidden md:block"><Volume /></div>
+          <div className="grid items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+            <div className="flex min-w-0 flex-col gap-2" aria-label="播放控制与进度">
+              <Transport expanded />
+              <Progress />
+            </div>
+            <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
               <QualitySelector />
-              <PlaybackSettings key={`${current.source}:${current.id}`} />
-              {mode === "normal" && <QueueSheet />}
+              <Volume />
+              {mode === "normal" && <QueueLink onNavigate={onQueueNavigate} />}
             </div>
           </div>
         </div>

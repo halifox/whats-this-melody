@@ -66,5 +66,5 @@ test('settings confirmation names the action and display lists expose items', as
   await page.goto('/settings/shortcuts')
   await expect(page.getByRole('list', { name: '页面快捷键' }).getByRole('listitem')).toHaveCount(11)
   await page.goto('/settings/about')
-  await expect(page.getByRole('list', { name: 'SPlayer Web' }).getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByRole('list', { name: '音乐空间' }).getByRole('listitem')).toHaveCount(1)
 })
