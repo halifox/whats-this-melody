@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Cloud, Compass, Heart, History, House, ListMusic, Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Library, X } from "lucide-react"
+import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, Cloud, Compass, Heart, History, House, ListMusic, Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Star, X } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -54,20 +54,17 @@ function Navigation() {
   const { isMobile, state, setOpenMobile } = useSidebar()
   const collapsed = !isMobile && state === "collapsed"
   const primary: NavItem[] = [
-    { label: "首页", path: "/", icon: House },
-    { label: "发现", path: "/discover", icon: Compass },
-    { label: "音乐库", path: "/like", icon: Library },
-  ]
-  const listening: NavItem[] = [
-    { label: "每日推荐", path: "/daily-songs", icon: CalendarDays, enabled: library.canManageLibrary },
+    { label: "为我推荐", path: "/", icon: House },
+    { label: "发现音乐", path: "/discover", icon: Compass, preference: "discover" },
     { label: "私人漫游", path: "/personal-fm", icon: Radio, preference: "personal-fm", enabled: Boolean(library.profile) },
     { label: "播客电台", path: "/radio-hot", icon: AudioLines, preference: "radio-hot" },
   ]
   const collection: NavItem[] = [
     { label: "我喜欢的音乐", path: "/like-songs", icon: Heart },
-    { label: "最近播放", path: "/history", icon: History, preference: "history" },
+    { label: "我的收藏", path: "/like", icon: Star, preference: "like" },
     { label: "我的云盘", path: "/cloud", icon: Cloud, preference: "cloud", enabled: library.canManageLibrary },
     { label: "流媒体", path: "/streaming", icon: ArrowDownWideNarrow, enabled: streamingEnabled },
+    { label: "最近播放", path: "/history", icon: History, preference: "history" },
   ]
 
   function links(items: NavItem[]) {
@@ -90,7 +87,7 @@ function Navigation() {
   function playlistLinks(label: string, key: SidebarItem, items: typeof userPlaylists) {
     const userGroup = key === "user-playlists"
     const localMode = userGroup && preferences.playlistMode === "local"
-    if (collapsed || (!items.length && !userGroup) || preferences.sidebarHidden.includes(key)) return null
+    if (collapsed || preferences.sidebarHidden.includes(key)) return null
     return (
       <SidebarGroup>
         <div className="flex items-center justify-between gap-2">
@@ -128,17 +125,13 @@ function Navigation() {
   return (
     <nav aria-label="音乐导航">
       <SidebarGroup>
-        <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">工作区</SidebarGroupLabel>
         <SidebarGroupContent><SidebarMenu>{links(primary)}</SidebarMenu></SidebarGroupContent>
       </SidebarGroup>
+      <Separator />
       <SidebarGroup>
-        <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">收听</SidebarGroupLabel>
-        <SidebarGroupContent><SidebarMenu>{links(listening)}</SidebarMenu></SidebarGroupContent>
-      </SidebarGroup>
-      <SidebarGroup>
-        <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">资料与来源</SidebarGroupLabel>
         <SidebarGroupContent><SidebarMenu>{links(collection)}</SidebarMenu></SidebarGroupContent>
       </SidebarGroup>
+      {!collapsed && !(preferences.sidebarHidden.includes("user-playlists") && preferences.sidebarHidden.includes("liked-playlists")) && <Separator />}
       {playlistLinks("创建的歌单", "user-playlists", userPlaylists)}
       {playlistLinks("收藏的歌单", "liked-playlists", likedPlaylists)}
     </nav>
@@ -152,10 +145,10 @@ function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
       <SidebarHeader className="flex-row items-center">
         <SidebarMenu className="min-w-0 flex-1">
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip={!mobile && state === "collapsed" ? "音乐空间 首页" : undefined}
-              render={<Link href="/" aria-label="音乐空间 首页" onClick={() => setOpenMobile(false)} />}>
+            <SidebarMenuButton tooltip={!mobile && state === "collapsed" ? "SPlayer" : undefined}
+              render={<Link href="/" onClick={() => setOpenMobile(false)} />}>
               <AudioLines aria-hidden="true" />
-              <span>音乐空间</span>
+              <span>SPlayer</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

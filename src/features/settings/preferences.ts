@@ -30,8 +30,9 @@ const preferencesSchema = z.object({
   playlistMode: z.enum(['online', 'local']).catch('online'),
   routeAnimation: z.enum(['none', 'fade', 'zoom', 'slide', 'up', 'flow', 'mask-left', 'mask-top']).catch('none'),
   showHomeGreeting: z.boolean().catch(true),
+  homePageSectionsVersion: z.number().int().catch(0),
   homePageSections: z.array(z.object({ key: homeSectionSchema, visible: z.boolean() }))
-    .catch(homeSectionSchema.options.map((key) => ({ key, visible: key === "playlist" || key === "radar" }))),
+    .catch(() => homeSectionSchema.options.map((key) => ({ key, visible: true }))),
   playlistPageElements: preferenceObject.pipe(z.object({
     tags: z.boolean().catch(true), creator: z.boolean().catch(true),
     time: z.boolean().catch(true), description: z.boolean().catch(true),
@@ -88,13 +89,28 @@ const preferencesSchema = z.object({
 
 export type Preferences = z.infer<typeof preferencesSchema>
 
-const defaults = preferencesSchema.parse({})
+const defaults = preferencesSchema.parse({ homePageSectionsVersion: 1 })
 const storageKey = 'music.preferences'
 
 export const usePreferences = create<Preferences>()(persist(() => defaults, {
   name: storageKey,
   storage: localJsonStorage(),
-  merge: (saved) => preferencesSchema.safeParse(saved).data ?? defaults,
+  merge: (saved) => {
+    const preferences = preferencesSchema.safeParse(saved).data
+    if (!preferences) return defaults
+    const sections = preferences.homePageSections
+    // Older releases persisted all preferences, including untouched section defaults.
+    const usesLegacyDefaults = !preferences.homePageSectionsVersion &&
+      sections.length === homeSectionSchema.options.length &&
+      homeSectionSchema.options.every((key, index) =>
+        sections[index].key === key && sections[index].visible === (key === 'playlist' || key === 'radar'),
+      )
+    return {
+      ...preferences,
+      homePageSectionsVersion: 1,
+      homePageSections: usesLegacyDefaults ? defaults.homePageSections : sections,
+    }
+  },
 }))
 
 export const getPreferences = usePreferences.getState

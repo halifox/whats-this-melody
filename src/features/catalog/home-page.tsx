@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { cn } from "cn"
 import { useLibrary } from "@/features/library/library-context"
-import { usePreferences } from "@/features/settings/preferences"
+import { usePreferences, type HomeSection } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 
 import { CatalogGrid, CatalogState, type CatalogEntry, type CatalogKind } from "./catalog-content"
@@ -22,9 +22,7 @@ const home = {
   video: { heading: "推荐 MV", kind: "video" },
   radio: { heading: "推荐播客", kind: "radio", path: "/radio-hot" },
   album: { heading: "新碟上架", kind: "album", path: "/discover/new" },
-} satisfies Record<string, { heading: string; kind: CatalogKind; path?: string }>
-
-type HomeSection = keyof typeof home
+} satisfies Record<HomeSection, { heading: string; kind: CatalogKind; path?: string }>
 
 async function recommendations(section: HomeSection, signal: AbortSignal): Promise<CatalogEntry[]> {
   switch (section) {
@@ -68,7 +66,7 @@ async function recommendations(section: HomeSection, signal: AbortSignal): Promi
     case "album": {
       const { data: { albums } } = await axios.get<{ albums?: CatalogEntry[] }>(
         "/album/new",
-        { params: { cat: "ALL", limit: 12 }, signal, netease: { checkCode: "catalog" } },
+        { params: { cat: "ALL", limit: 20 }, signal, netease: { checkCode: "catalog" } },
       )
       return albums ?? []
     }
@@ -78,6 +76,7 @@ async function recommendations(section: HomeSection, signal: AbortSignal): Promi
 export function HomeRecommendations({ section }: { section: HomeSection }) {
   const { profile, mode } = useLibrary()
   const definition: { heading: string; kind: CatalogKind; path?: string } = home[section]
+  const heading = section === "playlist" && profile ? "专属歌单" : definition.heading
   const result = useQuery({
     queryKey: ["netease", "home", section, profile?.id, mode],
     queryFn: ({ signal }) => recommendations(section, signal),
@@ -85,9 +84,9 @@ export function HomeRecommendations({ section }: { section: HomeSection }) {
   })
 
   return (
-    <section className="flex flex-col gap-3" aria-label={definition.heading}>
+    <section className="flex flex-col gap-3" aria-label={heading}>
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold tracking-tight">{definition.heading}</h2>
+        <h2 className="text-xl font-semibold tracking-tight">{heading}</h2>
         {definition.path && (
           <Link href={definition.path} className={buttonVariants({ size: "sm", variant: "ghost" })}>
             查看全部 <ChevronRightIcon data-icon="inline-end" />
@@ -109,28 +108,22 @@ export function HomePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {!showHomeGreeting && <h1 className="sr-only">首页</h1>}
+      {!showHomeGreeting && <h1 className="sr-only">为我推荐</h1>}
       {showHomeGreeting && (
         <header>
           <h1 className="[overflow-wrap:anywhere] text-3xl font-semibold tracking-tight sm:text-4xl">{greeting}{profile ? `，${profile.name}` : ""}</h1>
         </header>
       )}
       <div className={cn("grid gap-6", profile && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
-
-        <div className="flex min-w-0 flex-col gap-7">
-          {homePageSections.filter(({ visible, key }) => visible && Object.hasOwn(home, key)).map(({ key }) => (
-            <HomeRecommendations key={key} section={key} />
-          ))}
-        </div>
         {profile && (
-          <nav aria-labelledby="home-library-title">
+          <nav aria-labelledby="home-library-title" className="xl:order-last">
             <Card>
               <CardHeader><CardTitle><h2 id="home-library-title">我的音乐</h2></CardTitle></CardHeader>
               <CardContent className="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
                 {[
                   { href: "/daily-songs", label: "每日推荐", icon: CalendarDaysIcon, show: canManageLibrary },
                   { href: "/like-songs", label: "我喜欢的音乐", icon: HeartIcon, show: true },
-                  { href: "/personal-fm", label: "私人 FM", icon: RadioIcon, show: canManageLibrary },
+                  { href: "/personal-fm", label: "私人漫游", icon: RadioIcon, show: canManageLibrary },
                 ].filter(({ show }) => show).map(({ href, label, icon: Icon }) => (
                   <Item key={href} variant="muted" size="sm" render={<Link href={href} />}>
                     <ItemMedia variant="icon"><Icon aria-hidden /></ItemMedia>
@@ -142,6 +135,11 @@ export function HomePage() {
             </Card>
           </nav>
         )}
+        <div className="flex min-w-0 flex-col gap-7">
+          {homePageSections.filter(({ visible }) => visible).map(({ key }) => (
+            <HomeRecommendations key={key} section={key} />
+          ))}
+        </div>
       </div>
     </div>
   )

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { mountNeteaseFixture } from './netease-fixture'
 
+const guestNavigation = ['为我推荐', '发现音乐', '播客电台', '我喜欢的音乐', '我的收藏', '最近播放']
+
 test.beforeEach(async ({ page }) => {
   await mountNeteaseFixture(page)
 })
@@ -8,9 +10,9 @@ test.beforeEach(async ({ page }) => {
 test('search, navigation, and theme preference survive normal application transitions', async ({ page }) => {
   await page.goto('/')
   const navigation = page.getByRole('navigation', { name: '音乐导航' })
-  for (const name of ['首页', '发现', '音乐库']) {
-    await expect(navigation.getByRole('link', { name, exact: true })).toHaveCount(1)
-  }
+  await expect(navigation.getByRole('link')).toHaveText(guestNavigation)
+  await expect(page.getByRole('link', { name: 'SPlayer', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('link', { name: '为我推荐', exact: true })).toHaveAttribute('aria-current', 'page')
   const footer = page.getByLabel('账号与设置')
   await expect(footer.getByRole('link', { name: '设置', exact: true })).toBeVisible()
   await expect(footer.getByRole('button', { name: '登录', exact: true })).toBeVisible()
@@ -68,9 +70,8 @@ test('mobile navigation reaches settings and dismisses the drawer', async ({ pag
   const trigger = page.getByRole('button', { name: '打开导航' })
   await trigger.click()
   const drawer = page.getByRole('dialog')
-  for (const name of ['首页', '发现', '音乐库', '设置', '播客电台']) {
-    await expect(drawer.getByRole('link', { name, exact: true })).toHaveCount(1)
-  }
+  await expect(drawer.getByRole('navigation', { name: '音乐导航' }).getByRole('link')).toHaveText(guestNavigation)
+  await expect(drawer.getByRole('link', { name: '设置', exact: true })).toHaveCount(1)
   await expect(drawer.getByLabel('账号与设置').getByRole('button', { name: '登录', exact: true })).toBeVisible()
   await expect(drawer.getByRole('link', { name: '正在播放', exact: true })).toHaveCount(0)
   await drawer.getByRole('link', { name: '设置' }).click()
