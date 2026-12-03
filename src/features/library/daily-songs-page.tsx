@@ -1,5 +1,6 @@
 'use client'
 
+import { pageTitles } from "@/lib/page-titles"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { useEffect, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -60,7 +61,7 @@ export function DailySongsPage() {
   }
 
   const updated = daily.data ? new Date(daily.data.updatedAt) : undefined
-  return <LibraryAccess title="每日推荐" description={updated
+  return <LibraryAccess title={pageTitles.dailySongs} description={updated
     ? <span>更新于 <time dateTime={updated.toISOString()}>{updated.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</time></span>
     : "每日 6:00 更新"}>
     <LibrarySongList tracks={daily.data?.tracks} pending={daily.isPending} refreshing={daily.isFetching} error={daily.error} retry={daily.refetch} onDislike={dislike} />

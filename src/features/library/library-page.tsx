@@ -1,5 +1,6 @@
 'use client'
 
+import { pageTitles } from "@/lib/page-titles"
 import { useState } from "react"
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -35,7 +36,7 @@ export function LibraryPage({ kind }: { kind: LibraryKind }) {
     }),
   )
 
-  return <LibraryAccess title="我的收藏" publicOnly={kind === "playlists"}>
+  return <LibraryAccess title={pageTitles.collection} publicOnly={kind === "playlists"}>
     <CatalogNavigation root="/like" tabs={tabs} active={kind} />
     {kind === "playlists" && <div className="flex flex-wrap items-center justify-between gap-2">
       <ToggleGroup aria-label="歌单归属" variant="outline" value={[owned ? "owned" : "saved"]}

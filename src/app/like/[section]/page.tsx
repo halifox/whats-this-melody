@@ -1,4 +1,6 @@
-export const metadata = { title: '我的收藏' }
+import { pageTitles } from '@/lib/page-titles'
+
+export const metadata = { title: pageTitles.collection }
 
 import { notFound } from 'next/navigation'
 import { LibraryPage } from '@/features/library/library-page'

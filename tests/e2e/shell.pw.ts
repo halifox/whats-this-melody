@@ -11,7 +11,8 @@ test('search, navigation, and theme preference survive normal application transi
   await page.goto('/')
   const navigation = page.getByRole('navigation', { name: '音乐导航' })
   await expect(navigation.getByRole('link')).toHaveText(guestNavigation)
-  await expect(page.getByRole('link', { name: 'SPlayer', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '这是什么旋律', exact: true })).toBeVisible()
+  await expect(page).toHaveTitle('为我推荐 | 这是什么旋律')
   await expect(navigation.getByRole('link', { name: '为我推荐', exact: true })).toHaveAttribute('aria-current', 'page')
   const footer = page.getByLabel('账号与设置')
   await expect(footer.getByRole('link', { name: '设置', exact: true })).toBeVisible()
@@ -25,8 +26,10 @@ test('search, navigation, and theme preference survive normal application transi
   await search.fill('夜曲')
   await search.press('Enter')
   await expect(page).toHaveURL(/\/search\/songs\?keyword=/)
+  await expect(page).toHaveTitle('搜索 | 这是什么旋律')
   await page.getByRole('link', { name: '设置' }).click()
   await page.getByRole('link', { name: '外观' }).click()
+  await expect(page).toHaveTitle('设置 | 这是什么旋律')
   await page.getByRole('group', { name: '主题模式' }).getByRole('button', { name: '深色', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-music-theme', 'dark')
   await page.reload()
@@ -37,6 +40,12 @@ test('search, navigation, and theme preference survive normal application transi
   await expect(footer.getByRole('button', { name: '登录', exact: true })).toBeVisible()
   await page.getByRole('link', { name: '播客电台' }).click()
   await expect(page).toHaveURL(/\/radio-hot$/)
+  await expect(page).toHaveTitle('播客电台 | 这是什么旋律')
+  await expect(page.getByRole('heading', { name: '播客电台', exact: true })).toBeVisible()
+  await navigation.getByRole('link', { name: '发现音乐', exact: true }).click()
+  await expect(page).toHaveTitle('发现音乐 | 这是什么旋律')
+  await navigation.getByRole('link', { name: '最近播放', exact: true }).click()
+  await expect(page).toHaveTitle('最近播放 | 这是什么旋律')
 })
 
 test('sleep timer survives navigation and reload and can be cancelled', async ({ page }) => {
@@ -338,6 +347,8 @@ test('preserves query parameters on legacy route aliases and handles invalid rou
 
 test('keyboard skips navigation and browser directions follow known entries', async ({ page }) => {
   await page.goto('/')
+  // Keep the Next.js development toolbar out of the application's tab order.
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important }' })
   await expect(page.getByRole('button', { name: '前进', exact: true })).toBeDisabled()
   await page.keyboard.press('Tab')
   const skip = page.getByRole('link', { name: '跳至主内容' })

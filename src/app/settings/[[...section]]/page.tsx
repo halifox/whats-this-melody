@@ -1,4 +1,6 @@
-export const metadata = { title: '设置' }
+import { pageTitles } from '@/lib/page-titles'
+
+export const metadata = { title: pageTitles.settings }
 
 import { notFound } from 'next/navigation'
 import { SettingsPage } from '@/features/settings/settings-page'

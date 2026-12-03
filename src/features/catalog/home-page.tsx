@@ -1,5 +1,6 @@
 'use client'
 
+import { pageTitles } from "@/lib/page-titles"
 import { PageHeader } from "@/features/shell/page-header"
 import { useQuery } from "@tanstack/react-query"
 import { ChevronRightIcon } from "lucide-react"
@@ -167,7 +168,7 @@ export function HomePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {!showHomeGreeting && <h1 className="sr-only">为我推荐</h1>}
+      {!showHomeGreeting && <h1 className="sr-only">{pageTitles.home}</h1>}
       {showHomeGreeting && (
         <PageHeader title={greeting + (profile ? `，${profile.name}` : "")} />
       )}

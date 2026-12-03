@@ -1,3 +1,5 @@
+import { pageTitles } from '@/lib/page-titles'
+
 import { notFound } from 'next/navigation'
 import { StreamingLibrary } from '@/features/streaming/library'
 
@@ -7,7 +9,7 @@ const sections = Object.keys(streamingSections) as (keyof typeof streamingSectio
 
 export const dynamicParams = false
 
-export const metadata = { title: "流媒体" }
+export const metadata = { title: pageTitles.streaming }
 
 export function generateStaticParams() {
   return sections.map((section) => ({ section }))

@@ -1,5 +1,6 @@
 'use client'
 
+import { pageTitles } from "@/lib/page-titles"
 import { PageHeader } from "@/features/shell/page-header"
 import { CatalogNavigation } from "@/features/shell/catalog-navigation"
 import { parseAsString, parseAsStringLiteral, useQueryState, useQueryStates } from "nuqs"
@@ -74,7 +75,7 @@ export function RadioHotPage() {
   })
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <PageHeader title="播客" />
+      <PageHeader title={pageTitles.radio} />
       <Card>
         <CardHeader><CardTitle><h2>全部分类</h2></CardTitle></CardHeader>
         <CardContent className="flex flex-wrap gap-2">

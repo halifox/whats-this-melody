@@ -1,3 +1,5 @@
-export const metadata = { title: '每日推荐' }
+import { pageTitles } from '@/lib/page-titles'
+
+export const metadata = { title: pageTitles.dailySongs }
 
 export { DailySongsPage as default } from '@/features/library/daily-songs-page'

@@ -1,5 +1,6 @@
 'use client'
 
+import { pageTitles } from "@/lib/page-titles"
 import { PageHeader } from "@/features/shell/page-header"
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
@@ -48,8 +49,8 @@ import { settingTabs, settingFields, settingTitle, type SettingsSection } from '
 
 type BooleanPreference = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences]
 const sidebarItems: [SidebarItem, string][] = [
-  ['discover', '发现音乐'], ['personal-fm', '私人漫游'], ['radio-hot', '播客电台'], ['like', '我的收藏'],
-  ['cloud', '我的云盘'], ['history', '最近播放'], ['user-playlists', '创建的歌单'], ['liked-playlists', '收藏的歌单'], ['heartbeat', '心动模式'],
+  ['discover', pageTitles.discover], ['personal-fm', pageTitles.personalFm], ['radio-hot', pageTitles.radio], ['like', pageTitles.collection],
+  ['cloud', pageTitles.cloud], ['history', pageTitles.history], ['user-playlists', '创建的歌单'], ['liked-playlists', '收藏的歌单'], ['heartbeat', '心动模式'],
 ]
 const homeLabels: Record<HomeSection, string> = { playlist: '专属歌单', radar: '雷达歌单', artist: '歌手推荐', video: '推荐 MV', radio: '推荐播客', album: '新碟上架' }
 const playlistLabels: Record<keyof Preferences['playlistPageElements'], string> = { tags: '标签', creator: '创建者 / 艺术家', time: '创建 / 更新时间', description: '描述' }
@@ -483,7 +484,7 @@ export function SettingsPage({ section = 'general' }: { section?: SettingsSectio
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <div className="flex min-w-0 flex-col gap-3">
-        <PageHeader title="设置" actions={<SettingsSearch />} />
+        <PageHeader title={pageTitles.settings} actions={<SettingsSearch />} />
         <CatalogNavigation root="/settings" tabs={navigationTabs} active={section} label="设置分类" />
         <Separator />
       </div>

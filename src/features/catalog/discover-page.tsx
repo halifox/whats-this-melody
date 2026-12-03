@@ -1,5 +1,6 @@
 'use client'
 
+import { pageTitles } from "@/lib/page-titles"
 import { PageHeader } from "@/features/shell/page-header"
 import { CatalogNavigation } from "@/features/shell/catalog-navigation"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
@@ -314,7 +315,7 @@ export function DiscoverPage({ section = "playlists" }: { section?: keyof typeof
   return (
     <section className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-col gap-3">
-        <PageHeader title="发现音乐" />
+        <PageHeader title={pageTitles.discover} />
         <CatalogNavigation root="/discover" tabs={tabs} active={section} />
       </div>
       <View />

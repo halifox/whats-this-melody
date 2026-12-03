@@ -1,5 +1,6 @@
 'use client'
 
+import { pageTitles } from "@/lib/page-titles"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { useState } from "react"
 import { useForm } from "@tanstack/react-form"
@@ -143,7 +144,7 @@ export function CloudPage() {
     },
   })
 
-  return <LibraryAccess title="我的云盘">
+  return <LibraryAccess title={pageTitles.cloud}>
     {cloud.data && <Card className="gap-2">
       <CardHeader className="flex flex-wrap items-baseline justify-between gap-2">
         <CardTitle><h2>存储空间</h2></CardTitle>

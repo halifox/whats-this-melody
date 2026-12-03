@@ -1,5 +1,6 @@
 "use client";
 
+import { pageTitles } from "@/lib/page-titles"
 import { useState } from "react";
 import { History, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ export function PlaybackHistory() {
   const keys = trackRowKeys(history);
   const [confirmClear, setConfirmClear] = useState(false);
   return <section className="flex flex-col gap-5 pb-8">
-    <PageHeader title="最近播放" description={`共 ${history.length} 首`} actions={<>
+    <PageHeader title={pageTitles.history} description={`共 ${history.length} 首`} actions={<>
         <Button disabled={!history.length} onClick={() => {
           const first = history[0];
           if (first) void play(first, history);

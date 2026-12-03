@@ -1,5 +1,6 @@
 'use client'
 
+import { pageTitles } from "@/lib/page-titles"
 import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryState } from "nuqs"
 import { useEffect, useMemo, useState } from "react"
@@ -184,7 +185,7 @@ export function StreamingLibrary({ section }: { section: Section }) {
 
   return (
     <section aria-labelledby="streaming-title" className="flex min-w-0 flex-col gap-5">
-      <PageHeader id="streaming-title" title="流媒体" />
+      <PageHeader id="streaming-title" title={pageTitles.streaming} />
       <CatalogNavigation root="/streaming" tabs={sections} active={section} label="流媒体分类" />
       <Card className="gap-3">
         <CardHeader className="flex flex-wrap items-center justify-between gap-2">

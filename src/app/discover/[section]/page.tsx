@@ -1,6 +1,8 @@
+import { pageTitles } from '@/lib/page-titles'
+
 export const dynamicParams = false
 
-export const metadata = { title: "发现音乐" }
+export const metadata = { title: pageTitles.discover }
 
 import { notFound } from 'next/navigation'
 import { DiscoverPage } from '@/features/catalog/discover-page'

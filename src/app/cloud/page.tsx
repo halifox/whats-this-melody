@@ -1,3 +1,5 @@
-export const metadata = { title: '音乐云盘' }
+import { pageTitles } from '@/lib/page-titles'
+
+export const metadata = { title: pageTitles.cloud }
 
 export { CloudPage as default } from '@/features/library/cloud-page'

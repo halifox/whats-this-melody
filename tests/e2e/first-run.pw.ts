@@ -10,7 +10,7 @@ test("opens mobile navigation on first use", async ({ page }) => {
   await expect(page.getByRole("alertdialog", { name: "首次使用说明" })).toHaveCount(0)
   await page.getByRole("button", { name: "打开导航" }).click()
   const drawer = page.getByRole("dialog", { name: "音乐导航" })
-  await expect(drawer.getByRole("link", { name: "SPlayer", exact: true })).toBeVisible()
+  await expect(drawer.getByRole("link", { name: "这是什么旋律", exact: true })).toBeVisible()
   await expect(drawer.getByRole("link", { name: "为我推荐", exact: true })).toBeVisible()
 })
 

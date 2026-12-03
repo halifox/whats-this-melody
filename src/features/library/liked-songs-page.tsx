@@ -1,5 +1,6 @@
 'use client'
 
+import { pageTitles } from "@/lib/page-titles"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { HeartbeatModeButton } from "./heartbeat-mode-button"
@@ -31,7 +32,7 @@ export function LikedSongsPage() {
     showNotice("已从我喜欢的音乐移除", "success")
   }
 
-  return <LibraryAccess title="我喜欢的音乐" publicOnly>
+  return <LibraryAccess title={pageTitles.likedSongs} publicOnly>
     <LibrarySongList tracks={tracks.data} pending={playlists.isPending || (!!liked && tracks.isPending)}
       refreshing={playlists.isFetching || tracks.isFetching} error={playlists.error ?? tracks.error}
       retry={playlists.error ? playlists.refetch : tracks.refetch} onRemove={canManageLibrary ? remove : undefined}

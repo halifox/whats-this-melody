@@ -1,4 +1,5 @@
-import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Cloud, Compass, Heart, History, House, ListMusic, Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Star, X } from "lucide-react"
+import { appName, pageTitles } from "@/lib/page-titles"
+import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Cloud, Compass, Heart, History, House, ListMusic, Menu, MoreHorizontal, Music, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Star, X } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -55,18 +56,18 @@ function Navigation() {
   const { isMobile, state, setOpenMobile } = useSidebar()
   const collapsed = !isMobile && state === "collapsed"
   const primary: NavItem[] = [
-    { label: "为我推荐", path: "/", icon: House },
-    { label: "每日推荐", path: "/daily-songs", icon: CalendarDays, enabled: library.canManageLibrary },
-    { label: "发现音乐", path: "/discover", icon: Compass, preference: "discover" },
-    { label: "私人漫游", path: "/personal-fm", icon: Radio, preference: "personal-fm", enabled: Boolean(library.profile) },
-    { label: "播客电台", path: "/radio-hot", icon: AudioLines, preference: "radio-hot" },
+    { label: pageTitles.home, path: "/", icon: House },
+    { label: pageTitles.dailySongs, path: "/daily-songs", icon: CalendarDays, enabled: library.canManageLibrary },
+    { label: pageTitles.discover, path: "/discover", icon: Compass, preference: "discover" },
+    { label: pageTitles.personalFm, path: "/personal-fm", icon: Radio, preference: "personal-fm", enabled: Boolean(library.profile) },
+    { label: pageTitles.radio, path: "/radio-hot", icon: AudioLines, preference: "radio-hot" },
   ]
   const collection: NavItem[] = [
-    { label: "我喜欢的音乐", path: "/like-songs", icon: Heart },
-    { label: "我的收藏", path: "/like", icon: Star, preference: "like" },
-    { label: "我的云盘", path: "/cloud", icon: Cloud, preference: "cloud", enabled: library.canManageLibrary },
-    { label: "流媒体", path: "/streaming", icon: ArrowDownWideNarrow, enabled: streamingEnabled },
-    { label: "最近播放", path: "/history", icon: History, preference: "history" },
+    { label: pageTitles.likedSongs, path: "/like-songs", icon: Heart },
+    { label: pageTitles.collection, path: "/like", icon: Star, preference: "like" },
+    { label: pageTitles.cloud, path: "/cloud", icon: Cloud, preference: "cloud", enabled: library.canManageLibrary },
+    { label: pageTitles.streaming, path: "/streaming", icon: ArrowDownWideNarrow, enabled: streamingEnabled },
+    { label: pageTitles.history, path: "/history", icon: History, preference: "history" },
   ]
 
   function links(items: NavItem[]) {
@@ -148,10 +149,10 @@ function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
       <SidebarHeader className="flex-row items-center">
         <SidebarMenu className="min-w-0 flex-1">
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip={!mobile && state === "collapsed" ? "SPlayer" : undefined}
-              render={<Link href="/" onClick={() => setOpenMobile(false)} />}>
-              <AudioLines aria-hidden="true" />
-              <span>SPlayer</span>
+            <SidebarMenuButton tooltip={!mobile && state === "collapsed" ? appName : undefined}
+              render={<Link href="/" aria-label={appName} onClick={() => setOpenMobile(false)} />}>
+              <Music aria-hidden="true" />
+              <span>{appName}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -165,7 +166,7 @@ function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
       <Separator />
       <SidebarFooter aria-label="账号与设置">
         <SidebarMenu>
-          <SidebarMenuItem><NavigationLink item={{ label: "设置", path: "/settings", icon: Settings2 }} /></SidebarMenuItem>
+          <SidebarMenuItem><NavigationLink item={{ label: pageTitles.settings, path: "/settings", icon: Settings2 }} /></SidebarMenuItem>
           <SidebarMenuItem><AccountControl sidebar onNavigate={() => setOpenMobile(false)} /></SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

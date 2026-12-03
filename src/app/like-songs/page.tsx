@@ -1,3 +1,5 @@
-export const metadata = { title: '我喜欢的音乐' }
+import { pageTitles } from '@/lib/page-titles'
+
+export const metadata = { title: pageTitles.likedSongs }
 
 export { LikedSongsPage as default } from '@/features/library/liked-songs-page'
