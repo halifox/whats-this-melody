@@ -1,7 +1,6 @@
 import { AlertCircleIcon, ArrowDownUpIcon, AudioLinesIcon, Disc3Icon, LocateFixedIcon, PlayIcon, SearchIcon } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
 import { cn } from "cn"
 import { useIsMobile } from "@/hooks/use-mobile"
 
@@ -18,7 +17,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { usePlayer } from "@/features/player/player-context"
 import { songLevels, useCoverVisible, usePreferences, type CoverSection } from "@/features/settings/preferences"
-import { CategoryNavigation } from "@/features/shell/category-navigation"
 import { BatchSongActions, SongActions } from "@/features/song-actions"
 import { SongContextMenu, type SongActionOptions, type TrackCallback } from "@/features/song-actions/song-actions"
 import { resolveStreamingArtwork } from "@/features/streaming/servers"
@@ -136,15 +134,6 @@ export function CatalogGrid<Entry extends CatalogEntry>({
       ))}
     </ul>
   )
-}
-
-export function CatalogNavigation({ root, tabs, query }: { root: string; tabs: Record<string, string>; query?: URLSearchParams }) {
-  const pathname = usePathname()
-  return <CategoryNavigation label="内容分类" sections={Object.entries(tabs).map(([key, label]) => ({
-    label,
-    href: `${root}/${key}${query?.size ? `?${query}` : ""}`,
-    active: pathname === `${root}/${key}`,
-  }))} />
 }
 
 export function CatalogState({

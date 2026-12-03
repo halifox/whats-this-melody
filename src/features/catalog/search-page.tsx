@@ -1,6 +1,7 @@
 'use client'
 
 import { PageHeader } from "@/features/shell/page-header"
+import { CatalogNavigation } from "@/features/shell/catalog-navigation"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { ChevronRightIcon } from "lucide-react"
 import { useContext } from "react"
@@ -15,7 +16,7 @@ import { LibraryContext } from "@/features/library/library-context"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
-import { ArtistAvatar, CatalogGrid, CatalogState, CatalogNavigation, CatalogTracks, Cover } from "./catalog-content"
+import { ArtistAvatar, CatalogGrid, CatalogState, CatalogTracks, Cover } from "./catalog-content"
 import { LoadMore } from "./catalog-pagination"
 import { catalogCover, catalogHref, type CatalogEntry } from "./catalog-model"
 
@@ -93,7 +94,7 @@ export function SearchPage({ section = "songs" }: { section?: Category }) {
   return (
     <section className="flex flex-col gap-5">
       <PageHeader title={`搜索「${keyword}」`} description={typeof total === "number" ? `共 ${total.toLocaleString()} 个结果` : undefined} />
-      <CatalogNavigation root="/search" tabs={tabs} query={searchParams} />
+      <CatalogNavigation root="/search" tabs={tabs} active={category} query={searchParams} />
       <div className={cn("grid items-start gap-5", related.length > 0 && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
 
         <div className="flex min-w-0 flex-col gap-4">

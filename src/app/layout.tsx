@@ -4,7 +4,7 @@ import MusicApp from './music-app'
 import '@/index.css'
 
 export const metadata: Metadata = {
-  title: { default: '音乐空间', template: '%s · 音乐空间' },
+  title: '网页音乐播放器',
   description: '发现音乐、管理歌单，随时聆听喜欢的歌曲与播客。',
 }
 

@@ -4,7 +4,8 @@ import { useState } from "react"
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { CatalogGrid, CatalogState, CatalogNavigation } from "@/features/catalog/catalog-content"
+import { CatalogGrid, CatalogState } from "@/features/catalog/catalog-content"
+import { CatalogNavigation } from "@/features/shell/catalog-navigation"
 import { useCoverVisible } from "@/features/settings/preferences"
 import { useLibrary } from "./library-context"
 import { CreatePlaylistButton } from "./playlist-library-actions"
@@ -35,7 +36,7 @@ export function LibraryPage({ kind }: { kind: LibraryKind }) {
   )
 
   return <LibraryAccess title="我的收藏" publicOnly={kind === "playlists"}>
-    <CatalogNavigation root="/like" tabs={tabs} />
+    <CatalogNavigation root="/like" tabs={tabs} active={kind} />
     {kind === "playlists" && <div className="flex flex-wrap items-center justify-between gap-2">
       <ToggleGroup aria-label="歌单归属" variant="outline" value={[owned ? "owned" : "saved"]}
         onValueChange={([value]) => { if (value) setOwned(value === "owned") }}>

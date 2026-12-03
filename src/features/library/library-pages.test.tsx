@@ -65,6 +65,21 @@ test("collection tabs expose five account counts and keep created and saved play
   expect(screen.queryByText("创建歌单")).toBeNull()
 })
 
+test.each([0, 2])("shows %i saved albums before opening the album tab when the account count is missing", async (albumCount) => {
+  stubNeteaseFetch((input) => {
+    const path = new URL(input.url).pathname
+    if (path.endsWith("/subcount")) return Response.json({ code: 200, createdPlaylistCount: 11, artistCount: 1 })
+    if (path.endsWith("/user/playlist")) return Response.json({ code: 200, playlist: [] })
+    if (path.endsWith("/album/sublist")) return Response.json({
+      code: 200, data: Array.from({ length: albumCount }, (_, i) => ({ id: i + 1, name: `收藏专辑 ${i + 1}` })),
+    })
+    throw new Error(`Unexpected fixture request: ${path}`)
+  })
+
+  mount("/like/playlists", <LibraryPage kind="playlists" />)
+  expect((await screen.findByRole("link", { name: `专辑 ${albumCount}` })).getAttribute("href")).toBe("/like/albums")
+})
+
 test("liked songs expose the original playlist's share resource", async () => {
   stubNeteaseFetch((input) => {
     const path = new URL(input.url).pathname

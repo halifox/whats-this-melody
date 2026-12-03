@@ -132,18 +132,19 @@ test("navigates podcast categories, pages through episodes, and opens program co
   const requests: NeteaseFixtureRequest[] = []
   await mountMediaFixtures(page, requests)
   await page.goto("/radio-hot")
-  const recommendations = page.getByRole("tabpanel", { name: "推荐", exact: true })
-  await expect(recommendations.getByRole("link", { name: "验收分类" })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole("link", { name: "验收分类" })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole("heading", { name: "热门推荐" })).toBeVisible()
   await expect(page.getByRole("link", { name: "验收播客" })).toBeVisible()
   await expect(page.getByRole("link", { name: "分类推荐播客" })).toBeVisible()
   await expect(page.getByRole("link", { name: "分类推荐播客" }).locator("..").getByRole("button")).toHaveCount(0)
-  await page.getByRole("tab", { name: "分类", exact: true }).click()
-  await page.getByRole("tabpanel", { name: "分类", exact: true }).getByRole("link", { name: "验收分类" }).click()
+  await page.getByRole("link", { name: "验收分类" }).click()
   await expect(page.getByRole("heading", { name: "验收分类" })).toBeVisible()
-  await page.getByRole("tab", { name: "推荐", exact: true }).click()
+  const podcastNavigation = page.getByRole("navigation", { name: "播客内容" })
+  await podcastNavigation.getByRole("link", { name: "推荐", exact: true }).click()
+  await expect(podcastNavigation.getByRole("link", { name: "推荐", exact: true })).toHaveAttribute("aria-current", "page")
+  expect(new URL(page.url()).searchParams.get("name")).toBe("验收分类")
   await expect(page.getByRole("link", { name: "分类推荐播客" })).toBeVisible()
-  await page.getByRole("tab", { name: "热门", exact: true }).click()
+  await podcastNavigation.getByRole("link", { name: "热门", exact: true }).click()
   await page.getByRole("link", { name: "验收播客" }).click()
   await expect(page.getByRole("heading", { name: "验收播客" })).toBeVisible()
   await page.getByRole("button", { name: "更多操作", exact: true }).click()
@@ -303,7 +304,7 @@ test("podcast long continuous titles and descriptions remain inside the narrow p
   await page.goto("/radio?id=202")
   const heading = page.getByRole("heading", { name: title, exact: true })
   await expect(heading).toBeVisible()
-  await expect(page.getByRole("tablist", { name: "播客内容" })).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "播客内容" })).toBeVisible()
   const geometry = await heading.evaluate((element) => {
     const rect = element.getBoundingClientRect()
     return { right: rect.right, left: rect.left, client: element.clientWidth, scroll: element.scrollWidth, viewport: window.innerWidth }
@@ -362,15 +363,16 @@ test("keeps the current video mounted while another resolution is pending", asyn
   await expect(video).toHaveJSProperty("paused", true)
 })
 
-test("podcast subscription tab asks guests to sign in and retains selected tab on reload", async ({ page }) => {
+test("legacy podcast URLs display the home content without category switches", async ({ page }) => {
   const requests: NeteaseFixtureRequest[] = []
   await mountMediaFixtures(page, requests)
-  await page.goto("/radio-hot")
-  await page.getByRole("tab", { name: "我的订阅", exact: true }).click()
-  await expect(page.getByRole("tabpanel", { name: "我的订阅" }).getByText("登录后查看订阅", { exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/tab=subscriptions/)
-  await page.reload()
-  await expect(page.getByRole("tab", { name: "我的订阅", exact: true })).toHaveAttribute("aria-selected", "true")
+  for (const tab of ["recommended", "categories", "subscriptions"]) {
+    await page.goto(`/radio-hot?tab=${tab}`)
+    await expect(page.getByRole("heading", { name: "全部分类", exact: true })).toBeVisible()
+    await expect(page.getByRole("link", { name: "验收播客", exact: true })).toBeVisible()
+    await expect(page.getByRole("navigation", { name: "播客内容" })).toHaveCount(0)
+    await expect(page.getByText("我的订阅", { exact: true })).toHaveCount(0)
+  }
   expect(requests.some((request) => request.path.includes("djradio/get/subed"))).toBe(false)
 })
 
@@ -407,7 +409,7 @@ test("filters loaded podcast episodes and shares the official URL", async ({ pag
   await expect(popup).toHaveURL("https://music.163.com/#/djradio?id=202")
   await expect(popup.getByText("网易云播客源页面")).toBeVisible()
   await popup.close()
-  await page.getByRole("tab", { name: "评论", exact: true }).click()
+  await page.getByRole("navigation", { name: "播客内容" }).getByRole("link", { name: "评论", exact: true }).click()
   await expect(page.getByText("第一条评论")).toBeVisible()
   expect(requests.findLast(({ path }) => path === "/xeapi/v2/resource/comments")?.data.threadId).toBe("A_DR_14_202")
 })

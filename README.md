@@ -1,6 +1,6 @@
-# 音乐空间
+# 网页音乐播放器
 
-音乐空间 是基于 Next.js App Router、TypeScript、TanStack Query 和 shadcn/ui Base UI 的浏览器音乐播放器。浏览器通过 Axios 拦截器映射网易云音乐接口，并以 XEAPI 编解码业务请求与响应。同源 `/api/netease-proxy` 通过 Next.js 原生 `fetch` 将白名单内的 `/xeapi/*` 请求和固定密钥交换请求中转到 `https://interface3.music.163.com`。接口行为和页面范围分别见 [网易云 API 对照](docs/netease-api-parity.md) 和 [网页功能规格](docs/web-parity.md)。
+这是一个基于 Next.js App Router、TypeScript、TanStack Query 和 shadcn/ui Base UI 的网页音乐播放器。浏览器通过 Axios 拦截器映射网易云音乐接口，并以 XEAPI 编解码业务请求与响应。同源 `/api/netease-proxy` 通过 Next.js 原生 `fetch` 将白名单内的 `/xeapi/*` 请求和固定密钥交换请求中转到 `https://interface3.music.163.com`。接口行为和页面范围分别见 [网易云 API 对照](docs/netease-api-parity.md) 和 [网页功能规格](docs/web-parity.md)。
 
 ## 本地启动
 

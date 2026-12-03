@@ -1,13 +1,15 @@
 "use client"
 
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { parseAsStringLiteral, useQueryState } from "nuqs"
 import { ListPlusIcon, PlayIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { ReactNode } from "react"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { PageHeader } from "@/features/shell/page-header"
+import { CatalogNavigation } from "@/features/shell/catalog-navigation"
 import { useLibrary } from "@/features/library/library-context"
 import { CommentPanel } from "@/features/media/comments"
 import { usePlayer, type PlayerTrack } from "@/features/player/player-context"
@@ -61,16 +63,18 @@ export function ResourceTags({ tags }: { tags: string[] }) {
     render={<Link href={`/discover/playlists?${new URLSearchParams({ cat: tag })}`} />}>{tag}</Badge>)
 }
 
-export function ResourceSongTabs({ id, type, children }: { id: string; type: 2 | 3; children: ReactNode }) {
+const songTabs = { songs: "歌曲", comments: "评论" }
+
+export function ResourceSongSections({ id, type, children }: { id: string; type: 2 | 3; children: ReactNode }) {
+  const query = useSearchParams()
+  const [tab] = useQueryState("tab", parseAsStringLiteral(["songs", "comments"]).withDefault("songs"))
   return (
-    <Tabs key={id} defaultValue="songs" className="gap-4">
-      <TabsList variant="line" aria-label="详情内容">
-        <TabsTrigger value="songs">歌曲</TabsTrigger>
-        <TabsTrigger value="comments">评论</TabsTrigger>
-      </TabsList>
-      <TabsContent value="songs" keepMounted>{children}</TabsContent>
-      <TabsContent value="comments"><CommentPanel id={id} type={type} /></TabsContent>
-    </Tabs>
+    <div key={id} className="flex min-w-0 flex-col gap-4">
+      <CatalogNavigation root={type === 2 ? "/playlist" : "/album"} tabs={songTabs} active={tab}
+        label="详情内容" query={query} queryTab={{ name: "tab", defaultValue: "songs" }} />
+      <div hidden={tab !== "songs"}>{children}</div>
+      {tab === "comments" && <CommentPanel id={id} type={type} />}
+    </div>
   )
 }
 

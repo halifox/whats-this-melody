@@ -130,7 +130,7 @@ export const settingFields = [
   { id: 'shortcuts-player', section: 'shortcuts', title: '打开播放界面' },
   { id: 'shortcuts-queue', section: 'shortcuts', title: '打开播放队列' },
   { id: 'shortcuts-search', section: 'shortcuts', title: '聚焦搜索框' },
-  { id: 'about-app', section: 'about', title: '音乐空间' },
+  { id: 'about-app', section: 'about', title: '内容服务' },
 ] as const satisfies readonly { id: string; section: SettingsSection; title: string }[]
 
 export function settingTitle(id: typeof settingFields[number]['id']): string {

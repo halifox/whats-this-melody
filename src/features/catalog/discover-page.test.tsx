@@ -62,3 +62,43 @@ test("playlist selection shows grouped hot categories and preserves unrelated qu
     expect(params.get("cat")).toBe("华语")
   })
 })
+
+test("new music navigation switches views while keeping the region and repeated query values", async () => {
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {})
+  const user = userEvent.setup()
+  const regions: (string | null)[] = []
+  stubNeteaseFetch(async (request) => {
+    const params = decodeXeapiRequest(new URLSearchParams(await request.text()))
+    if (request.url.endsWith("/album/new")) {
+      regions.push(params.get("area"))
+      return Response.json({ albums: [{ id: 61, name: "华语新专辑" }] })
+    }
+    if (request.url.endsWith("/v1/discovery/new/songs")) {
+      regions.push(params.get("areaId"))
+      return Response.json({ data: [{ id: 62, name: "华语新单曲" }] })
+    }
+    throw new Error(`Unexpected fixture request: ${request.url}`)
+  })
+
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryNavigation initialPath="/discover/new?area=1&tag=a&tag=b">
+        <PlayerProvider resolveURL={async () => "https://audio.example.test/track.mp3"}>
+          <DiscoverPage section="new" /><SearchParams />
+        </PlayerProvider>
+      </MemoryNavigation>
+    </QueryClientProvider>,
+  )
+
+  await screen.findByRole("link", { name: "华语新专辑" })
+  const navigation = within(screen.getByRole("navigation", { name: "新音乐类型" }))
+  await user.click(navigation.getByRole("link", { name: "新歌速递" }))
+  await screen.findByRole("button", { name: "播放 华语新单曲" })
+  expect(navigation.getByRole("link", { name: "新歌速递" }).getAttribute("aria-current")).toBe("page")
+  expect(regions).toEqual(["ZH", "7"])
+  const params = new URLSearchParams(screen.getByTestId("filters").textContent)
+  expect(params.getAll("tag")).toEqual(["a", "b"])
+  expect(params.get("area")).toBe("1")
+  expect(params.get("type")).toBe("1")
+})

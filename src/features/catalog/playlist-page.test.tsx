@@ -120,10 +120,14 @@ test("restores missing public playlist tracks in playlist order and filters the 
   await userEvent.click(screen.getByRole("button", { name: "清除筛选" }))
   expect(within(screen.getByRole("table", { name: "歌曲" })).getAllByRole("button", { name: /^播放 / })).toHaveLength(3)
 
-  await userEvent.click(screen.getByRole("tab", { name: "评论" }))
+  fireEvent.change(screen.getByRole("searchbox", { name: "筛选当前列表" }), { target: { value: "合奏" } })
+  const navigation = within(screen.getByRole("navigation", { name: "详情内容" }))
+  await userEvent.click(navigation.getByRole("link", { name: "评论" }))
   expect(await screen.findByText("评论示例")).toBeTruthy()
-  await userEvent.click(screen.getByRole("tab", { name: "歌曲" }))
-  expect(screen.getByRole("table", { name: "歌曲" })).toBeTruthy()
+  expect(navigation.getByRole("link", { name: "评论" }).getAttribute("aria-current")).toBe("page")
+  expect(screen.queryByRole("table", { name: "歌曲" })).toBeNull()
+  await userEvent.click(navigation.getByRole("link", { name: "歌曲" }))
+  expect(within(screen.getByRole("table", { name: "歌曲" })).getAllByRole("button", { name: /^播放 / })).toHaveLength(1)
   expect(screen.queryByRole("button", { name: "刷新" })).toBeNull()
   await client.invalidateQueries({ queryKey: ["playlist", "501", "details"] })
   const retry = await screen.findByRole("button", { name: "重试" })
@@ -170,16 +174,16 @@ test("playlist failure retains a stable page heading and offers retry", async ()
   expect(screen.queryByText("暂无歌曲")).toBeNull()
 })
 
-test("private online playlists hide their comment tab", async () => {
+test("private online playlists hide their comment link", async () => {
   stubNeteaseFetch(() => Response.json({ playlist: { id: 501, name: "私密歌单", privacy: 10, tracks: [] } }))
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryNavigation initialPath="/playlist?id=501"><PlaylistPage /></MemoryNavigation>
   </QueryClientProvider>)
   expect(await screen.findByRole("heading", { name: "私密歌单" })).toBeTruthy()
-  expect(screen.queryByRole("tab", { name: "评论" })).toBeNull()
+  expect(screen.queryByRole("link", { name: "评论" })).toBeNull()
 })
 
-test("album details use the page metadata preferences and provide an inline comment tab", async () => {
+test("album details use the page metadata preferences and provide inline comment navigation", async () => {
   updatePreferences({ playlistPageElements: { creator: false, time: false, description: false, tags: false } })
   stubNeteaseFetch((input) => {
     const path = new URL(input.url).pathname
@@ -204,7 +208,7 @@ test("album details use the page metadata preferences and provide an inline comm
   expect((await screen.findByRole("menuitem", { name: "在网易云音乐打开" })).getAttribute("href")).toBe("https://music.163.com/#/album?id=900")
   await userEvent.keyboard("{Escape}")
   expect(screen.queryByRole("button", { name: "刷新" })).toBeNull()
-  await userEvent.click(screen.getByRole("tab", { name: "评论" }))
+  await userEvent.click(within(screen.getByRole("navigation", { name: "详情内容" })).getByRole("link", { name: "评论" }))
   expect(await screen.findByText("专辑留言")).toBeTruthy()
 })
 

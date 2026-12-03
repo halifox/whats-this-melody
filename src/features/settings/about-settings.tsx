@@ -4,6 +4,7 @@ import { ExternalLink } from 'lucide-react'
 import { useId } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
+import { settingTitle } from './settings-tabs'
 
 type AboutLink = [name: string, href: string, detail?: string]
 
@@ -84,7 +85,7 @@ export function AboutSettings() {
           </dl>
         </CardContent>
       </Card>
-      <AboutLinkCard title="音乐空间" links={[['网易云音乐', 'https://music.163.com/']]} />
+      <AboutLinkCard title={settingTitle('about-app')} links={[['网易云音乐', 'https://music.163.com/']]} />
       <AboutLinkCard title="贡献者与项目" links={[
         ['SPlayer-Server 贡献者', 'https://github.com/ITManCHINA/SPlayer-Server/graphs/contributors'],
         ['SPlayer 贡献者', 'https://github.com/SPlayer-Dev/SPlayer/graphs/contributors'],

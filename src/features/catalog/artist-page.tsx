@@ -1,5 +1,6 @@
 'use client'
 import { PageHeader } from "@/features/shell/page-header"
+import { CatalogNavigation } from "@/features/shell/catalog-navigation"
 import Link from "next/link"
 import { parseAsString, useQueryState } from "nuqs"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
@@ -9,7 +10,7 @@ import { useLibrary } from "@/features/library/library-context"
 import { useCoverVisible } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
-import { CatalogGrid, CatalogState, CatalogNavigation, CatalogTracks } from "./catalog-content"
+import { CatalogGrid, CatalogState, CatalogTracks } from "./catalog-content"
 import { catalogCover, type CatalogEntry } from "./catalog-model"
 import { LoadMore } from "./catalog-pagination"
 import { ResourceActions } from "./resource-actions"
@@ -95,7 +96,7 @@ export function ArtistPage({ section = "songs" }: { section?: ArtistTab }) {
             <ResourceActions kind="artist" id={id} name={info.name} />
           </>} />}
       </CatalogState>
-      <CatalogNavigation root="/artist" tabs={artistTabs} query={params} />
+      <CatalogNavigation root="/artist" tabs={artistTabs} active={tab} query={params} />
       <CatalogState pending={collections.isPending} error={collections.isError && !pages.length ? collections.error : null}
         empty={!entries.length && !tracks.length} retry={collections.refetch}>
         {"kind" in collection ? <CatalogGrid entries={entries} kind={collection.kind} /> : <CatalogTracks tracks={tracks} />}

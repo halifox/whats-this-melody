@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { Kbd } from '@/components/ui/kbd'
-import { CategoryNavigation } from '@/features/shell/category-navigation'
+import { CatalogNavigation } from '@/features/shell/catalog-navigation'
 import { Input } from '@/components/ui/input'
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSet, FieldTitle } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -465,6 +465,8 @@ function ShortcutSettings() {
   )
 }
 
+const navigationTabs = Object.fromEntries(settingTabs)
+
 export function SettingsPage({ section = 'general' }: { section?: SettingsSection }) {
   const focus = useSearchParams().get('focus')
   const focusTitle = settingFields.find((field) => field.id === focus)?.title ?? focus ?? undefined
@@ -482,9 +484,7 @@ export function SettingsPage({ section = 'general' }: { section?: SettingsSectio
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <div className="flex min-w-0 flex-col gap-3">
         <PageHeader title="设置" actions={<SettingsSearch />} />
-        <CategoryNavigation label="设置分类" sections={settingTabs.map(([value, label]) => ({
-          label, href: `/settings/${value}`, active: section === value,
-        }))} />
+        <CatalogNavigation root="/settings" tabs={navigationTabs} active={section} label="设置分类" />
         <Separator />
       </div>
       <div className="flex flex-col gap-4">

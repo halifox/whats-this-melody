@@ -1,8 +1,10 @@
 'use client'
 
 import { PageHeader } from "@/features/shell/page-header"
+import { CatalogNavigation } from "@/features/shell/catalog-navigation"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { Flame } from "lucide-react"
+import { useSearchParams } from "next/navigation"
 import { createParser, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs"
 
 import { Button } from "@/components/ui/button"
@@ -15,7 +17,7 @@ import { useCoverVisible } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
-import { CatalogCard, CatalogGrid, CatalogState, CatalogNavigation, CatalogTracks, type CatalogEntry } from "./catalog-content"
+import { CatalogCard, CatalogGrid, CatalogState, CatalogTracks, type CatalogEntry } from "./catalog-content"
 import { LoadMore } from "./catalog-pagination"
 
 import { HomeRecommendations } from "./home-page"
@@ -255,8 +257,11 @@ const newRegions = [
   { name: "日本", album: "JP", song: 8 },
 ]
 
+const newMusicTabs = { "0": "新碟上架", "1": "新歌速递" }
+
 function DiscoverNewMusic() {
   const coverVisible = useCoverVisible("new")
+  const searchParams = useSearchParams()
   const [{ type, area: requestedRegion }, setFilters] = useQueryStates({
     type: parseAsStringLiteral(["0", "1"]).withDefault("0"),
     area: indexParser,
@@ -264,6 +269,8 @@ function DiscoverNewMusic() {
   const songs = type === "1"
   const region = newRegions[requestedRegion] ? requestedRegion : 0
   const area = newRegions[region]
+  const query = new URLSearchParams(searchParams)
+  query.set("area", String(region))
   const music = useInfiniteQuery({
     queryKey: ["netease", "discover-new", songs, area.album],
     initialPageParam: 0,
@@ -281,11 +288,7 @@ function DiscoverNewMusic() {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <ToggleGroup aria-label="新音乐类型" variant="outline" size="sm" className="max-w-full flex-wrap" value={[type]}
-          onValueChange={([next]) => { if (next === "0" || next === "1") void setFilters({ type: next, area: region }) }}>
-          <ToggleGroupItem value="0">新碟上架</ToggleGroupItem>
-          <ToggleGroupItem value="1">新歌速递</ToggleGroupItem>
-        </ToggleGroup>
+        <CatalogNavigation root="/discover/new" tabs={newMusicTabs} active={type} label="新音乐类型" query={query} queryTab={{ name: "type" }} />
         <ToggleGroup aria-label="地区" variant="outline" size="sm" className="max-w-full flex-wrap" value={[String(region)]}
           onValueChange={([next]) => { if (next !== undefined) void setFilters({ type, area: Number(next) }) }}>
           {newRegions.map(({ name }, index) => <ToggleGroupItem key={name} value={String(index)}>{name}</ToggleGroupItem>)}
@@ -312,7 +315,7 @@ export function DiscoverPage({ section = "playlists" }: { section?: keyof typeof
     <section className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-col gap-3">
         <PageHeader title="发现音乐" />
-        <CatalogNavigation root="/discover" tabs={tabs} />
+        <CatalogNavigation root="/discover" tabs={tabs} active={section} />
       </div>
       <View />
     </section>

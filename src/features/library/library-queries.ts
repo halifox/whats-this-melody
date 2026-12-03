@@ -109,13 +109,13 @@ export async function fetchLibraryCollection(kind: LibraryKind, uid: string, pub
   return [...items.values()]
 }
 
-export function useLibraryCollection(kind: LibraryKind) {
+export function useLibraryCollection(kind: LibraryKind, { enabled = true } = {}) {
   const { profile, mode, canManageLibrary, isRestoring } = useLibrary()
   const uid = profile?.id ?? ""
   return useQuery({
     queryKey: ["library", uid, mode, kind],
     queryFn: ({ signal }) => fetchLibraryCollection(kind, uid, mode === "uid", signal),
-    enabled: Boolean(uid) && !isRestoring && (canManageLibrary || kind === "playlists"),
+    enabled: enabled && Boolean(uid) && !isRestoring && (canManageLibrary || kind === "playlists"),
   })
 }
 
@@ -133,10 +133,11 @@ export function useLibraryCollectionCounts() {
     staleTime: 60_000,
   })
   const data = counts.data
+  const albums = useLibraryCollection("albums", { enabled: !counts.isPending && data?.albumCount == null })
   return {
     playlists: data?.createdPlaylistCount === undefined && data?.subPlaylistCount === undefined
       ? undefined : (data.createdPlaylistCount ?? 0) + (data.subPlaylistCount ?? 0),
-    albums: data?.albumCount,
+    albums: data?.albumCount ?? albums.data?.length,
     artists: data?.artistCount,
     videos: data?.mvCount,
     radios: data?.djRadioCount,

@@ -11,7 +11,7 @@ import { ResourceActions } from "@/features/catalog/resource-actions"
 import { ResourceHeader } from "@/features/catalog/resource-header"
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty, ComboboxTrigger, ComboboxValue, ComboboxGroup } from "@/components/ui/combobox"
 import { streamingSections } from "./sections"
-import { CategoryNavigation } from "@/features/shell/category-navigation"
+import { CatalogNavigation } from "@/features/shell/catalog-navigation"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -185,7 +185,7 @@ export function StreamingLibrary({ section }: { section: Section }) {
   return (
     <section aria-labelledby="streaming-title" className="flex min-w-0 flex-col gap-5">
       <PageHeader id="streaming-title" title="流媒体" />
-      <CategoryNavigation label="流媒体分类" sections={Object.entries(sections).map(([key, label]) => ({ label, href: `/streaming/${key}`, active: section === key }))} />
+      <CatalogNavigation root="/streaming" tabs={sections} active={section} label="流媒体分类" />
       <Card className="gap-3">
         <CardHeader className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">

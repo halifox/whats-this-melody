@@ -1,24 +1,22 @@
 'use client'
 
 import { PageHeader } from "@/features/shell/page-header"
-import { parseAsString, useQueryState, useQueryStates } from "nuqs"
+import { CatalogNavigation } from "@/features/shell/catalog-navigation"
+import { parseAsString, parseAsStringLiteral, useQueryState, useQueryStates } from "nuqs"
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { redirect } from "next/navigation"
+import { redirect, useSearchParams } from "next/navigation"
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query"
 import { ArrowLeft, AudioLines, ListPlus, Play } from "lucide-react"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { CatalogGrid, CatalogState } from "@/features/catalog/catalog-content"
+import { CatalogGrid } from "@/features/catalog/catalog-content"
 import { ResourceActions } from "@/features/catalog/resource-actions"
 import { useCoverVisible } from "@/features/settings/preferences"
-import { useLibraryCollection } from "@/features/library/library-queries"
 import { Spinner } from "@/components/ui/spinner"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLibrary } from "@/features/library/library-context"
 import { LibraryResourceAction } from "@/features/library/library-controls"
 import { usePlayer } from "@/features/player/player-context"
@@ -58,22 +56,7 @@ function stationSection(title: string, stations: Station[] | undefined, loading:
   )
 }
 
-function RadioSubscriptions() {
-  const { profile, canManageLibrary, isRestoring, openLogin } = useLibrary()
-  const subscriptions = useLibraryCollection("radios")
-  if (isRestoring) return <MediaStatus pending />
-  if (!canManageLibrary) return <Empty><EmptyHeader><EmptyTitle>{profile ? "订阅需要完整登录" : "登录后查看订阅"}</EmptyTitle><EmptyDescription>登录网易云账号，同步你订阅的播客。</EmptyDescription></EmptyHeader><EmptyContent><Button onClick={() => openLogin()}>登录账号</Button></EmptyContent></Empty>
-  return <section className="flex flex-col gap-4" aria-label="我的订阅">
-    <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">我的订阅</h2><Link href="/like/radios" className={buttonVariants({ variant: "ghost", size: "sm" })}>管理订阅</Link></div>
-    <CatalogState pending={subscriptions.isPending} error={subscriptions.error} empty={!subscriptions.data?.length} retry={subscriptions.refetch}>
-      <CatalogGrid kind="radio" entries={(subscriptions.data ?? []).map((station) => ({ ...station, cover: station.image }))} />
-    </CatalogState>
-  </section>
-}
-
 export function RadioHotPage() {
-  const [tab, setTab] = useQueryState("tab", parseAsString.withDefault("recommended").withOptions({ history: "push" }))
-  const activeTab = ["recommended", "categories", "subscriptions"].includes(tab) ? tab : "recommended"
   const categories = useQuery({
     queryKey: ["radio-categories"],
     queryFn: ({ signal }) => axios.get<{ categories?: { id: number; name: string }[] }>("/dj/catelist", { signal }).then(({ data }) => data),
@@ -89,42 +72,38 @@ export function RadioHotPage() {
       { signal },
     ).then(({ data }) => data),
   })
-  const categoryList = (
-    <Card>
-      <CardHeader><CardTitle><h2>全部分类</h2></CardTitle></CardHeader>
-      <CardContent className="flex flex-wrap gap-2">
-        <MediaStatus pending={categories.isPending} error={categories.error} retry={() => { void categories.refetch() }} empty={!categories.data?.categories?.length ? "暂无播客分类" : undefined} />
-        {categories.data?.categories?.map((category) => <CategoryLink key={category.id} category={category} />)}
-      </CardContent>
-    </Card>
-  )
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-7">
+    <div className="flex min-w-0 flex-col gap-6">
       <PageHeader title="播客" />
-      <Tabs value={activeTab} onValueChange={(value) => { void setTab(String(value)) }}>
-        <TabsList variant="line" aria-label="播客内容"><TabsTrigger value="recommended">推荐</TabsTrigger><TabsTrigger value="categories">分类</TabsTrigger><TabsTrigger value="subscriptions">我的订阅</TabsTrigger></TabsList>
-        <TabsContent value="recommended" className="flex min-w-0 flex-col gap-6">
-          {categoryList}
-          {stationSection("热门推荐", top.data?.toplist, top.isPending, top.error, () => { void top.refetch() })}
-          <MediaStatus pending={recommended.isPending} error={recommended.error} retry={() => { void recommended.refetch() }} empty={!recommended.data?.data?.some((category) => category.radios?.length) ? "暂无分类推荐" : undefined} />
-          {recommended.data?.data?.filter((category) => category.radios?.length).map((category) => (
-            <section key={category.categoryId} className="grid min-w-0 grid-cols-1 gap-4">
-              <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">
-                <Link className="hover:underline" href={`/radio-type?${new URLSearchParams({ id: String(category.categoryId), name: category.categoryName })}`}>{category.categoryName}</Link>
-              </h2>
-              <CatalogGrid kind="radio" entries={category.radios ?? []} />
-            </section>
-          ))}
-        </TabsContent>
-        <TabsContent value="categories">{categoryList}</TabsContent>
-        <TabsContent value="subscriptions"><RadioSubscriptions /></TabsContent>
-      </Tabs>
+      <Card>
+        <CardHeader><CardTitle><h2>全部分类</h2></CardTitle></CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <MediaStatus pending={categories.isPending} error={categories.error} retry={() => { void categories.refetch() }} empty={!categories.data?.categories?.length ? "暂无播客分类" : undefined} />
+          {categories.data?.categories?.map((category) => <CategoryLink key={category.id} category={category} />)}
+        </CardContent>
+      </Card>
+      {stationSection("热门推荐", top.data?.toplist, top.isPending, top.error, () => { void top.refetch() })}
+      <MediaStatus pending={recommended.isPending} error={recommended.error} retry={() => { void recommended.refetch() }} empty={!recommended.data?.data?.some((category) => category.radios?.length) ? "暂无分类推荐" : undefined} />
+      {recommended.data?.data?.filter((category) => category.radios?.length).map((category) => (
+        <section key={category.categoryId} className="grid min-w-0 grid-cols-1 gap-4">
+          <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">
+            <Link className="hover:underline" href={`/radio-type?${new URLSearchParams({ id: String(category.categoryId), name: category.categoryName })}`}>{category.categoryName}</Link>
+          </h2>
+          <CatalogGrid kind="radio" entries={category.radios ?? []} />
+        </section>
+      ))}
     </div>
   )
 }
 
+const radioTypeTabs = { hot: "热门", recommended: "推荐" }
+
 export function RadioTypePage() {
-  const [{ id, name }] = useQueryStates({ id: parseAsString.withDefault(""), name: parseAsString })
+  const query = useSearchParams()
+  const [{ id, name, tab }] = useQueryStates({
+    id: parseAsString.withDefault(""), name: parseAsString,
+    tab: parseAsStringLiteral(["hot", "recommended"]).withDefault("hot"),
+  })
   const hot = useInfiniteQuery({
     queryKey: ["radio-category", id, "hot"],
     enabled: !!id,
@@ -145,23 +124,24 @@ export function RadioTypePage() {
   return (
     <div className="grid min-w-0 grid-cols-1 gap-5">
       <Link className={buttonVariants({ variant: "ghost", className: "w-fit" })} href="/radio-hot"><ArrowLeft data-icon="inline-start" />全部分类</Link>
-      <PageHeader title={name} />
-      <Tabs className="min-w-0" defaultValue="hot">
-          <TabsList variant="line" aria-label="播客内容">
-            <TabsTrigger value="hot">热门</TabsTrigger>
-            <TabsTrigger value="recommended">推荐</TabsTrigger>
-          </TabsList>
-          <TabsContent className="grid min-w-0 grid-cols-1 gap-4 pt-4" value="hot">
-            <MediaStatus pending={hot.isPending} error={hot.error} retry={() => { void (hot.isFetchNextPageError ? hot.fetchNextPage() : hot.refetch()) }} empty={!stations?.length ? "暂无热门播客" : undefined} />
-            {!!stations?.length && <CatalogGrid kind="radio" entries={stations} />}
-            {hot.isFetchingNextPage && <p role="status">正在加载更多播客</p>}
-            {hot.hasNextPage && !hot.isFetchNextPageError && <Button className="justify-self-start" variant="outline" disabled={hot.isFetching} onClick={() => { void hot.fetchNextPage() }}>加载更多</Button>}
-          </TabsContent>
-          <TabsContent className="min-w-0 pt-4" value="recommended">
-            <MediaStatus pending={recommended.isPending} error={recommended.error} retry={() => { void recommended.refetch() }} empty={!recommended.data?.djRadios?.length ? "暂无推荐播客" : undefined} />
-            {!!recommended.data?.djRadios?.length && <CatalogGrid kind="radio" entries={recommended.data.djRadios} />}
-          </TabsContent>
-      </Tabs>
+      <div className="flex min-w-0 flex-col gap-3">
+        <PageHeader title={name} />
+        <CatalogNavigation root="/radio-type" tabs={radioTypeTabs} active={tab} label="播客内容" query={query}
+          queryTab={{ name: "tab", defaultValue: "hot" }} />
+      </div>
+      {tab === "hot" ? (
+        <div className="grid min-w-0 grid-cols-1 gap-4">
+          <MediaStatus pending={hot.isPending} error={hot.error} retry={() => { void (hot.isFetchNextPageError ? hot.fetchNextPage() : hot.refetch()) }} empty={!stations?.length ? "暂无热门播客" : undefined} />
+          {!!stations?.length && <CatalogGrid kind="radio" entries={stations} />}
+          {hot.isFetchingNextPage && <p role="status">正在加载更多播客</p>}
+          {hot.hasNextPage && !hot.isFetchNextPageError && <Button className="justify-self-start" variant="outline" disabled={hot.isFetching} onClick={() => { void hot.fetchNextPage() }}>加载更多</Button>}
+        </div>
+      ) : (
+        <div className="grid min-w-0 grid-cols-1 gap-4">
+          <MediaStatus pending={recommended.isPending} error={recommended.error} retry={() => { void recommended.refetch() }} empty={!recommended.data?.djRadios?.length ? "暂无推荐播客" : undefined} />
+          {!!recommended.data?.djRadios?.length && <CatalogGrid kind="radio" entries={recommended.data.djRadios} />}
+        </div>
+      )}
     </div>
   )
 }
@@ -172,7 +152,11 @@ interface ProgramResponse {
   count?: number
 }
 
+const radioDetailTabs = { episodes: "节目", comments: "评论" }
+
 function RadioDetail({ id }: { id: string }) {
+  const query = useSearchParams()
+  const [tab] = useQueryState("tab", parseAsStringLiteral(["episodes", "comments"]).withDefault("episodes"))
   const player = usePlayer()
   const { profile, mode } = useLibrary()
   const coverVisible = useCoverVisible("radio")
@@ -253,12 +237,10 @@ function RadioDetail({ id }: { id: string }) {
           </CardFooter>
         </Card>
       )}
-      <Tabs className="min-w-0" defaultValue="episodes">
-        <TabsList variant="line" aria-label="播客内容">
-          <TabsTrigger value="episodes">节目</TabsTrigger>
-          <TabsTrigger value="comments">评论</TabsTrigger>
-        </TabsList>
-        <TabsContent className="grid min-w-0 grid-cols-1 gap-4 pt-4" value="episodes">
+      <CatalogNavigation root="/radio" tabs={radioDetailTabs} active={tab} label="播客内容" query={query}
+        queryTab={{ name: "tab", defaultValue: "episodes" }} />
+      {tab === "episodes" ? (
+        <div className="grid min-w-0 grid-cols-1 gap-4">
           <FieldGroup className="max-w-xs">
             <Field>
               <FieldLabel htmlFor="radio-episode-search" className="sr-only">搜索节目</FieldLabel>
@@ -288,9 +270,8 @@ function RadioDetail({ id }: { id: string }) {
           </ItemGroup>
           {programs.isFetchingNextPage && <p role="status">正在加载更多节目</p>}
           {programs.hasNextPage && !programs.isFetchNextPageError && <Button className="justify-self-start" variant="outline" disabled={programs.isFetching} onClick={() => { void programs.fetchNextPage() }}>加载更多节目</Button>}
-        </TabsContent>
-        <TabsContent className="min-w-0 pt-4" value="comments"><CommentPanel id={id} type={7} /></TabsContent>
-      </Tabs>
+        </div>
+      ) : <CommentPanel id={id} type={7} />}
     </div>
   )
 }

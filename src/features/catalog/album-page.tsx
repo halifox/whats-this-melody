@@ -12,7 +12,7 @@ import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 import { CatalogState, CatalogTracks } from "./catalog-content"
 import { catalogCover, type CatalogEntry } from "./catalog-model"
 import { ResourceActions } from "./resource-actions"
-import { ResourceHeader, ResourceSongTabs, ResourceTags } from "./resource-header"
+import { ResourceHeader, ResourceSongSections, ResourceTags } from "./resource-header"
 
 interface Album extends CatalogEntry {
   artists?: { name?: string }[]
@@ -81,7 +81,7 @@ export function AlbumPage() {
             <ResourceActions kind="album" id={id} name={info.name} />
           </>}
         />}
-        <ResourceSongTabs id={id} type={3}><CatalogTracks tracks={tracks} playAllInHeader filterable /></ResourceSongTabs>
+        <ResourceSongSections id={id} type={3}><CatalogTracks tracks={tracks} playAllInHeader filterable /></ResourceSongSections>
       </CatalogState>
     </section>
   )

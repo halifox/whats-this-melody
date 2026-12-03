@@ -19,7 +19,7 @@ import { CatalogState, CatalogTracks } from "./catalog-content"
 import { catalogCover } from "./catalog-model"
 import { fetchPlaylistTracks, type PlaylistDetail } from "./playlist-queries"
 import { ResourceActions } from "./resource-actions"
-import { EnqueuePlaylistButton, ResourceHeader, ResourceSongTabs, ResourceTags } from "./resource-header"
+import { EnqueuePlaylistButton, ResourceHeader, ResourceSongSections, ResourceTags } from "./resource-header"
 
 function formattedDate(timestamp?: number) {
   return timestamp ? new Date(timestamp).toLocaleDateString("zh-CN") : undefined
@@ -101,7 +101,7 @@ function OnlinePlaylistPage({ id }: { id: string }) {
             <ResourceActions kind="playlist" id={id} name={info.name} />
           </>}
         />}
-        {isPrivate ? songList : <ResourceSongTabs id={id} type={2}>{songList}</ResourceSongTabs>}
+        {isPrivate ? songList : <ResourceSongSections id={id} type={2}>{songList}</ResourceSongSections>}
       </CatalogState>
     </section>
   )
