@@ -4,7 +4,7 @@ import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
@@ -196,10 +196,17 @@ function Toolbar({ timer }: { timer: ReactNode }) {
       setHistoryDirections({ back: known.index > 1, forward: known.index < known.last })
       return
     }
-    const update = () => setHistoryDirections({ back: navigation.canGoBack, forward: navigation.canGoForward })
+    let disposed = false
+    const update = () => queueMicrotask(() => {
+      // Next can replace a history entry while React is committing navigation.
+      if (!disposed) setHistoryDirections({ back: navigation.canGoBack, forward: navigation.canGoForward })
+    })
     update()
     navigation.addEventListener("currententrychange", update)
-    return () => navigation.removeEventListener("currententrychange", update)
+    return () => {
+      disposed = true
+      navigation.removeEventListener("currententrychange", update)
+    }
   }, [historyUrl])
   const toggleLabel = open ? "收起侧边栏" : "展开侧边栏"
   return (
@@ -244,12 +251,12 @@ export function AppShell({ children, timer }: { children: ReactNode; timer: Reac
 
   return (
     <SidebarProvider open={!sidebarCollapsed} onOpenChange={(open) => updatePreferences({ sidebarCollapsed: !open })} className="h-dvh min-h-0 overflow-hidden">
-      <Button render={<a href="#main-content" onClick={(event) => {
+      <a href="#main-content" tabIndex={0} onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !scroll.current) return
         event.preventDefault()
         scroll.current.focus({ preventScroll: true })
         scroll.current.scrollTo({ top: 0 })
-      }} />} className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50">跳至主内容</Button>
+      }} className={buttonVariants({ className: "sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50" })}>跳至主内容</a>
       <MusicSidebar />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         <Toolbar timer={timer} />

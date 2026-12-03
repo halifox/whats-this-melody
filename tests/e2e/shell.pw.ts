@@ -162,7 +162,9 @@ for (const theme of ['light', 'dark', 'system'] as const) {
     })), theme)
     await page.goto('/settings/appearance')
     await expect(page.locator('html')).toHaveAttribute('data-music-theme', theme === 'light' ? 'light' : 'dark')
-    await expect(page.getByLabel('主题色', { exact: true })).toHaveCount(0)
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme-tint')
+    await expect(page.getByLabel('自定义主题色', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('group', { name: '主题色来源' }).getByRole('button', { name: '默认', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByText('播放器主色跟随封面', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('group', { name: '播放器背景', exact: true }).getByRole('button', { name: '封面主色' })).toHaveAttribute('aria-pressed', 'true')
     const tokens = () => page.evaluate(() => {
@@ -178,7 +180,9 @@ for (const theme of ['light', 'dark', 'system'] as const) {
     }
     const search = page.getByRole('searchbox', { name: '搜索设置' })
     await search.fill('主题色')
-    await expect(page.getByRole('navigation', { name: '设置搜索结果' }).getByRole('link', { name: /主题色/ })).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: '设置搜索结果' }).getByRole('link', { name: /主题色/ })).toHaveText([
+      '主题色来源 · 外观', '自定义主题色 · 外观',
+    ])
     await search.fill('播放器主色跟随封面')
     await expect(page.getByRole('navigation', { name: '设置搜索结果' }).getByRole('link', { name: /播放器主色跟随封面/ })).toHaveCount(0)
   })

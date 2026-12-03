@@ -16,7 +16,13 @@ export function neteaseRelayPath(path: string): string {
 export async function mountNeteaseFixture(
   page: Page,
   respond: (request: NeteaseFixtureRequest) => object | Promise<object> = () => ({ code: 200, data: [] }),
+  { fresh = false } = {},
 ) {
+  if (!fresh) await page.addInitScript(() => {
+    if (window.top === window && location.protocol.startsWith('http') && !localStorage.getItem('music.agreement.version')) {
+      localStorage.setItem('music.agreement.version', 'v2.0')
+    }
+  })
   await page.route("**/api/netease-proxy/**", async (route) => {
     const request = route.request()
     const url = new URL(request.url())

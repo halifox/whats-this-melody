@@ -3,7 +3,7 @@
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, ExternalLink, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, RotateCcw, Trash2 } from 'lucide-react'
 import { Children, cloneElement, isValidElement, useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useSearchParams } from "next/navigation"
@@ -21,8 +21,8 @@ import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
-import { Textarea } from '@/components/ui/textarea'
-import { SongActionPreferences, SongTagPreferences } from '@/features/song-actions/song-action-preferences'
+import { CommentFilterEditor } from '@/features/media/comment-filter-editor'
+import { SongActionPreferences, SongTagPreferences, useSongActionPreferences } from '@/features/song-actions/song-action-preferences'
 import { useLibrary } from '@/features/library/library-context'
 import { LyricSettings } from '@/features/now-playing/lyric-settings'
 import { resetLyricPreferences } from '@/features/now-playing/lyric-preferences'
@@ -33,10 +33,14 @@ import { StreamingServerSettings } from '@/features/streaming/server-settings'
 import { ipAddressSchema } from '@/lib/ip-address'
 import { isAiEnhancedQuality } from '@/lib/netease-quality'
 import { AudioEngineSettings } from './audio-engine-settings'
+import { backgroundFileError, useBackgroundMedia, writeBackgroundMedia } from './background-media'
+import { clearSettingsData } from './clear-data'
+import { toast } from '@/components/ui/toast'
+import { AboutSettings } from './about-settings'
 import { DeveloperSettings } from './custom-code'
 import { LastfmSettings } from './lastfm-settings'
-import { getPreferences, resetPreferences, songLevels, updatePreferences, usePreferences } from './preferences'
-import type { HomeSection, Preferences, SidebarItem } from './preferences'
+import { coverSections, getPreferences, resetPreferences, songLevels, updatePreferences, usePreferences } from './preferences'
+import type { CoverSection, HomeSection, Preferences, SidebarItem } from './preferences'
 
 import { SettingsSearch } from './settings-search'
 import { settingTabs, settingFields, settingTitle, type SettingsSection } from './settings-tabs'
@@ -121,15 +125,20 @@ function Confirm({ destructive = false, title, description, action, children }: 
   </AlertDialog>
 }
 
+async function resetSettings() {
+  const reload = Boolean(getPreferences().developerMode && getPreferences().customJs)
+  await writeBackgroundMedia(null).catch(() => toast.add({ title: '无法移除背景文件', type: 'error' }))
+  resetPreferences()
+  resetLyricPreferences()
+  resetPlayerAppearance()
+  useSongActionPreferences.setState(useSongActionPreferences.getInitialState(), true)
+  useSongActionPreferences.persist.clearStorage()
+  if (reload) window.location.reload()
+}
+
 function GeneralSettings() {
   const preferences = usePreferences()
-  const commentRules = useForm({
-    defaultValues: { terms: preferences.excludedCommentTerms.join('\n') },
-    validators: { onSubmit: z.object({ terms: z.string() }) },
-    onSubmit: ({ value }) => {
-      updatePreferences({ excludedCommentTerms: [...new Set(value.terms.split('\n').map((term) => term.trim()).filter(Boolean))] })
-    },
-  })
+  const { suspendPersistence } = usePlayer()
   return <>
     <Section title={settingTitle('general-search')}>
       <Toggle title={settingTitle('general-search-history')} preference="showSearchHistory" />
@@ -142,29 +151,100 @@ function GeneralSettings() {
       <Toggle title={settingTitle('general-hide-brackets')} preference="hideBracketedContent" />
       <Choice title={settingTitle('general-share-format')} value={preferences.shareUrlFormat} onChange={(shareUrlFormat) => updatePreferences({ shareUrlFormat })}
         choices={[{ label: '网页版', value: 'web' }, { label: '移动版', value: 'mobile' }]} />
-      <form onSubmit={(event) => { event.preventDefault(); void commentRules.handleSubmit() }}>
-        <FieldGroup>
-          <commentRules.Field name="terms">
-            {(field) => (
-              <Field data-setting-name={settingTitle('general-comment-rules')}>
-                <FieldLabel htmlFor="excluded-comment-terms">评论排除规则</FieldLabel>
-                <Textarea id="excluded-comment-terms" name={field.name} placeholder="每行一个关键词或正则表达式，例如 /关键词/i" rows={3} value={field.state.value} onBlur={field.handleBlur} onChange={(event) => field.handleChange(event.currentTarget.value)} />
-                <Button size="sm" variant="outline" className="self-start" type="submit">保存评论规则</Button>
-              </Field>
-            )}
-          </commentRules.Field>
-        </FieldGroup>
-      </form>
+      <CommentFilterEditor settingName={settingTitle('general-comment-rules')} />
     </Section>
     <Section title="重置">
       <Setting title={settingTitle('general-reset-settings')} description="恢复界面和播放偏好默认值。">
-        <Confirm title={settingTitle('general-reset-settings')} description="保存的偏好将恢复为默认值。" action={() => { const reload = Boolean(getPreferences().developerMode && getPreferences().customJs); resetPreferences(); resetLyricPreferences(); resetPlayerAppearance(); commentRules.reset({ terms: '' }); if (reload) window.location.reload() }}>重置设置</Confirm>
+        <Confirm title={settingTitle('general-reset-settings')} description="保存的偏好将恢复为默认值。" action={() => { void resetSettings() }}>重置设置</Confirm>
       </Setting>
       <Setting title={settingTitle('general-clear-data')} description="清除当前浏览器保存的账号、设置和历史记录。">
-        <Confirm destructive title={settingTitle('general-clear-data')} description="此操作会删除当前站点保存在浏览器中的数据并重新加载页面。" action={() => { localStorage.clear(); sessionStorage.clear(); window.location.reload() }}>清除数据</Confirm>
+        <Confirm destructive title={settingTitle('general-clear-data')} description="此操作会删除当前站点保存在浏览器中的数据并重新加载页面。" action={() => { suspendPersistence(); void clearSettingsData() }}>清除数据</Confirm>
       </Setting>
     </Section>
   </>
+}
+
+function ThemeColorSettings() {
+  const { themeAccentMode, themeAccent, themeVariant } = usePreferences()
+  return <>
+    <Choice title={settingTitle('appearance-theme-accent')} value={themeAccentMode} onChange={(themeAccentMode) => updatePreferences({ themeAccentMode })}
+      choices={[{ label: '默认', value: 'default' }, { label: '自定义', value: 'custom' }, { label: '动态取色', value: 'cover' }]} />
+    {themeAccentMode === 'custom' && <Setting title={settingTitle('appearance-theme-color')} id="theme-color">
+      <Input id="theme-color" type="color" className="w-16" value={themeAccent} onChange={(event) => updatePreferences({ themeAccent: event.currentTarget.value })} />
+    </Setting>}
+    {themeAccentMode !== 'default' && <>
+      <Choice control="select" title={settingTitle('appearance-theme-variant')} value={themeVariant} onChange={(themeVariant) => updatePreferences({ themeVariant })}
+        choices={[{ label: '主色', value: 'primary' }, { label: '次色', value: 'secondary' }, { label: '第三色', value: 'tertiary' },
+          { label: '中性色', value: 'neutral' }, { label: '中性变体', value: 'neutralVariant' }, { label: '错误色', value: 'error' }]} />
+      <Toggle title={settingTitle('appearance-theme-global-color')} preference="themeGlobalColor" description="将主题色应用到背景、卡片和导航。" />
+    </>}
+  </>
+}
+
+const backgroundSliders = [
+  { key: 'backgroundScale', setting: 'appearance-background-zoom', min: 100, max: 200, step: 5, unit: '%' },
+  { key: 'backgroundMask', setting: 'appearance-background-mask', min: 30, max: 95, step: 5, unit: '%' },
+  { key: 'backgroundBlur', setting: 'appearance-background-blur', min: 0, max: 20, step: 1, unit: 'px' },
+] as const
+
+function BackgroundSettings() {
+  const preferences = usePreferences()
+  const file = useBackgroundMedia((state) => state.file)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+
+  async function save(file: File | null) {
+    setSaving(true)
+    setError(undefined)
+    try {
+      await writeBackgroundMedia(file)
+      updatePreferences({ backgroundEnabled: Boolean(file) })
+    } catch {
+      setError('无法保存背景。请检查浏览器存储空间后重试。')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <>
+    <Setting title={settingTitle('appearance-background-file')} id="music-background-file" orientation="responsive" description="支持图片或视频，最大 50 MB。文件仅保存在当前浏览器。">
+      <Input id="music-background-file" type="file" accept="image/*,video/*" disabled={saving} aria-invalid={Boolean(error)}
+        aria-errormessage={error ? 'music-background-error' : undefined} className="max-w-65" onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (!file) return
+          const error = backgroundFileError(file)
+          if (error) setError(error)
+          else void save(file)
+        }} />
+      {file && <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => void save(null)}>移除背景</Button>}
+    </Setting>
+    {error && <FieldError id="music-background-error">{error}</FieldError>}
+    {file && <>
+      <FieldDescription className="wrap-anywhere">{file.name}</FieldDescription>
+      <Toggle title={settingTitle('appearance-background-enabled')} preference="backgroundEnabled" />
+      {backgroundSliders.map(({ key, setting, min, max, step, unit }) => <Setting key={key} title={settingTitle(setting)}>
+        <Slider className="w-24 sm:w-36" min={min} max={max} step={step} value={[preferences[key]]}
+          onValueChange={(value) => updatePreferences({ [key]: typeof value === 'number' ? value : value[0] })} />
+        <span className="w-12 text-right text-xs tabular-nums text-muted-foreground">{preferences[key]}{unit}</span>
+      </Setting>)}
+    </>}
+  </>
+}
+
+function CoverSettings() {
+  const hiddenCovers = usePreferences((state) => state.hiddenCovers)
+  const entries = Object.entries(coverSections) as [CoverSection, string][]
+  const allHidden = entries.every(([key]) => hiddenCovers.includes(key))
+  return <Section title={settingTitle('appearance-cover-visibility')}>
+    {entries.map(([key, label]) => <Setting key={key} title={`${label}封面`} id={`cover-${key}`}>
+      <Switch id={`cover-${key}`} checked={!hiddenCovers.includes(key)} onCheckedChange={(visible) => {
+        const hidden = getPreferences().hiddenCovers
+        updatePreferences({ hiddenCovers: visible ? hidden.filter((section) => section !== key) : [...hidden, key] })
+      }} />
+    </Setting>)}
+    <Button size="sm" variant="outline" className="self-start" onClick={() => updatePreferences({ hiddenCovers: allHidden ? [] : entries.map(([key]) => key) })}>{allHidden ? '显示全部封面' : '隐藏全部封面'}</Button>
+  </Section>
 }
 
 function AppearanceSettings() {
@@ -183,12 +263,14 @@ function AppearanceSettings() {
     <Section title="主题与风格">
       <Choice title={settingTitle('appearance-theme')} value={preferences.theme} onChange={(theme) => updatePreferences({ theme })}
         choices={[{ label: '跟随系统', value: 'system' }, { label: '浅色', value: 'light' }, { label: '深色', value: 'dark' }]} />
+      <ThemeColorSettings />
       <Setting title={settingTitle('appearance-font')} description="输入系统已安装的字体名称，留空使用默认字体。" id="theme-font">
         <Input id="theme-font" className="w-32 sm:w-48" placeholder="默认字体" value={preferences.fontFamily} onChange={(event) => updatePreferences({ fontFamily: event.currentTarget.value })} />
       </Setting>
       <Choice title={settingTitle('appearance-route-animation')} value={preferences.routeAnimation} onChange={(routeAnimation) => updatePreferences({ routeAnimation })}
         choices={[{ label: '无动画', value: 'none' }, { label: '淡入淡出', value: 'fade' }, { label: '缩放', value: 'zoom' }, { label: '滑动', value: 'slide' }, { label: '上浮', value: 'up' }, { label: '流体', value: 'flow' }, { label: '左右遮罩', value: 'mask-left' }, { label: '上下遮罩', value: 'mask-top' }]} />
     </Section>
+    <Section title={settingTitle('appearance-custom-background')}><BackgroundSettings /></Section>
     <Section title="播放器外观">
       <Choice title={settingTitle('appearance-player-style')} value={preferences.playerType} onChange={(playerType) => updatePreferences({ playerType })}
         choices={[{ label: '封面模式', value: 'cover' }, { label: '唱片模式', value: 'record' }, { label: '全屏封面', value: 'fullscreen' }]} />
@@ -225,6 +307,7 @@ function AppearanceSettings() {
         <Switch id={`playlist-${key}`} checked={preferences.playlistPageElements[key]} onCheckedChange={(visible) => updatePreferences({ playlistPageElements: { ...preferences.playlistPageElements, [key]: visible } })} />
       </Setting>)}
     </Section>
+    <CoverSettings />
     <Section title="歌曲列表">
       <SongTagPreferences />
       <Toggle title={settingTitle('appearance-song-artist')} preference="showSongArtist" />
@@ -374,27 +457,6 @@ function ShortcutSettings() {
               <ItemContent><ItemTitle>{title}</ItemTitle></ItemContent>
               <ItemActions><Kbd>{key}</Kbd></ItemActions>
             </Item>
-          ))}
-        </ItemGroup>
-      </CardContent>
-    </Card>
-  )
-}
-
-function AboutSettings() {
-  const links = [
-    ['网易云音乐', 'https://music.163.com/'],
-  ]
-  return (
-    <Card size="sm">
-      <CardHeader><CardTitle id="settings-about-title" role="heading" aria-level={2}>音乐空间</CardTitle></CardHeader>
-      <CardContent>
-        <ItemGroup aria-labelledby="settings-about-title" className="gap-2">
-          {links.map(([title, href]) => (
-            <div role="listitem" key={href}><Item size="sm" variant="outline" render={<a href={href} target="_blank" rel="noopener noreferrer" />}>
-              <ItemContent><ItemTitle>{title}</ItemTitle></ItemContent>
-              <ItemActions><ExternalLink aria-hidden="true" /></ItemActions>
-            </Item></div>
           ))}
         </ItemGroup>
       </CardContent>

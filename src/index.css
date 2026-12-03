@@ -129,3 +129,81 @@
     @apply font-sans;
     }
 }
+
+:root[data-theme-tint] {
+    --music-tint: oklch(from var(--music-theme-source) 0.58 clamp(0.045, c, 0.18) calc(h + var(--music-hue-offset, 0)));
+    --primary: oklch(from var(--music-tint) 0.43 c h);
+    --primary-foreground: oklch(0.985 0 0);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --ring: var(--music-tint);
+    --sidebar-ring: var(--ring);
+}
+
+:root[data-theme-tint].dark {
+    --primary: oklch(from var(--music-tint) 0.81 c h);
+    --primary-foreground: oklch(0.145 0 0);
+}
+
+:root[data-theme-variant="secondary"] { --music-hue-offset: 30; }
+:root[data-theme-variant="tertiary"] { --music-hue-offset: 65; }
+:root[data-theme-variant="error"] { --music-tint: var(--destructive); }
+:root[data-theme-variant="neutral"] { --music-tint: oklch(from var(--music-theme-source) 0.58 0.025 h); }
+:root[data-theme-variant="neutralVariant"] { --music-tint: oklch(from var(--music-theme-source) 0.58 0.06 h); }
+
+:root[data-theme-tint="global"] {
+    --background: oklch(from var(--music-tint) 0.99 0.014 h);
+    --card: oklch(from var(--music-tint) 0.996 0.009 h);
+    --popover: var(--card);
+    --sidebar: oklch(from var(--music-tint) 0.978 0.021 h);
+    --muted: oklch(from var(--music-tint) 0.955 0.031 h);
+    --accent: var(--muted);
+    --secondary: var(--muted);
+    --sidebar-accent: var(--muted);
+    --border: oklch(from var(--music-tint) 0.9 0.043 h);
+    --input: var(--border);
+    --sidebar-border: var(--border);
+}
+
+:root[data-theme-tint="global"].dark {
+    --background: oklch(from var(--music-tint) 0.17 0.018 h);
+    --card: oklch(from var(--music-tint) 0.22 0.025 h);
+    --sidebar: var(--card);
+    --muted: oklch(from var(--music-tint) 0.29 0.038 h);
+    --border: oklch(from var(--music-tint) 0.34 0.04 h);
+}
+
+[data-custom-background] body {
+    isolation: isolate;
+}
+
+.music-custom-background {
+    z-index: -1;
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.music-custom-background > :is(img, video) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scale(var(--music-background-scale));
+    filter: blur(var(--music-background-blur));
+}
+
+.music-custom-background::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+    background: color-mix(in oklab, var(--background) var(--music-background-mask), transparent);
+}
+
+[data-custom-background] :is([data-slot="sidebar-wrapper"], [data-slot="sidebar-inset"]) {
+    background: transparent;
+}
+
+[data-custom-background] [data-slot="sidebar-inner"] {
+    background: color-mix(in oklab, var(--sidebar) 85%, transparent);
+}

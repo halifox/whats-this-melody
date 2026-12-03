@@ -1,13 +1,24 @@
 import { expect, test } from "@playwright/test"
 import { mountNeteaseFixture } from "./netease-fixture"
 
-test("opens the player directly in a fresh browser", async ({ page }) => {
+test("asks for agreement once in a fresh browser", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await mountNeteaseFixture(page)
+  await mountNeteaseFixture(page, undefined, { fresh: true })
   await page.goto("/")
 
   await expect(page.locator("#main-content")).toBeVisible()
-  await expect(page.getByRole("dialog", { name: "首次使用说明" })).toHaveCount(0)
+  const agreement = page.getByRole("alertdialog", { name: "首次使用说明" })
+  await expect(agreement).toHaveAccessibleDescription("使用协议 v2.0")
+  await expect(agreement.getByRole("button", { name: "同意并继续" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(agreement).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("music.agreement.version"))).toBe("v2.0")
+  await page.reload()
+  await expect(agreement).toHaveCount(0)
+  await page.getByRole("button", { name: "打开导航" }).click()
+  const drawer = page.getByRole("dialog", { name: "音乐导航" })
+  await expect(drawer.getByRole("link", { name: "SPlayer", exact: true })).toBeVisible()
+  await expect(drawer.getByRole("link", { name: "为我推荐", exact: true })).toBeVisible()
 })
 
 test("loads all home recommendations and opens their detail pages", async ({ page }) => {
@@ -51,4 +62,40 @@ test("loads all home recommendations and opens their detail pages", async ({ pag
     await expect(content.getByRole("heading", { name, level: 1 })).toBeVisible()
     await page.getByRole("navigation", { name: "音乐导航" }).getByRole("link", { name: "为我推荐", exact: true }).click()
   }
+})
+
+test("existing preferences require acknowledgment once and survive resetting settings", async ({ page }) => {
+  await mountNeteaseFixture(page, undefined, { fresh: true })
+  await page.addInitScript(() => {
+    if (localStorage.getItem("music.agreement.version") === null) {
+      localStorage.setItem("music.preferences", JSON.stringify({ theme: "dark" }))
+    }
+  })
+  await page.goto("/settings")
+  const agreement = page.getByRole("alertdialog", { name: "首次使用说明" })
+  await expect(agreement).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-music-theme', 'dark')
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("music.agreement.version"))).toBeNull()
+  await agreement.getByRole("button", { name: "同意并继续" }).click()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("music.agreement.version"))).toBe("v2.0")
+  await page.getByRole("button", { name: "重置设置", exact: true }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "重置设置", exact: true }).click()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("music.preferences"))).toBeNull()
+  await page.reload()
+  await expect(page.getByRole("button", { name: "重置设置", exact: true })).toBeVisible()
+  await expect(page.getByRole("alertdialog", { name: "首次使用说明" })).toHaveCount(0)
+})
+
+test("legacy hash deep links replace history and leave page anchors in place", async ({ page }) => {
+  await mountNeteaseFixture(page, ({ path, data }) => path === "/xeapi/v6/playlist/detail"
+    ? { code: 200, playlist: { id: data.id, name: "旧链接歌单", tracks: [], trackIds: [] } }
+    : { code: 200 })
+  await page.goto("/history")
+  await page.goto("/?keep=1#/playlist?id=42")
+  await expect(page).toHaveURL(/\/playlist\?keep=1&id=42$/)
+  await expect(page.getByRole("heading", { name: "旧链接歌单" })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/history$/)
+  await page.evaluate(() => { location.hash = "main-content" })
+  await expect(page).toHaveURL(/\/history#main-content$/)
 })

@@ -4,6 +4,7 @@ import { z } from "zod"
 import { useQuery } from "@tanstack/react-query"
 import { CircleAlert, RefreshCw } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
@@ -30,7 +31,15 @@ const qrTips: Record<number, string> = {
   802: "扫码成功，请在手机上确认", 803: "正在验证登录",
 }
 
-interface QRState { key?: string; status: number; nickname?: string; error?: string }
+interface QRState { key?: string; status: number; nickname?: string; avatarUrl?: string; error?: string }
+
+function secureAvatar(value: unknown) {
+  if (typeof value !== "string") return
+  const url = URL.parse(value)
+  if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password) return
+  url.protocol = "https:"
+  return url.href
+}
 
 function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
   const [qr, setQR] = useState<QRState>({ status: 801 })
@@ -63,11 +72,16 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
     }
 
     async function check(key: string) {
-      const { data: response } = await axios.post<{ code: number; cookie?: string; nickname?: string }>(
+      const { data: response } = await axios.post<{ code: number; cookie?: string; nickname?: string; avatarUrl?: string }>(
         "/login/qr/check", new URLSearchParams({ key }), { signal, netease: { noCookie: true } },
       )
       if (signal.aborted) return
-      setQR({ key, status: response.code, nickname: response.nickname })
+      setQR({
+        key,
+        status: response.code,
+        nickname: response.code === 802 && typeof response.nickname === "string" ? response.nickname : undefined,
+        avatarUrl: response.code === 802 ? secureAvatar(response.avatarUrl) : undefined,
+      })
       switch (response.code) {
         case 800:
           await load()
@@ -100,7 +114,13 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
           title="网易云音乐登录二维码" /> : !qr.error && <Skeleton className="size-44" />}
         {qr.error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{qr.error}</AlertDescription></Alert>
           : <Alert role="status"><AlertDescription>{qr.key ? qrTips[qr.status] : "正在获取二维码…"}</AlertDescription></Alert>}
-        {qr.status === 802 && qr.nickname && <p>{qr.nickname}</p>}
+        {qr.status === 802 && (qr.nickname || qr.avatarUrl) && <div className="flex items-center gap-2">
+          <Avatar>
+            {qr.avatarUrl && <AvatarImage src={qr.avatarUrl} alt="扫码账号头像" referrerPolicy="no-referrer" />}
+            <AvatarFallback aria-hidden>{qr.nickname?.slice(0, 1) || '♪'}</AvatarFallback>
+          </Avatar>
+          {qr.nickname && <p>{qr.nickname}</p>}
+        </div>}
       </CardContent>
       <CardFooter className="justify-center">
         <Button variant="outline" onClick={() => { setQR({ status: 801 }); setAttempt(attempt + 1) }}>

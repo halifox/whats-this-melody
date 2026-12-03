@@ -32,6 +32,14 @@ const coverSection = z.enum(Object.keys(coverSections) as CoverSection[])
 
 const preferencesSchema = z.object({
   hiddenCovers: z.array(coverSection).catch([]),
+  themeAccent: z.string().regex(/^#[a-f\d]{6}$/i).catch('#2fb26c'),
+  themeAccentMode: z.enum(['default', 'custom', 'cover']).catch('default'),
+  themeVariant: z.enum(['primary', 'secondary', 'tertiary', 'neutral', 'neutralVariant', 'error']).catch('primary'),
+  themeGlobalColor: z.boolean().catch(false),
+  backgroundEnabled: z.boolean().catch(false),
+  backgroundScale: z.number().min(100).max(200).catch(100),
+  backgroundMask: z.number().min(30).max(95).catch(65),
+  backgroundBlur: z.number().min(0).max(20).catch(0),
   theme: z.enum(['system', 'light', 'dark']).catch('system'),
   fontFamily: z.string().catch(''),
   sidebarCollapsed: z.boolean().catch(false),

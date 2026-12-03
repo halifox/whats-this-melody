@@ -54,6 +54,7 @@ it('reads existing plain JSON from another tab and defaults only invalid fields'
     sidebarHidden: [],
   })
   expect(getPreferences().audioEngine).toBe('ffmpeg')
+  expect(getPreferences().themeAccentMode).toBe('default')
   expect(getPreferences()).not.toHaveProperty('accent')
   expect(getPreferences()).not.toHaveProperty('playerFollowCoverColor')
   localStorage.clear()

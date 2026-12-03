@@ -24,7 +24,7 @@ test("wraps the anonymous QR key in the data shape consumed by the login dialog"
 
 test.each([800, 801, 802, 803])("keeps QR state %s available to the dialog", async (code) => {
   const cookies = code === 803 ? returnedCookies : []
-  const body = { code, nickname: "Fixture" }
+  const body = { code, nickname: "Fixture", ...(code === 802 ? { avatarUrl: "http://p1.music.126.net/fixture.jpg" } : {}) }
   upstream.mockResolvedValue(axiosReply(body, 200, cookies))
 
   await expect(call("/login/qr/check", { key: "fixture-key" })).resolves.toEqual({

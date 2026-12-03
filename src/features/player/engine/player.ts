@@ -256,9 +256,10 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   let fmRefreshing = false;
 
   let lastSave = 0;
+  let persistenceSuspended = false;
 
   function save(snapshot = getState()) {
-    if (!storage) return;
+    if (persistenceSuspended || !storage) return;
     const { history, volume, muted, rate, repeat, shuffle, equalizer } = snapshot;
     const { current, position } = normalPlayback ?? snapshot;
     const queue = (normalPlayback ?? snapshot).queue.filter(persistentTrack);
@@ -801,6 +802,8 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
   return {
     getSnapshot: getState,
     save: () => save(),
+    // A data reset removes storage before reload, which can still fire pagehide and shutdown.
+    suspendPersistence() { persistenceSuspended = true; },
     configure(resolver: typeof resolveURL, nextPreferences: typeof preferences) {
       const engineChanged = (preferences().audioEngine ?? "browser") !== (nextPreferences().audioEngine ?? "browser");
       if (resolveURL !== resolver || !nextPreferences().prefetchNext) discardPrefetch();

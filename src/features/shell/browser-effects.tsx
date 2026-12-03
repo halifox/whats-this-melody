@@ -1,5 +1,6 @@
-import { useEffectEvent, useLayoutEffect } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect } from 'react'
 import { usePlayer } from '@/features/player/player-context'
+import { reportClearDataResult } from '@/features/settings/clear-data'
 import { usePreferences } from '@/features/settings/preferences'
 
 type Action = 'toggle' | 'previous' | 'next' | 'seekBack' | 'seekForward' | 'volumeUp' | 'volumeDown' | 'player' | 'queue' | 'close' | 'search'
@@ -24,6 +25,12 @@ export function shortcutAction(event: KeyboardEvent): Action | undefined {
 export function BrowserEffects() {
   const { theme, fontFamily } = usePreferences()
   const player = usePlayer()
+
+  useEffect(() => {
+    // The toast provider subscribes to its manager in a parent effect.
+    const report = window.setTimeout(reportClearDataResult, 0)
+    return () => window.clearTimeout(report)
+  }, [])
 
   useLayoutEffect(() => {
     const root = document.documentElement
