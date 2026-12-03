@@ -1,5 +1,5 @@
 import { appName, pageTitles } from "@/lib/page-titles"
-import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Cloud, Compass, Heart, History, House, ListMusic, Menu, MoreHorizontal, Music, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Star, X } from "lucide-react"
+import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Cloud, Compass, Heart, History, House, ListMusic, Menu, Monitor, Moon, MoreHorizontal, Music, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Star, Sun, X } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -180,6 +180,39 @@ function MusicSidebar() {
   return <Sidebar collapsible="icon" variant="inset"><SidebarNavigation /></Sidebar>
 }
 
+const themeChoices = [
+  { value: "system", label: "自动", icon: Monitor },
+  { value: "light", label: "浅色", icon: Sun },
+  { value: "dark", label: "深色", icon: Moon },
+] as const
+
+function ThemeMenu() {
+  const theme = usePreferences((preferences) => preferences.theme)
+  const { icon: ThemeIcon, label } = themeChoices.find((choice) => choice.value === theme) ?? themeChoices[0]
+  const triggerLabel = `切换主题（${label}）`
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={triggerLabel} title={triggerLabel} />}>
+        <ThemeIcon aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup aria-label="主题模式" value={theme} onValueChange={(value) => {
+          const choice = themeChoices.find((option) => option.value === value)
+          if (choice) updatePreferences({ theme: choice.value })
+        }}>
+          {themeChoices.map(({ value, label, icon: Icon }) => (
+            <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+              <Icon aria-hidden="true" />
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 function Toolbar({ timer }: { timer: ReactNode }) {
   const router = useRouter()
   const { open, setOpen, openMobile, setOpenMobile } = useSidebar()
@@ -236,7 +269,10 @@ function Toolbar({ timer }: { timer: ReactNode }) {
         </div>
         <SiteSearch />
       </div>
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2">{timer}</div>
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        {timer}
+        <ThemeMenu />
+      </div>
     </header>
   )
 }
