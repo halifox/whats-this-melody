@@ -27,7 +27,7 @@ pnpm start --hostname 0.0.0.0 --port 3000
 
 ## Cloudflare Workers 本地预览
 
-使用同一份 Next.js 应用构建 OpenNext 产物，并在 Wrangler 的本地 Workers 运行时启动。安装依赖后执行以下命令，打开 [http://127.0.0.1:16818](http://127.0.0.1:16818)。
+使用同一份 Next.js 应用构建 OpenNext 产物，并在 Wrangler 的本地 Workers 运行时启动。安装依赖后执行以下命令，打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)。
 
 ```sh
 pnpm build:workers

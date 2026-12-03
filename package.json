@@ -11,7 +11,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "build:workers": "node scripts/prepare-ffmpeg.mjs && opennextjs-cloudflare build",
-    "preview:workers": "wrangler dev --local --ip 127.0.0.1 --port 16818"
+    "preview:workers": "wrangler dev --local --ip 127.0.0.1 --port 8080"
   },
   "dependencies": {
     "@applemusic-like-lyrics/lyric": "^1.1.0",

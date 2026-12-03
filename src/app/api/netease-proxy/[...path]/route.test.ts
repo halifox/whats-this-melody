@@ -198,8 +198,9 @@ describe("NetEase wire relay", () => {
   it("accepts browser same-origin requests when OpenNext reconstructs the request hostname", async () => {
     upstreamFetch.mockResolvedValue(new Response(null, { status: 204 }))
     const params = Promise.resolve({ path: searchPath.slice(1).split("/") })
-    const workerUrl = "http://localhost:16818/api/netease-proxy" + searchPath
-    const browserOrigin = "http://127.0.0.1:16818"
+    const workerOrigin = "http://localhost:8080"
+    const workerUrl = workerOrigin + "/api/netease-proxy" + searchPath
+    const browserOrigin = "http://127.0.0.1:8080"
     const loopbackRequest = (origin: string, fetchSite?: string) => POST(new Request(workerUrl, {
       method: "POST",
       headers: {
@@ -211,7 +212,7 @@ describe("NetEase wire relay", () => {
     expect((await loopbackRequest(browserOrigin, "same-origin")).status).toBe(204)
     expect((await loopbackRequest(browserOrigin, "cross-site")).status).toBe(403)
     expect((await loopbackRequest(browserOrigin)).status).toBe(403)
-    expect((await loopbackRequest("http://localhost:16818")).status).toBe(204)
+    expect((await loopbackRequest(workerOrigin)).status).toBe(204)
     expect(upstreamFetch).toHaveBeenCalledTimes(2)
   })
 
