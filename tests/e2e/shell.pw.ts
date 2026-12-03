@@ -419,6 +419,48 @@ test('signed-in sidebar footer keeps account identity, navigation and add-accoun
 })
 
 for (const width of [390, 1440]) {
+  test(`recommendations wrap and daily songs are reachable from the sidebar at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.addInitScript(() => localStorage.setItem('music.library.active', JSON.stringify({
+      mode: 'cookie', profile: { id: '1', name: '推荐账号' },
+      cookie: 'MUSIC_U=recommendations-test-only;', refreshedAt: Date.now(),
+    })))
+    const entries = Array.from({ length: 7 }, (_, index) => ({ id: index + 100, name: `推荐样例 ${index + 1}` }))
+    await mountNeteaseFixture(page, ({ path, data }) => {
+      switch (path) {
+        case '/xeapi/w/nuser/account/get': return { code: 200, profile: { userId: 1, nickname: '推荐账号' } }
+        case '/xeapi/personalized/playlist': return { code: 200, result: entries }
+        case '/xeapi/v6/playlist/detail': return { code: 200, playlist: { id: data.id, name: '雷达样例' } }
+        case '/xeapi/artist/top': return { code: 200, artists: entries }
+        case '/xeapi/mv/all': return { code: 200, data: entries }
+        case '/xeapi/djradio/recommend/v1': return { code: 200, djRadios: entries }
+        case '/xeapi/album/new': return { code: 200, albums: entries }
+        case '/xeapi/v3/discovery/recommend/songs': return { code: 200, data: { dailySongs: [{ id: 900, name: '每日歌曲样例' }] } }
+        default: return { code: 200, ids: [], playlist: [], data: [] }
+      }
+    })
+    await page.goto('/')
+    const content = page.locator('#main-content')
+    for (const name of ['专属歌单', '雷达歌单', '歌手推荐', '推荐 MV', '推荐播客', '新碟上架']) {
+      const section = content.getByRole('region', { name, exact: true })
+      const cards = section.getByRole('list').getByRole('listitem')
+      await expect(cards).toHaveCount(entries.length)
+      const rows = await cards.evaluateAll((items) => new Set(items.map((item) => item.getBoundingClientRect().top)).size)
+      expect(rows).toBeGreaterThan(1)
+      expect(await section.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
+    }
+    await expect(content.getByRole('heading', { name: '我的音乐', exact: true })).toHaveCount(0)
+    const drawer = page.getByRole('dialog', { name: '音乐导航' })
+    if (width === 390) await page.getByRole('button', { name: '打开导航' }).click()
+    const daily = page.getByRole('navigation', { name: '音乐导航' }).getByRole('link', { name: '每日推荐', exact: true })
+    await daily.click()
+    await expect(page).toHaveURL(/\/daily-songs$/)
+    await expect(content.getByRole('heading', { name: '每日推荐', level: 1 })).toBeVisible()
+    await expect(content.getByText('每日歌曲样例', { exact: true })).toBeVisible()
+    if (width === 390) await expect(drawer).toHaveCount(0)
+    else await expect(daily).toHaveAttribute('aria-current', 'page')
+  })
+
   test(`inset shell keeps toolbar, scroll region and player in one panel at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/settings/playback')

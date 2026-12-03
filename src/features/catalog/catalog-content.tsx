@@ -60,24 +60,23 @@ const countFormat = new Intl.NumberFormat("zh-CN", { notation: "compact" })
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Shanghai" })
 
 export function CatalogGrid({
-  entries, kind, shelf = false, href, hideCover,
+  entries, kind, coverSection = kind, href, hideCover,
 }: {
   entries: CatalogEntry[]
   kind: CatalogKind
-  shelf?: boolean
+  coverSection?: CoverSection
   href?: (entry: CatalogEntry) => string
   hideCover?: boolean
 }) {
   const { loading, play, restoring, isPlaying } = useResourcePlayback(kind)
-  const preferredCover = useCoverVisible(shelf ? "home" : kind)
+  const preferredCover = useCoverVisible(coverSection)
   const coverVisible = !(hideCover ?? !preferredCover)
   const playable = kind === "playlist" || kind === "album" || kind === "radio"
-  const results = (
+  return (
     <ul className={cn(
-      "gap-3",
-      shelf ? "flex w-max px-1 pt-1 pb-4" :
-        kind === "video" ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" :
-          "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6",
+      "grid gap-3",
+      kind === "video" ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" :
+        "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6",
     )}>
       {entries.map((entry) => {
         const id = String(entry.id)
@@ -96,7 +95,7 @@ export function CatalogGrid({
         const playLabel = playing ? "暂停" : "播放"
 
         return (
-          <li key={entry.id} className={cn("relative min-w-0", shelf && (kind === "video" ? "w-56" : "w-40"))}>
+          <li key={entry.id} className="relative min-w-0">
             <ResourceActions kind={resourceKind} id={id} name={entry.name} href={detailHref}
               playLabel={playLabel} onPlay={playable && !pending && !restoring ? () => void play(id) : undefined}>
             <Link href={detailHref} className="block h-full" aria-label={entry.name}>
@@ -137,12 +136,6 @@ export function CatalogGrid({
       })}
     </ul>
   )
-
-  return shelf ? (
-    <div role="region" aria-label="横向浏览推荐内容" tabIndex={0} className="min-w-0 max-w-full overflow-x-auto">
-      {results}
-    </div>
-  ) : results
 }
 
 export function CatalogNavigation({ root, tabs, query }: { root: string; tabs: Record<string, string>; query?: URLSearchParams }) {

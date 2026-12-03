@@ -2,13 +2,10 @@
 
 import { PageHeader } from "@/features/shell/page-header"
 import { useQuery } from "@tanstack/react-query"
-import { CalendarDaysIcon, ChevronRightIcon, HeartIcon, RadioIcon } from "lucide-react"
+import { ChevronRightIcon } from "lucide-react"
 import Link from "next/link"
 
 import { buttonVariants } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item"
-import { cn } from "cn"
 import { useLibrary } from "@/features/library/library-context"
 import { usePreferences, type HomeSection } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
@@ -95,14 +92,14 @@ export function HomeRecommendations({ section }: { section: HomeSection }) {
         )}
       </div>
       <CatalogState pending={result.isPending} error={result.error} empty={!result.data?.length} retry={result.refetch}>
-        <CatalogGrid entries={result.data ?? []} kind={definition.kind} shelf />
+        <CatalogGrid entries={result.data ?? []} kind={definition.kind} coverSection="home" />
       </CatalogState>
     </section>
   )
 }
 
 export function HomePage() {
-  const { profile, canManageLibrary } = useLibrary()
+  const { profile } = useLibrary()
   const { showHomeGreeting, homePageSections } = usePreferences()
   const hour = new Date().getHours()
   const greeting = hour < 6 ? "夜深了" : hour < 12 ? "早上好" : hour < 18 ? "下午好" : "晚上好"
@@ -113,32 +110,10 @@ export function HomePage() {
       {showHomeGreeting && (
         <PageHeader title={greeting + (profile ? `，${profile.name}` : "")} />
       )}
-      <div className={cn("grid gap-6", profile && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
-        {profile && (
-          <nav aria-labelledby="home-library-title" className="xl:order-last">
-            <Card>
-              <CardHeader><CardTitle><h2 id="home-library-title">我的音乐</h2></CardTitle></CardHeader>
-              <CardContent className="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
-                {[
-                  { href: "/daily-songs", label: "每日推荐", icon: CalendarDaysIcon, show: canManageLibrary },
-                  { href: "/like-songs", label: "我喜欢的音乐", icon: HeartIcon, show: true },
-                  { href: "/personal-fm", label: "私人漫游", icon: RadioIcon, show: canManageLibrary },
-                ].filter(({ show }) => show).map(({ href, label, icon: Icon }) => (
-                  <Item key={href} variant="muted" size="sm" render={<Link href={href} />}>
-                    <ItemMedia variant="icon"><Icon aria-hidden /></ItemMedia>
-                    <ItemContent><ItemTitle>{label}</ItemTitle></ItemContent>
-                    <ItemActions><ChevronRightIcon aria-hidden /></ItemActions>
-                  </Item>
-                ))}
-              </CardContent>
-            </Card>
-          </nav>
-        )}
-        <div className="flex min-w-0 flex-col gap-7">
-          {homePageSections.filter(({ visible }) => visible).map(({ key }) => (
-            <HomeRecommendations key={key} section={key} />
-          ))}
-        </div>
+      <div className="flex flex-col gap-7">
+        {homePageSections.filter(({ visible }) => visible).map(({ key }) => (
+          <HomeRecommendations key={key} section={key} />
+        ))}
       </div>
     </div>
   )
