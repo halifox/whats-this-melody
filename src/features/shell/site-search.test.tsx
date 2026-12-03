@@ -2,14 +2,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryNavigation } from '../../../tests/support/next-navigation'
+import { stubNeteaseFetch } from '../../../tests/support/netease-fetch'
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { resetPreferences, updatePreferences } from '@/features/settings/preferences'
 import { SiteSearch } from './site-search'
 
-afterEach(() => { cleanup(); resetPreferences(); localStorage.clear() })
+afterEach(() => { cleanup(); resetPreferences(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 function Location() {
   const pathname = usePathname()
@@ -52,12 +53,19 @@ it('opens a fresh search URL when selecting history from the current search', as
   expect(JSON.parse(localStorage.getItem('music.search-history') ?? '[]')).toEqual(['海边', '夜曲'])
 })
 
-it('clears history without submitting a search', async () => {
+it('clears history only after confirmation and without submitting a search', async () => {
+  const user = userEvent.setup()
   updatePreferences({ showHotSearch: false, enableSearchKeyword: false, showSearchHistory: true })
   localStorage.setItem('music.search-history', JSON.stringify(['夜曲']))
   const input = mount()
-  fireEvent.focus(input)
-  fireEvent.click(await screen.findByRole('button', { name: '清除搜索历史' }))
+  await user.click(input)
+  await user.click(await screen.findByRole('button', { name: '清除搜索历史' }))
+  expect(localStorage.getItem('music.search-history')).toBe('["夜曲"]')
+  await user.click(screen.getByRole('button', { name: '取消' }))
+  expect(localStorage.getItem('music.search-history')).toBe('["夜曲"]')
+  await user.click(input)
+  await user.click(await screen.findByRole('button', { name: '清除搜索历史' }))
+  await user.click(screen.getByRole('button', { name: '确认清除' }))
 
   expect(screen.getByTestId('route').textContent).toBe('/')
   expect(input.value).toBe('')
@@ -79,7 +87,33 @@ it('makes the clear-history action reachable by Tab outside the option list', as
   await user.tab()
   expect(document.activeElement).toBe(clear)
   await user.keyboard('{Enter}')
+  await user.click(screen.getByRole('button', { name: '确认清除' }))
   expect(localStorage.getItem('music.search-history')).toBe('[]')
-  expect(document.activeElement).toBe(input)
+  await waitFor(() => expect(document.activeElement).toBe(input))
   expect(screen.getByTestId('route').textContent).toBe('/')
+})
+
+it('shows hot search metadata and reads clipboard only from an explicit action', async () => {
+  const user = userEvent.setup()
+  const clipboard = vi.spyOn(navigator.clipboard, 'readText')
+    .mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+    .mockResolvedValueOnce('  剪贴板关键词  ')
+  updatePreferences({ showHotSearch: true, enableSearchKeyword: false })
+  stubNeteaseFetch(() => Response.json({
+    code: 200, data: [{ searchWord: '热搜词', content: '新碟首发', score: 136683 }],
+  }))
+  const input = mount()
+  await user.click(input)
+  const hotTerm = await screen.findByRole('option', { name: /热搜词/ })
+  expect(hotTerm.textContent).toContain('新碟首发')
+  expect(hotTerm.textContent).toContain('136683')
+  fireEvent.contextMenu(input)
+  expect(clipboard).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('menuitem', { name: '粘贴并搜索' }))
+  expect(screen.getByTestId('route').textContent).toBe('/')
+
+  await waitFor(() => expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull())
+  await user.click(await screen.findByRole('button', { name: '搜索框操作' }))
+  await user.click(await screen.findByRole('menuitem', { name: '粘贴并搜索' }))
+  await waitFor(() => expect(screen.getByTestId('route').textContent).toBe(`/search/songs?${new URLSearchParams({ keyword: '剪贴板关键词' })}`))
 })

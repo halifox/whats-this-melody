@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Clock3, Search, Trash2, TrendingUp, X } from 'lucide-react'
+import { Clipboard, Clock3, Copy, Flame, MoreHorizontal, Search, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { createSerializer, parseAsString, useQueryState } from 'nuqs'
@@ -8,9 +8,16 @@ import { persist } from 'zustand/middleware'
 import { Button } from '@/components/ui/button'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Spinner } from '@/components/ui/spinner'
 import { InputGroup, InputGroupInput, InputGroupAddon, InputGroupButton } from '@/components/ui/input-group'
 import { Kbd } from '@/components/ui/kbd'
+import { toast } from '@/components/ui/toast'
 import { usePreferences } from '@/features/settings/preferences'
 import { neteaseAxios as axios } from '@/lib/browser-http'
 import { localJsonStorage, onLocalStorageChange } from '@/lib/local-storage'
@@ -48,7 +55,8 @@ onLocalStorageChange(historyKey, useSearchHistory.persist.rehydrate)
 const keywordParser = parseAsString.withDefault('')
 const serializeSearch = createSerializer({ keyword: keywordParser })
 
-type SearchOption = { label: string; value: string; action: 'suggestion' | 'history' | 'hot'; rank?: number }
+type HotTerm = { searchWord: string; score?: number; content?: string; iconType?: number; iconUrl?: string }
+type SearchOption = { label: string; value: string; action: 'suggestion' | 'history' | 'hot'; rank?: number; hot?: HotTerm }
 type SearchGroup = { value: string; items: SearchOption[] }
 
 export function SiteSearch() {
@@ -61,6 +69,8 @@ export function SiteSearch() {
   const syncKey = preferences.searchInputBehavior === 'sync' ? `${pathname}?${search}` : null
   const [focused, setFocused] = useState(false)
   const [dismissed, setDismissed] = useState(false)
+  const [clipboardMenu, setClipboardMenu] = useState(false)
+  const [confirmHistory, setConfirmHistory] = useState(false)
   const history = useSearchHistory((state) => state.history)
   const remember = useSearchHistory((state) => state.remember)
   const clearHistory = useSearchHistory((state) => state.clear)
@@ -70,6 +80,8 @@ export function SiteSearch() {
   const field = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const historyAction = useRef<HTMLButtonElement>(null)
+  const clipboardTrigger = useRef<HTMLButtonElement>(null)
+  const focusPastedInput = useRef(false)
 
   if (lastSync.key !== syncKey || lastSync.keyword !== keyword) {
     setLastSync({ key: syncKey, keyword })
@@ -95,7 +107,7 @@ export function SiteSearch() {
 
   const hot = useQuery({
     queryKey: ['search-hot', preferences.realIP, preferences.useRealIP],
-    queryFn: ({ signal }) => axios.get<{ data?: { searchWord: string }[] }>('/search/hot/detail', { signal }).then(({ data }) => data),
+    queryFn: ({ signal }) => axios.get<{ data?: HotTerm[] }>('/search/hot/detail', { signal }).then(({ data }) => data),
     enabled: focused && !typed && preferences.showHotSearch,
     staleTime: 15 * 60 * 1000,
   })
@@ -108,7 +120,9 @@ export function SiteSearch() {
     enabled: focused && Boolean(debounced) && preferences.enableSearchKeyword,
   })
   const suggestionTerms = preferences.enableSearchKeyword && typed === debounced ? suggestions.data?.result?.allMatch?.slice(0, 8) ?? [] : []
-  const hotTerms = preferences.showHotSearch ? hot.data?.data?.slice(0, 10) ?? [] : []
+  const hotTerms = preferences.showHotSearch && Array.isArray(hot.data?.data)
+    ? hot.data.data.filter(({ searchWord }) => searchWord?.trim())
+    : []
   const groups: SearchGroup[] = []
   if (typed && suggestionTerms.length) {
     groups.push({ value: '搜索建议', items: suggestionTerms.map(({ keyword }) => ({ label: keyword, value: keyword, action: 'suggestion' })) })
@@ -122,7 +136,7 @@ export function SiteSearch() {
     })
   }
   if (!typed && hotTerms.length) {
-    groups.push({ value: '热搜榜', items: hotTerms.map(({ searchWord }, index) => ({ label: searchWord, value: searchWord, action: 'hot', rank: index + 1 })) })
+    groups.push({ value: '热搜榜', items: hotTerms.map((hot, index) => ({ label: hot.searchWord, value: hot.searchWord, action: 'hot', rank: index + 1, hot })) })
   }
 
   function submitSearch(value: string) {
@@ -135,16 +149,44 @@ export function SiteSearch() {
     router.push(serializeSearch('/search/songs', { keyword: term }))
   }
 
+  async function pasteClipboard(searchNow: boolean) {
+    try {
+      const value = await navigator.clipboard.readText()
+      if (!value.trim()) {
+        toast.add({ title: '剪贴板中没有可搜索的文本', type: 'info' })
+        return
+      }
+      if (searchNow) submitSearch(value)
+      else {
+        focusPastedInput.current = true
+        field.current?.focus()
+        setInput(input + value)
+        setDismissed(false)
+      }
+    } catch {
+      toast.add({ title: '无法读取剪贴板', description: '请允许剪贴板权限，或手动粘贴关键词。', type: 'error' })
+    }
+  }
+
+  async function copyInput() {
+    try {
+      await navigator.clipboard.writeText(input)
+      toast.add({ title: '已复制搜索框内容', type: 'success' })
+    } catch {
+      toast.add({ title: '无法访问剪贴板', type: 'error' })
+    }
+  }
+
   return (
     <form role="search" onSubmit={(event) => { event.preventDefault(); submitSearch(input) }} className="w-full min-w-0 sm:max-w-sm"
       onBlur={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget) || panel.current?.contains(event.relatedTarget)) return
+        if (clipboardMenu || confirmHistory || event.currentTarget.contains(event.relatedTarget) || panel.current?.contains(event.relatedTarget)) return
         setFocused(false)
         if (preferences.searchInputBehavior === 'clear') setInput('')
         else if (preferences.searchInputBehavior === 'sync') setInput(keyword)
       }}>
       <Autocomplete.Root items={groups} filter={null} value={input} openOnInputClick
-        open={focused && !dismissed && (groups.length > 0 || (typed ? preferences.enableSearchKeyword : preferences.showHotSearch))} highlightItemOnHover={false}
+        open={focused && !dismissed && !clipboardMenu && !confirmHistory && (groups.length > 0 || (typed ? preferences.enableSearchKeyword : preferences.showHotSearch))} highlightItemOnHover={false}
         onOpenChange={(open, details) => {
           if (open || ['escape-key', 'focus-out', 'outside-press'].includes(details.reason)) setDismissed(!open)
         }}
@@ -154,8 +196,15 @@ export function SiteSearch() {
           setInput(value)
           setDismissed(false)
         }}>
-        <InputGroup>
+        <Autocomplete.InputGroup render={<InputGroup />}>
         <Autocomplete.Input render={<InputGroupInput />} ref={field} aria-label="搜索音乐" autoComplete="off" spellCheck={false}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            clipboardTrigger.current?.focus()
+            focusPastedInput.current = false
+            setDismissed(true)
+            setClipboardMenu(true)
+          }}
           placeholder={defaultKeyword?.showKeyword || '搜索歌曲、歌手或播客'} data-shell-search
           onKeyDown={(event) => {
             // The typeable popup keeps option navigation on the input; its separate action needs a Tab entry.
@@ -170,15 +219,33 @@ export function SiteSearch() {
             setDismissed(false)
           }} />
           <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
-          <InputGroupAddon align="inline-end" className="hidden sm:flex">
+          <InputGroupAddon align="inline-end">
             {input ? <InputGroupButton variant="ghost" size="icon-xs" aria-label="清空搜索" onFocus={() => setDismissed(true)} onClick={() => {
               field.current?.focus()
               setInput('')
               setDismissed(false)
             }}><X aria-hidden="true" /></InputGroupButton>
-              : <Kbd>/</Kbd>}
+              : <Kbd className="hidden sm:inline-flex">/</Kbd>}
+            <DropdownMenu open={clipboardMenu} onOpenChange={(open) => {
+              setClipboardMenu(open)
+              setDismissed(true)
+              if (open) {
+                focusPastedInput.current = false
+                setFocused(false)
+              }
+            }}>
+              <DropdownMenuTrigger ref={clipboardTrigger} onFocus={() => setDismissed(true)} aria-label="搜索框操作"
+                render={<InputGroupButton variant="ghost" size="icon-xs" />}><MoreHorizontal /></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" finalFocus={() => focusPastedInput.current ? field.current : clipboardTrigger.current}>
+                <DropdownMenuGroup>
+                  {input && <DropdownMenuItem onClick={() => void copyInput()}><Copy />复制搜索框内容</DropdownMenuItem>}
+                  <DropdownMenuItem onClick={() => void pasteClipboard(false)}><Clipboard />粘贴至搜索框</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void pasteClipboard(true)}><Search />粘贴并搜索</DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </InputGroupAddon>
-        </InputGroup>
+        </Autocomplete.InputGroup>
         <Autocomplete.Portal>
         <Autocomplete.Positioner sideOffset={6} align="start" className="isolate z-50">
         <Autocomplete.Popup ref={panel} className="max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10">
@@ -196,8 +263,14 @@ export function SiteSearch() {
                       {option.action === 'history' && <Clock3 aria-hidden="true" />}
                       {option.action === 'suggestion' && <Search aria-hidden="true" />}
                       {option.rank && <span aria-hidden="true" className="w-5 text-center tabular-nums">{option.rank}</span>}
-                      <span className="truncate">{option.label}</span>
-                      {option.rank && option.rank <= 3 && <TrendingUp aria-hidden="true" className="ml-auto" />}
+                      <span className="grid min-w-0 flex-1">
+                        <span className="flex items-center gap-1">
+                          <span className="truncate">{option.label}</span>
+                          {option.hot?.iconUrl && <Badge variant={option.hot.iconType === 1 ? 'destructive' : 'secondary'}>{option.hot.iconType === 1 ? 'HOT' : 'UP'}</Badge>}
+                        </span>
+                        {option.hot?.content && <span className="truncate text-xs text-muted-foreground" title={option.hot.content}>{option.hot.content}</span>}
+                      </span>
+                      {option.hot?.score !== undefined && <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums"><Flame aria-hidden="true" />{option.hot.score}</span>}
                     </Autocomplete.Item>
                   )}
                 </Autocomplete.Collection>
@@ -209,11 +282,26 @@ export function SiteSearch() {
             event.preventDefault()
             field.current?.focus()
           }
-        }} onClick={() => { clearHistory(); field.current?.focus() }}><Trash2 data-icon="inline-start" />清除搜索历史</Button>}
+        }} onClick={() => setConfirmHistory(true)}><Trash2 data-icon="inline-start" />清除搜索历史</Button>}
         </Autocomplete.Popup>
         </Autocomplete.Positioner>
         </Autocomplete.Portal>
       </Autocomplete.Root>
+      <AlertDialog open={confirmHistory} onOpenChange={setConfirmHistory}>
+        <AlertDialogContent finalFocus={field}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>清除搜索历史</AlertDialogTitle>
+            <AlertDialogDescription>确认清除全部搜索历史？这将无法恢复。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction type="button" variant="destructive" onClick={() => {
+              clearHistory()
+              setConfirmHistory(false)
+            }}>确认清除</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Button type="submit" hidden>搜索</Button>
     </form>
   )

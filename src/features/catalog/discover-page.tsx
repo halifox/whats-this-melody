@@ -1,14 +1,19 @@
 'use client'
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { Flame } from "lucide-react"
 import Link from "next/link"
 import { createParser, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs"
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxGroup, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
+import {
+  Combobox, ComboboxCollection, ComboboxContent, ComboboxEmpty, ComboboxGroup, ComboboxInput,
+  ComboboxItem, ComboboxLabel, ComboboxList, ComboboxSeparator,
+} from "@/components/ui/combobox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useCoverVisible } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
@@ -20,7 +25,7 @@ import { HomeRecommendations } from "./home-page"
 
 import type { DiscoverSection } from "./catalog-routes"
 
-const tabs = { recommendations: "为你推荐", playlists: "歌单", toplists: "排行榜", artists: "歌手", new: "最新音乐" } satisfies Record<DiscoverSection, string>
+const tabs = { playlists: "歌单", toplists: "排行榜", artists: "歌手", new: "最新音乐", recommendations: "为你推荐" } satisfies Record<DiscoverSection, string>
 const perPage = 50
 
 const filterHistory = { history: "push", clearOnDefault: false } as const
@@ -54,47 +59,97 @@ function Filter({
   )
 }
 
+type PlaylistCategory = { name: string; category?: number; hot?: boolean }
+type PlaylistCategoryGroup = { label: string; items: PlaylistCategory[] }
+type PlaylistCategories = { categories?: Record<string, string>; sub?: PlaylistCategory[]; tags?: PlaylistCategory[] }
+
+function PlaylistCategoryFilter({ groups, value, onChange }: {
+  groups: PlaylistCategoryGroup[]
+  value: string
+  onChange: (value: string) => void
+}) {
+  const selected = groups.flatMap(({ items }) => items).find(({ name }) => name === value)
+  return (
+    <Combobox items={groups} value={selected ?? null} itemToStringLabel={(item) => item.name}
+      itemToStringValue={(item) => item.name} onValueChange={(next) => { if (next) onChange(next.name) }}>
+      <ComboboxInput aria-label="歌单分类" placeholder="歌单分类" />
+      <ComboboxContent>
+        <ComboboxEmpty>没有匹配的选项</ComboboxEmpty>
+        <ComboboxList>
+          {(group: PlaylistCategoryGroup, index: number) => (
+            <ComboboxGroup key={group.label} items={group.items}>
+              {index > 0 && <ComboboxSeparator />}
+              {group.label && <ComboboxLabel>{group.label}</ComboboxLabel>}
+              <ComboboxCollection>
+                {(item: PlaylistCategory) => (
+                  <ComboboxItem value={item} key={item.name}>
+                    {item.name}
+                    {item.hot && <Flame aria-label="热门分类" className="text-muted-foreground" />}
+                  </ComboboxItem>
+                )}
+              </ComboboxCollection>
+            </ComboboxGroup>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
+
 function DiscoverPlaylists() {
+  const coverVisible = useCoverVisible("playlist")
   const [{ cat, hq }, setFilters] = useQueryStates({
     cat: parseAsString.withDefault("全部"),
     hq: parseAsStringLiteral(["true", "false"]).withDefault("false"),
   }, filterHistory)
-  const category = cat || "全部"
+  const category = !cat || cat === "全部歌单" ? "全部" : cat
   const highQuality = hq === "true"
   const categories = useQuery({
     queryKey: ["netease", "playlist-categories", highQuality],
     queryFn: async ({ signal }) => {
-      const { data } = await axios.get<{ tags?: { name: string }[]; sub?: { name: string }[] }>(
+      const { data } = await axios.get<PlaylistCategories>(
         highQuality ? "/playlist/highquality/tags" : "/playlist/catlist",
         { signal, netease: { checkCode: "catalog" } },
       )
-      return (data.tags ?? data.sub ?? []).map((entry) => entry.name)
+      return data
     },
   })
   const lists = useInfiniteQuery({
     queryKey: ["netease", "discover-playlists", category, highQuality],
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => axios.get<{ playlists?: (CatalogEntry & { updateTime: number })[]; more?: boolean }>(
+    queryFn: ({ pageParam, signal }) => axios.get<{ playlists?: (CatalogEntry & { updateTime: number })[]; more?: boolean; total?: number }>(
       highQuality ? "/top/playlist/highquality" : "/top/playlist",
       { params: { cat: category, limit: perPage, ...(highQuality ? { before: pageParam || undefined } : { offset: pageParam }) }, signal, netease: { checkCode: "catalog" } },
     ).then(({ data }) => data),
-    getNextPageParam: ({ playlists, more }, _pages, param) => more && playlists?.length
-      ? highQuality ? playlists.at(-1)?.updateTime : param + perPage
-      : undefined,
+    getNextPageParam: ({ playlists, more, total }, _pages, param) => {
+      if (!playlists?.length) return undefined
+      if (!highQuality) return more || param + perPage < (total ?? 0) ? param + perPage : undefined
+      const cursor = playlists.at(-1)?.updateTime
+      return more && cursor && cursor !== param ? cursor : undefined
+    },
   })
   const entries = lists.data?.pages.flatMap((page) => page.playlists ?? []) ?? []
-  const options = [...new Set(["全部", category, ...categories.data ?? []])].map((item) => ({ value: item, label: item }))
+  const options = (categories.data?.tags ?? categories.data?.sub ?? []).filter(({ name }) => name !== "全部" && name !== "全部歌单")
+  const groupNames = categories.data?.categories ?? {}
+  const groups: PlaylistCategoryGroup[] = [{ label: "", items: [{ name: "全部" }] }]
+  if (category !== "全部" && !options.some(({ name }) => name === category)) groups[0].items.push({ name: category })
+  for (const [id, label] of Object.entries(groupNames)) {
+    const items = options.filter((entry) => entry.category === Number(id))
+    if (items.length) groups.push({ label, items })
+  }
+  const others = options.filter(({ category }) => category == null || !(category in groupNames))
+  if (others.length) groups.push({ label: highQuality ? "精品分类" : "其他分类", items: others })
 
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <Filter label="歌单分类" options={options} value={category} onChange={(value) => void setFilters({ cat: value, hq })} />
+        <PlaylistCategoryFilter groups={groups} value={category} onChange={(value) => void setFilters({ cat: value, hq })} />
         <Button variant={highQuality ? "default" : "outline"} aria-pressed={highQuality}
           onClick={() => void setFilters({ cat: "全部", hq: highQuality ? "false" : "true" })}>精品歌单</Button>
       </div>
       <CatalogState pending={categories.isPending} error={categories.error} retry={categories.refetch}>{null}</CatalogState>
       <CatalogState pending={lists.isPending} error={lists.isError && !entries.length ? lists.error : null} empty={!entries.length} retry={lists.refetch}>
-        <CatalogGrid entries={entries} kind="playlist" />
+        <CatalogGrid entries={entries} kind="playlist" hideCover={!coverVisible} />
         <LoadMore more={lists.hasNextPage} busy={lists.isFetchingNextPage} failed={lists.isFetchNextPageError} load={lists.fetchNextPage} />
       </CatalogState>
     </>
@@ -102,6 +157,7 @@ function DiscoverPlaylists() {
 }
 
 function DiscoverToplists() {
+  const coverVisible = useCoverVisible("toplist")
   const top = useQuery({
     queryKey: ["netease", "toplists"],
     queryFn: ({ signal }) => axios.get<{ list?: (CatalogEntry & { ToplistType?: string; tracks?: { first: string; second: string }[] })[] }>(
@@ -123,8 +179,8 @@ function DiscoverToplists() {
               <li key={entry.id} className="min-w-0">
                 <Link href={catalogHref("playlist", entry.id)} className="block h-full">
                   <Card size="sm" className="h-full">
-                    <CardHeader className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
-                      <Cover url={catalogCover(entry)} className="size-14 rounded-md" />
+                    <CardHeader className="flex flex-row items-center gap-3">
+                      {coverVisible && <Cover url={catalogCover(entry)} className="size-14 rounded-md" />}
                       <div className="min-w-0">
                         <CardTitle><h3 className="truncate">{entry.name}</h3></CardTitle>
                         {entry.updateFrequency && <Badge variant="secondary">{entry.updateFrequency}</Badge>}
@@ -148,7 +204,7 @@ function DiscoverToplists() {
           </ul>
         </section>
       )}
-      {other.length > 0 && <section className="flex flex-col gap-3"><h2 className="text-xl font-semibold">精选榜</h2><CatalogGrid entries={other} kind="playlist" /></section>}
+      {other.length > 0 && <section className="flex flex-col gap-3"><h2 className="text-xl font-semibold">精选榜</h2><CatalogGrid entries={other} kind="playlist" hideCover={!coverVisible} /></section>}
     </CatalogState>
   )
 }
@@ -214,6 +270,7 @@ const newRegions = [
 ]
 
 function DiscoverNewMusic() {
+  const coverVisible = useCoverVisible("new")
   const [{ type, area: requestedRegion }, setFilters] = useQueryStates({
     type: parseAsStringLiteral(["0", "1"]).withDefault("0"),
     area: indexParser,
@@ -249,7 +306,7 @@ function DiscoverNewMusic() {
         </ToggleGroup>
       </div>
       <CatalogState pending={music.isPending} error={music.isError && !pages.length ? music.error : null} empty={!tracks.length && !albums.length} retry={music.refetch}>
-        {songs ? <CatalogTracks tracks={tracks} /> : <CatalogGrid entries={albums} kind="album" />}
+        {songs ? <CatalogTracks tracks={tracks} /> : <CatalogGrid entries={albums} kind="album" hideCover={!coverVisible} />}
         <LoadMore more={music.hasNextPage} busy={music.isFetchingNextPage} failed={music.isFetchNextPageError} load={music.fetchNextPage} />
       </CatalogState>
     </>
@@ -262,7 +319,7 @@ function DiscoverRecommendations() {
 
 const views = { recommendations: DiscoverRecommendations, playlists: DiscoverPlaylists, toplists: DiscoverToplists, artists: DiscoverArtists, new: DiscoverNewMusic }
 
-export function DiscoverPage({ section = "recommendations" }: { section?: keyof typeof views }) {
+export function DiscoverPage({ section = "playlists" }: { section?: keyof typeof views }) {
   const View = views[section]
 
   return (

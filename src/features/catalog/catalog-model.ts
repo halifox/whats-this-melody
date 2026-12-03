@@ -11,11 +11,21 @@ export interface CatalogEntry {
   img1v1Url?: string
   album?: { name?: string; picUrl?: string }
   artist?: { name?: string }
-  creator?: { nickname?: string }
+  artists?: { name?: string }[]
+  creator?: { nickname?: string; name?: string; userName?: string }
+  dj?: { nickname?: string }
   artistName?: string
   description?: string
+  desc?: string
   updateFrequency?: string
+  playCount?: number
+  playTime?: number
+  duration?: number
+  programCount?: number
   trackCount?: number
+  size?: number
+  createTime?: number
+  publishTime?: number
   subscribed?: boolean
 }
 

@@ -1,4 +1,4 @@
-import { AlertCircleIcon, AudioLinesIcon, Disc3Icon, PlayIcon, SearchIcon } from "lucide-react"
+import { AlertCircleIcon, AudioLinesIcon, Disc3Icon, HeadphonesIcon, PauseIcon, PlayIcon, SearchIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -8,21 +8,24 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { usePlayer } from "@/features/player/player-context"
-import { songLevels, usePreferences } from "@/features/settings/preferences"
+import { songLevels, useCoverVisible, usePreferences } from "@/features/settings/preferences"
 import { CategoryNavigation } from "@/features/shell/category-navigation"
 import { BatchSongActions, SongActions } from "@/features/song-actions"
 import type { TrackCallback } from "@/features/song-actions/song-actions"
 import { resolveStreamingArtwork } from "@/features/streaming/servers"
 import { formatTime } from "@/features/now-playing/track-text"
 import { catalogCover, catalogHref, type CatalogEntry, type CatalogKind } from "./catalog-model"
+import { ResourceActions } from "./resource-actions"
+import { useResourcePlayback } from "./resource-playback"
 
 export type { CatalogEntry, CatalogKind } from "./catalog-model"
 
@@ -46,9 +49,22 @@ export function ArtistAvatar({ url, className }: { url?: string; className?: str
   )
 }
 
+const countFormat = new Intl.NumberFormat("zh-CN", { notation: "compact" })
+const dateFormat = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Shanghai" })
+
 export function CatalogGrid({
-  entries, kind, shelf = false, href,
-}: { entries: CatalogEntry[]; kind: CatalogKind; shelf?: boolean; href?: (entry: CatalogEntry) => string }) {
+  entries, kind, shelf = false, href, hideCover,
+}: {
+  entries: CatalogEntry[]
+  kind: CatalogKind
+  shelf?: boolean
+  href?: (entry: CatalogEntry) => string
+  hideCover?: boolean
+}) {
+  const { loading, play, restoring, isPlaying } = useResourcePlayback(kind)
+  const preferredCover = useCoverVisible(shelf ? "home" : kind)
+  const coverVisible = !(hideCover ?? !preferredCover)
+  const playable = kind === "playlist" || kind === "album" || kind === "radio"
   const results = (
     <ul className={cn(
       "gap-3",
@@ -57,25 +73,58 @@ export function CatalogGrid({
           "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6",
     )}>
       {entries.map((entry) => {
-        const description = entry.artistName || entry.artist?.name || entry.creator?.nickname || entry.updateFrequency
+        const id = String(entry.id)
+        const detailHref = href?.(entry) ?? catalogHref(kind, id)
+        const resourceKind = kind === "video" && new URLSearchParams(detailHref.split("?")[1]).get("type") === "mv" ? "mv" : kind
+        const byline = entry.artistName || entry.artists?.map(({ name }) => name).filter(Boolean).join(" / ") || entry.artist?.name ||
+          entry.creator?.nickname || entry.creator?.name || entry.creator?.userName || entry.dj?.nickname
+        const description = entry.description || entry.desc
+        const count = entry.playCount
+        const videoDuration = kind === "video" ? entry.duration ?? entry.playTime : undefined
+        const trackCount = entry.trackCount ?? entry.size
+        const timestamp = entry.publishTime || entry.createTime
+        const albumDate = timestamp && Number.isFinite(new Date(timestamp).getTime()) ? dateFormat.format(timestamp) : undefined
+        const playing = isPlaying(id)
+        const pending = loading === id
+        const playLabel = playing ? "暂停" : "播放"
 
         return (
-          <li key={entry.id} className={cn("min-w-0", shelf && (kind === "video" ? "w-56" : "w-40"))}>
-            <Link href={href ? href(entry) : catalogHref(kind, entry.id)} className="block h-full">
+          <li key={entry.id} className={cn("relative min-w-0", shelf && (kind === "video" ? "w-56" : "w-40"))}>
+            <ResourceActions kind={resourceKind} id={id} name={entry.name} href={detailHref}
+              playLabel={playLabel} onPlay={playable && !pending && !restoring ? () => void play(id) : undefined}>
+            <Link href={detailHref} className="block h-full" aria-label={entry.name}>
               <Card size="sm" className="h-full">
-                <CardContent>
+                {coverVisible && <CardContent>
                   {kind === "artist"
                     ? <ArtistAvatar url={catalogCover(entry)} className="mx-auto size-20" />
                     : <Cover url={catalogCover(entry)} className={cn("rounded-md", kind === "video" ? "aspect-video" : "aspect-square")} />}
-                </CardContent>
-                <CardHeader>
+                </CardContent>}
+                <CardHeader className={cn(!coverVisible && "pr-16")}>
                   <CardTitle className="truncate">
-                    <span title={entry.name} >{entry.name}</span>
+                    <span title={entry.name}>{entry.name}</span>
                   </CardTitle>
-                  {description && <CardDescription className="truncate">{description}</CardDescription>}
+                  {byline && <CardDescription className="truncate">{byline}</CardDescription>}
+                  {entry.updateFrequency && <CardDescription className="truncate">{entry.updateFrequency}</CardDescription>}
+                  {description && <CardDescription className="line-clamp-1" title={description}>{description}</CardDescription>}
+                  {kind === "album" && (trackCount !== undefined || albumDate) &&
+                    <CardDescription className="flex flex-wrap gap-x-2">
+                      {trackCount !== undefined && <span>{trackCount} 首</span>}
+                      {albumDate && <span>{albumDate}</span>}
+                    </CardDescription>}
+                  {kind === "radio" && entry.programCount !== undefined && <CardDescription>{entry.programCount} 期</CardDescription>}
+                  {videoDuration !== undefined && <CardDescription>时长 {formatTime(videoDuration / 1000)}</CardDescription>}
+                  {kind !== "album" && count !== undefined && <CardDescription className="flex items-center gap-1" title={`播放 ${count}`}>
+                    <HeadphonesIcon className="size-3" aria-hidden />{countFormat.format(count)} 次播放
+                  </CardDescription>}
                 </CardHeader>
               </Card>
             </Link>
+            {playable && <Button type="button" variant="secondary" size="icon-xs"
+              className="absolute top-2 right-9 z-10" disabled={pending || restoring} aria-label={`${playLabel} ${entry.name}`}
+              onClick={() => void play(id)}>{pending ? <Spinner /> : playing ? <PauseIcon /> : <PlayIcon />}</Button>}
+            {kind === "video" && <Link href={detailHref} className={buttonVariants({ variant: "secondary", size: "icon-xs", className: "absolute top-2 right-9 z-10" })}
+              aria-label={`播放 ${entry.name}`}><PlayIcon /></Link>}
+            </ResourceActions>
           </li>
         )
       })}

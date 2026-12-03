@@ -21,7 +21,17 @@ export const songLevels: { value: SongLevel; label: string }[] = [
 
 const preferenceObject = z.looseObject({}).catch({})
 
+export const coverSections = {
+  home: '为我推荐', playlist: '歌单广场', toplist: '排行榜', artist: '歌手', new: '最新音乐',
+  personalFM: '私人漫游', player: '播放器', list: '歌单详情 / 歌曲列表', artistDetail: '歌手详情',
+  radio: '播客电台', album: '专辑', like: '我的收藏', video: '视频', videoDetail: '视频详情',
+} as const
+
+export type CoverSection = keyof typeof coverSections
+const coverSection = z.enum(Object.keys(coverSections) as CoverSection[])
+
 const preferencesSchema = z.object({
+  hiddenCovers: z.array(coverSection).catch([]),
   theme: z.enum(['system', 'light', 'dark']).catch('system'),
   fontFamily: z.string().catch(''),
   sidebarCollapsed: z.boolean().catch(false),
@@ -112,6 +122,10 @@ export const usePreferences = create<Preferences>()(persist(() => defaults, {
     }
   },
 }))
+
+export function useCoverVisible(section: CoverSection) {
+  return usePreferences((preferences) => !preferences.hiddenCovers.includes(section))
+}
 
 export const getPreferences = usePreferences.getState
 
