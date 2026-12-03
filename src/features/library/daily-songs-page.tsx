@@ -1,6 +1,7 @@
 'use client'
 
 import type { PlayerTrack } from "@/features/player/engine/player"
+import { useEffect, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { useLibrary } from "./library-context"
@@ -9,16 +10,37 @@ import { LibraryAccess } from "./library-access"
 import { LibrarySongList } from "./library-song-list"
 function dailyDate() {
   const date = new Date()
-  date.setHours(date.getHours() - 6)
+  if (date.getHours() < 6) date.setDate(date.getDate() - 1)
   return date.toDateString()
 }
 
 export function DailySongsPage() {
   const { profile, mode, canManageLibrary, isRestoring, requireAccount, getActiveAccount, showNotice } = useLibrary()
   const queryClient = useQueryClient()
-  const key = ["library", profile?.id, mode, "daily", dailyDate()] as const
+  const [day, setDay] = useState(dailyDate)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    function updateDay() {
+      setDay(dailyDate())
+      const next = new Date()
+      if (next.getHours() >= 6) next.setDate(next.getDate() + 1)
+      next.setHours(6, 0, 0, 0)
+      clearTimeout(timer)
+      timer = setTimeout(updateDay, next.getTime() - Date.now())
+    }
+    timer = setTimeout(updateDay, 0)
+    window.addEventListener("focus", updateDay)
+    return () => {
+      window.removeEventListener("focus", updateDay)
+      clearTimeout(timer)
+    }
+  }, [])
+  const key = ["library", profile?.id, mode, "daily", day] as const
   const daily = useQuery({
-    queryKey: key, queryFn: ({ signal }) => fetchDailySongs(signal),
+    queryKey: key, queryFn: async ({ signal }) => {
+      const tracks = await fetchDailySongs(signal)
+      return { tracks, updatedAt: Date.now() }
+    },
     enabled: canManageLibrary && !isRestoring, staleTime: Infinity,
   })
 
@@ -30,11 +52,18 @@ export function DailySongsPage() {
       params: { id: song.id, cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" },
     })
     if (getActiveAccount() !== account) return
-    queryClient.setQueryData<PlayerTrack[]>(key, (previous) => previous?.filter((track) => track.id !== song.id))
+    queryClient.setQueryData<typeof daily.data>(key, (previous) => previous && ({
+      ...previous,
+      tracks: previous.tracks.filter((track) => track.id !== song.id),
+    }))
     showNotice("已减少此类歌曲推荐", "success")
   }
 
+  const updated = daily.data ? new Date(daily.data.updatedAt) : undefined
   return <LibraryAccess title="每日推荐">
-    <LibrarySongList tracks={daily.data} pending={daily.isPending} refreshing={daily.isFetching} error={daily.error} refresh={daily.refetch} onDislike={dislike} />
+    <p className="text-sm text-muted-foreground">{updated
+      ? <>更新于 <time dateTime={updated.toISOString()}>{updated.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</time></>
+      : "每日 6:00 更新"}</p>
+    <LibrarySongList tracks={daily.data?.tracks} pending={daily.isPending} refreshing={daily.isFetching} error={daily.error} refresh={daily.refetch} onDislike={dislike} />
   </LibraryAccess>
 }

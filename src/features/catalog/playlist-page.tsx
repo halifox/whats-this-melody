@@ -1,7 +1,7 @@
 'use client'
 import { parseAsString, useQueryState } from "nuqs"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Badge } from "@/components/ui/badge"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { PlaylistLibraryActions } from "@/features/library/library-controls"
 import { useLibrary } from "@/features/library/library-context"
 import { changePlaylistTracks } from "@/features/library/library-mutations"
@@ -9,14 +9,15 @@ import { LocalPlaylistPage } from "@/features/library/local-playlist-page"
 import { useLocalPlaylists } from "@/features/library/local-playlists"
 import { PlaylistSortButton } from "@/features/library/playlist-sort-button"
 import type { PlayerTrack } from "@/features/player/engine/player"
-import { usePreferences } from "@/features/settings/preferences"
+import { useCoverVisible, usePreferences } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack } from "@/lib/netease"
 import { getNeteaseCookie } from "@/lib/netease-session"
 import { CatalogState, CatalogTracks } from "./catalog-content"
 import { catalogCover } from "./catalog-model"
 import { fetchPlaylistTracks, type PlaylistDetail } from "./playlist-queries"
-import { ResourceHeader, ResourceCommentLink } from "./resource-header"
+import { ResourceActions } from "./resource-actions"
+import { EnqueuePlaylistButton, RefreshResourceButton, ResourceHeader, ResourceSongTabs, ResourceTags } from "./resource-header"
 
 function formattedDate(timestamp?: number) {
   return timestamp ? new Date(timestamp).toLocaleDateString("zh-CN") : undefined
@@ -35,6 +36,7 @@ function OnlinePlaylistPage({ id }: { id: string }) {
   const { profile, mode, canManageLibrary, isRestoring } = useLibrary()
   const cookie = mode === "uid" ? "" : getNeteaseCookie()
   const { playlistPageElements } = usePreferences()
+  const showCover = useCoverVisible("list")
   const queryClient = useQueryClient()
   const playlist = useQuery({
     queryKey: ["playlist", id, "details", profile?.id, mode],
@@ -55,8 +57,12 @@ function OnlinePlaylistPage({ id }: { id: string }) {
   })
   const tracks = (songs.data ?? []).map((song) => ({ ...toNeteaseTrack(song), playlistId: id }))
   const owner = info?.creator?.userId ?? info?.userId
-  const date = formattedDate(info?.createTime)
+  const date = formattedDate(info?.updateTime || info?.createTime)
   const canEdit = canManageLibrary && owner != null && String(owner) === profile?.id
+  const isPrivate = info?.privacy === 10
+  const songList = <CatalogState pending={songs.isPending} error={songs.error} retry={songs.refetch}>
+    <CatalogTracks tracks={tracks} filterable onRemoveFromPlaylist={canEdit ? removeTracks : undefined} />
+  </CatalogState>
 
   async function removeTracks(selection: readonly PlayerTrack[]) {
     if (!canEdit) return
@@ -68,27 +74,29 @@ function OnlinePlaylistPage({ id }: { id: string }) {
   return (
     <section className="flex flex-col gap-5">
       {!info && <h1 className="text-3xl font-semibold tracking-tight">歌单</h1>}
-      <CatalogState pending={playlist.isPending} error={playlist.error} empty={!info} retry={playlist.refetch}>
+      <CatalogState pending={playlist.isPending} error={info ? undefined : playlist.error} empty={!info} retry={playlist.refetch}>
+        {info && playlist.error && <Alert variant="destructive"><AlertDescription>{playlist.error.message}</AlertDescription></Alert>}
         {info && <ResourceHeader
           name={info.name}
           cover={catalogCover(info)}
+          showCover={showCover}
           description={playlistPageElements.description ? info.description : undefined}
           details={<>
             {playlistPageElements.creator && info.creator?.nickname && <span>{info.creator.nickname}</span>}
             {playlistPageElements.time && date && <time>{date}</time>}
             <span>{info.trackCount ?? tracks.length} 首</span>
-            {playlistPageElements.tags && info.tags?.map((tag) => <Badge key={tag} variant="secondary">{tag}</Badge>)}
+            {playlistPageElements.tags && info.tags && <ResourceTags tags={info.tags} />}
           </>}
           actions={<>
             <PlaylistLibraryActions playlistId={id} ownerId={owner == null ? undefined : String(owner)} subscribed={info.subscribed}
               name={info.name} description={info.description} tags={info.tags} privacy={info.privacy} />
             {canEdit && tracks.length > 1 && <PlaylistSortButton playlistId={id} tracks={tracks} />}
-            <ResourceCommentLink id={id} type={2} />
+            <EnqueuePlaylistButton tracks={tracks} />
+            <RefreshResourceButton refreshing={playlist.isFetching || songs.isFetching} refresh={playlist.refetch} />
+            <ResourceActions kind="playlist" id={id} name={info.name} inline />
           </>}
         />}
-        <CatalogState pending={songs.isPending} error={songs.error} retry={songs.refetch}>
-          <CatalogTracks key={id} tracks={tracks} filterable onRemoveFromPlaylist={canEdit ? removeTracks : undefined} />
-        </CatalogState>
+        {isPrivate ? songList : <ResourceSongTabs id={id} type={2}>{songList}</ResourceSongTabs>}
       </CatalogState>
     </section>
   )

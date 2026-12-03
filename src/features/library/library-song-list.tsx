@@ -21,10 +21,12 @@ interface SongListProps {
   onRemove?: (tracks: readonly PlayerTrack[]) => void | Promise<void>
   onMatch?: (track: PlayerTrack) => void
   onDislike?: (track: PlayerTrack) => Promise<void>
+  showFileSize?: boolean
 }
 
-function LibrarySongRowActions({ track, onRemove, onMatch, onDislike }: {
+function LibrarySongRowActions({ track, onPlay, onRemove, onMatch, onDislike }: {
   track: PlayerTrack
+  onPlay: () => void
   onRemove?: SongListProps["onRemove"]
   onMatch?: SongListProps["onMatch"]
   onDislike?: SongListProps["onDislike"]
@@ -35,11 +37,11 @@ function LibrarySongRowActions({ track, onRemove, onMatch, onDislike }: {
     {canManageLibrary && <Button variant="ghost" size="icon-sm" aria-label={liked ? "取消喜欢" : "喜欢"} aria-pressed={liked} onClick={() => void toggleSongLike(track.id)}>
       <Heart className={liked ? "fill-current text-primary" : ""} />
     </Button>}
-    <SongActions track={track} onRemoveFromPlaylist={onRemove} onMatchCloudTrack={onMatch} onDislike={onDislike} />
+    <SongActions track={track} onPlay={onPlay} onRemoveFromPlaylist={onRemove} onMatchCloudTrack={onMatch} onDislike={onDislike} />
   </>
 }
 
-export function LibrarySongList({ tracks = [], pending, refreshing, error, refresh, commands, onRemove, onMatch, onDislike }: SongListProps) {
+export function LibrarySongList({ tracks = [], pending, refreshing, error, refresh, commands, onRemove, onMatch, onDislike, showFileSize }: SongListProps) {
   return (
     <Card>
       <CardHeader>
@@ -54,8 +56,10 @@ export function LibrarySongList({ tracks = [], pending, refreshing, error, refre
         {refreshing && !pending && <div role="status" className="flex items-center gap-2"><Spinner />正在刷新歌曲…</div>}
         {error && tracks.length > 0 && <Alert variant="destructive"><AlertDescription>{error.message}<Button variant="outline" onClick={() => void refresh?.()}>重试</Button></AlertDescription></Alert>}
         <CatalogState pending={pending} error={tracks.length ? undefined : error} empty={tracks.length === 0} retry={refresh}>
-          <CatalogTracks tracks={tracks} filterable onRemoveFromPlaylist={onRemove}
-            trackActions={(track) => <LibrarySongRowActions track={track} onRemove={onRemove} onMatch={onMatch} onDislike={onDislike} />} />
+          <CatalogTracks tracks={tracks} filterable showFileSize={showFileSize} onRemoveFromPlaylist={onRemove}
+            songActionOptions={() => ({ onMatchCloudTrack: onMatch, onDislike })}
+            trackActions={(track, onPlay) => <LibrarySongRowActions track={track} onPlay={onPlay}
+              onRemove={onRemove} onMatch={onMatch} onDislike={onDislike} />} />
         </CatalogState>
       </CardContent>
     </Card>

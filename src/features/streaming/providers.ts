@@ -64,6 +64,10 @@ interface SubsonicSong {
   albumId?: string
   duration?: number
   coverArt?: string
+  track?: number
+  path?: string
+  size?: number
+  created?: string
 }
 
 interface SubsonicPlaylist {
@@ -83,6 +87,10 @@ interface MediaItem {
   Album?: string
   AlbumId?: string
   RunTimeTicks?: number
+  IndexNumber?: number | null
+  Path?: string | null
+  DateCreated?: string | null
+  DateModified?: string | null
   ImageTags?: { Primary?: string }
   AlbumPrimaryImageTag?: string
   ChildCount?: number
@@ -100,6 +108,16 @@ export function normalizeServerUrl(value: string): string {
 
 function trackIdentity(config: ServerConfig, id: string) {
   return JSON.stringify([config.id, id])
+}
+
+function mediaDate(date?: string | null) {
+  if (!date) return undefined
+  const time = Date.parse(date)
+  return Number.isFinite(time) ? time : undefined
+}
+
+function mediaFileName(path?: string | null) {
+  return path?.split(/[\\/]/).pop() || undefined
 }
 
 function timestamp(milliseconds: number) {
@@ -143,6 +161,10 @@ function subsonic(config: ServerConfig, base: string): StreamingProvider {
       id: trackIdentity(config, song.id), source: "streaming",
       title: song.title, artists: song.artist ? [{ id: song.artistId, name: song.artist }] : [],
       album: song.album ? { id: song.albumId, name: song.album } : undefined,
+      trackNumber: song.track,
+      fileName: mediaFileName(song.path),
+      fileSize: song.size,
+      createTime: mediaDate(song.created),
       duration: song.duration, streamingArtwork: song.coverArt ? { id: song.coverArt } : undefined,
     }
   }
@@ -261,6 +283,10 @@ function mediaServer(config: ServerConfig, base: string): StreamingProvider {
         : (item.Artists ?? []).map((name) => ({ name })),
       album: item.Album ? { id: item.AlbumId, name: item.Album } : undefined,
       streamingArtwork: artwork,
+      trackNumber: item.IndexNumber ?? undefined,
+      fileName: mediaFileName(item.Path),
+      createTime: mediaDate(item.DateCreated),
+      updateTime: mediaDate(item.DateModified),
       duration: item.RunTimeTicks === undefined ? undefined : item.RunTimeTicks / 10_000_000,
     }
   }
@@ -281,7 +307,7 @@ function mediaServer(config: ServerConfig, base: string): StreamingProvider {
     async songs({ offset, limit, signal }) {
       const { data: result } = await axios.get<{ Items?: MediaItem[]; TotalRecordCount?: number }>(address(userItems(), {
         UserId: config.userId ?? "", IncludeItemTypes: "Audio", Recursive: "true", SortBy: "DateCreated",
-        SortOrder: "Descending", StartIndex: String(offset), Limit: String(limit),
+        SortOrder: "Descending", Fields: "DateCreated,Path", StartIndex: String(offset), Limit: String(limit),
       }).href, { ...mediaRequest, signal })
       const tracks = (result.Items ?? []).map(toTrack)
       const end = offset + tracks.length
@@ -300,7 +326,7 @@ function mediaServer(config: ServerConfig, base: string): StreamingProvider {
     },
     async playlistTracks(id, signal) {
       const { data: result } = await axios.get<{ Items?: MediaItem[] }>(
-        address(`Playlists/${encodeURIComponent(id)}/Items`, { UserId: config.userId ?? "" }).href,
+        address(`Playlists/${encodeURIComponent(id)}/Items`, { UserId: config.userId ?? "", Fields: "DateCreated,Path" }).href,
         { ...mediaRequest, signal },
       )
       return (result.Items ?? []).filter((item) => !item.Type || item.Type === "Audio").map(toTrack)

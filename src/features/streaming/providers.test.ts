@@ -18,7 +18,7 @@ describe("connecting to a streaming library", () => {
     fetcher.mockResolvedValueOnce(Response.json({
       "subsonic-response": {
         status: "ok",
-        searchResult3: { song: [{ id: "7", title: "First", artist: "Band", duration: 187, coverArt: "sub-cover" }] },
+        searchResult3: { song: [{ id: "7", title: "First", artist: "Band", duration: 187, coverArt: "sub-cover", track: 7, path: "Band/First.flac", size: 4096, created: "2025-01-01T00:00:00Z" }] },
       },
     }))
     vi.stubGlobal("fetch", fetcher)
@@ -29,7 +29,7 @@ describe("connecting to a streaming library", () => {
     expect(request.pathname).toBe("/library/rest/search3")
     expect(request.searchParams.get("songOffset")).toBe("25")
     expect(request.searchParams.get("songCount")).toBe("10")
-    expect(page).toMatchObject({ tracks: [{ title: "First", artists: [{ name: "Band" }], duration: 187 }] })
+    expect(page).toMatchObject({ tracks: [{ title: "First", artists: [{ name: "Band" }], duration: 187, trackNumber: 7, fileName: "First.flac", fileSize: 4096, createTime: Date.UTC(2025, 0, 1) }] })
     expect(page.tracks[0]).not.toHaveProperty("url")
     expect(page.tracks[0]).not.toHaveProperty("cover")
     expect(page.tracks[0].streamingArtwork).toEqual({ id: "sub-cover" })
@@ -61,7 +61,8 @@ describe("connecting to a streaming library", () => {
     fetcher.mockResolvedValueOnce(Response.json({ AccessToken: "fixture-token", User: { Id: "listener-id" } }))
     fetcher.mockResolvedValueOnce(Response.json({ Version: "10.1.0" }))
     fetcher.mockResolvedValueOnce(Response.json({
-      Items: [{ Id: "11", Name: "Second", Artists: ["Singer"], RunTimeTicks: 900000000, Type: "Audio", ImageTags: { Primary: "image-tag" } }],
+      Items: [{ Id: "11", Name: "Second", Artists: ["Singer"], RunTimeTicks: 900000000, Type: "Audio", ImageTags: { Primary: "image-tag" },
+        IndexNumber: 2, Path: "D:\\Tracks\\Second.flac", DateCreated: "2025-01-01T00:00:00Z", DateModified: "2025-01-02T00:00:00Z" }],
     }))
     const config = { ...account, type }
     const base = type === "emby" ? "/library/emby" : "/library"
@@ -78,9 +79,10 @@ describe("connecting to a streaming library", () => {
     expect(listRequest.referrerPolicy).toBe("no-referrer")
     expect(listRequest.redirect).toBe("follow")
     expect(new URL(listRequest.url).pathname).toBe(`${base}/Playlists/list/Items`)
+    expect(new URL(listRequest.url).searchParams.get("Fields")).toBe("DateCreated,Path")
     expect(listRequest.headers.get("X-Emby-Authorization")).toContain('Token="fixture-token"')
     if (type === "emby") expect(listRequest.headers.get("X-Emby-Authorization")).toMatch(/^Emby /)
-    expect(tracks[0]).toMatchObject({ title: "Second", artists: [{ name: "Singer" }], duration: 90 })
+    expect(tracks[0]).toMatchObject({ title: "Second", artists: [{ name: "Singer" }], duration: 90, trackNumber: 2, fileName: "Second.flac", createTime: Date.UTC(2025, 0, 1), updateTime: Date.UTC(2025, 0, 2) })
     expect(tracks[0]).not.toHaveProperty("url")
     expect(tracks[0]).not.toHaveProperty("cover")
     expect(tracks[0].streamingArtwork).toEqual({ id: "11", tag: "image-tag" })

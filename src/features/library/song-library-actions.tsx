@@ -11,8 +11,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { changePlaylistTracks, importTrackToCloud } from "./library-mutations"
 import { useLibrary } from "./library-context"
 
-export function SongLibraryActions({ track, playlistId, removable }: {
-  track: PlayerTrack; playlistId?: string | number; removable?: boolean
+export function SongLibraryActions({ track, playlistId, removable, showLike = true, showAddToPlaylist = true }: {
+  track: PlayerTrack; playlistId?: string | number; removable?: boolean; showLike?: boolean; showAddToPlaylist?: boolean
 }) {
   const { likedSongIds, toggleSongLike, openAddToPlaylist, requireAccount, getActiveAccount, showNotice } = useLibrary()
   const queryClient = useQueryClient()
@@ -49,15 +49,15 @@ export function SongLibraryActions({ track, playlistId, removable }: {
   }
 
   return <span className="inline-flex items-center gap-1">
-    <Button variant="ghost" size="icon-sm" title={liked ? "取消喜欢" : "喜欢"} aria-label={liked ? "取消喜欢" : "喜欢"} aria-pressed={liked}
+    {showLike && <Button variant="ghost" size="icon-sm" title={liked ? "取消喜欢" : "喜欢"} aria-label={liked ? "取消喜欢" : "喜欢"} aria-pressed={liked}
       onClick={(event) => { event.stopPropagation(); void toggleSongLike(track.id) }}>
       <Heart className={liked ? "fill-current text-primary" : ""} />
-    </Button>
+    </Button>}
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="歌曲操作" onClick={(event) => event.stopPropagation()} />}><Ellipsis /></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={(event) => { event.stopPropagation(); openAddToPlaylist([track]) }}><ListPlus />添加到歌单</DropdownMenuItem>
+          {showAddToPlaylist && <DropdownMenuItem onClick={(event) => { event.stopPropagation(); openAddToPlaylist([track]) }}><ListPlus />添加到歌单</DropdownMenuItem>}
           <DropdownMenuItem disabled={pending} onClick={(event) => { event.stopPropagation(); void mutate("cloud") }}><CloudUpload />导入云盘</DropdownMenuItem>
         </DropdownMenuGroup>
         {removable && playlistId != null && <>

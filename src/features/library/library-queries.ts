@@ -111,6 +111,30 @@ export function useLibraryCollection(kind: LibraryKind) {
   })
 }
 
+export function useLibraryCollectionCounts() {
+  const { profile, mode, canManageLibrary, isRestoring } = useLibrary()
+  const counts = useQuery({
+    queryKey: ["library", profile?.id, mode, "profile-counts"],
+    queryFn: ({ signal }) => axios.get<{
+      createdPlaylistCount?: number; subPlaylistCount?: number; albumCount?: number;
+      artistCount?: number; mvCount?: number; djRadioCount?: number
+    }>("/user/subcount", {
+      params: { timestamp: Date.now() }, signal, netease: { checkCode: "library" },
+    }).then(({ data }) => data),
+    enabled: Boolean(profile) && canManageLibrary && !isRestoring,
+    staleTime: 60_000,
+  })
+  const data = counts.data
+  return {
+    playlists: data?.createdPlaylistCount === undefined && data?.subPlaylistCount === undefined
+      ? undefined : (data.createdPlaylistCount ?? 0) + (data.subPlaylistCount ?? 0),
+    albums: data?.albumCount,
+    artists: data?.artistCount,
+    videos: data?.mvCount,
+    radios: data?.djRadioCount,
+  }
+}
+
 export async function fetchLikedSongs(
   playlistId: string, signal?: AbortSignal, publicOnly = false, capturedCookie?: string,
 ) {
@@ -142,6 +166,8 @@ interface CloudSong extends NeteaseSong {
   songId?: number | string
   songName?: string
   fileName?: string
+  fileSize?: number | string
+  addTime?: number
   artist?: string
   album?: string
 }
@@ -173,7 +199,12 @@ export async function fetchCloudSongs(signal?: AbortSignal) {
       if (song.songName && !track.title) track.title = song.songName
       if (song.artist && !track.artists.length) track.artists = [{ name: song.artist }]
       if (song.album && !track.album?.name) track.album = { name: song.album }
-      tracks.push(track)
+      const fileSize = Number(song.fileSize ?? track.fileSize)
+      tracks.push({
+        ...track, cloud: true, fileName: song.fileName,
+        fileSize: Number.isFinite(fileSize) && fileSize >= 0 ? fileSize : undefined,
+        createTime: song.addTime ?? track.createTime,
+      })
     }
     if (!(response.hasMore ?? offset + limit < count) || tracks.length === previousSize) return { tracks, count, size, maxSize }
   }

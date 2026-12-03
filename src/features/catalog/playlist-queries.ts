@@ -6,6 +6,7 @@ export interface PlaylistDetail extends CatalogEntry {
   creator?: { nickname?: string; userId?: string | number }
   userId?: string | number
   createTime?: number
+  updateTime?: number
   tags?: string[]
   privacy?: number
   tracks?: NeteaseSong[]
@@ -32,12 +33,19 @@ export async function fetchPlaylistTracks(
   const limit = 500
 
   for (let offset = 0; offset < missing.length; offset += limit) {
-    const { data } = await axios.post<{ songs?: NeteaseSong[] } | null>(
+    const { data } = await axios.post<{
+      songs?: NeteaseSong[]
+      privileges?: (NonNullable<NeteaseSong["privilege"]> & { id: NeteaseSong["id"] })[]
+    } | null>(
       "/song/detail",
       new URLSearchParams({ ids: missing.slice(offset, offset + limit).join(",") }),
       { params: { cookie, timestamp: Date.now() }, signal, netease: { checkCode } },
     )
-    for (const song of data?.songs ?? []) known.set(String(song.id), song)
+    const privileges = new Map(data?.privileges?.map((privilege) => [String(privilege.id), privilege]))
+    for (const song of data?.songs ?? []) {
+      const id = String(song.id)
+      known.set(id, { ...song, privilege: song.privilege ?? privileges.get(id) })
+    }
   }
 
   const songs = orderedIds.flatMap((id) => {

@@ -306,7 +306,7 @@ function DiscoverNewMusic() {
         </ToggleGroup>
       </div>
       <CatalogState pending={music.isPending} error={music.isError && !pages.length ? music.error : null} empty={!tracks.length && !albums.length} retry={music.refetch}>
-        {songs ? <CatalogTracks tracks={tracks} /> : <CatalogGrid entries={albums} kind="album" hideCover={!coverVisible} />}
+        {songs ? <CatalogTracks tracks={tracks} coverScope="new" /> : <CatalogGrid entries={albums} kind="album" hideCover={!coverVisible} />}
         <LoadMore more={music.hasNextPage} busy={music.isFetchingNextPage} failed={music.isFetchNextPageError} load={music.fetchNextPage} />
       </CatalogState>
     </>

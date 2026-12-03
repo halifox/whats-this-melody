@@ -22,6 +22,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { SongActionPreferences, SongTagPreferences } from '@/features/song-actions/song-action-preferences'
 import { useLibrary } from '@/features/library/library-context'
 import { LyricSettings } from '@/features/now-playing/lyric-settings'
 import { resetLyricPreferences } from '@/features/now-playing/lyric-preferences'
@@ -224,12 +225,14 @@ function AppearanceSettings() {
       </Setting>)}
     </Section>
     <Section title="歌曲列表">
+      <SongTagPreferences />
       <Toggle title={settingTitle('appearance-song-artist')} preference="showSongArtist" />
       <Toggle title={settingTitle('appearance-song-album')} preference="showSongAlbum" />
       <Toggle title={settingTitle('appearance-song-duration')} preference="showSongDuration" />
       <Toggle title={settingTitle('appearance-song-actions')} preference="showSongOperations" />
       <Toggle title={settingTitle('appearance-song-quality')} preference="showSongQuality" />
     </Section>
+    <Section title={settingTitle('appearance-context-menu')}><SongActionPreferences /></Section>
     <Section title={settingTitle('appearance-developer-mode')}><DeveloperSettings /></Section>
   </>
 }

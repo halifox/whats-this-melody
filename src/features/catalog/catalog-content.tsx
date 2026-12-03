@@ -1,5 +1,5 @@
-import { AlertCircleIcon, AudioLinesIcon, Disc3Icon, HeadphonesIcon, PauseIcon, PlayIcon, SearchIcon } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { AlertCircleIcon, ArrowDownUpIcon, ArrowUpIcon, AudioLinesIcon, Disc3Icon, HeadphonesIcon, LocateFixedIcon, PauseIcon, PlayIcon, SearchIcon } from "lucide-react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "cn"
@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -17,13 +18,20 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { usePlayer } from "@/features/player/player-context"
-import { songLevels, useCoverVisible, usePreferences } from "@/features/settings/preferences"
+import { songLevels, useCoverVisible, usePreferences, type CoverSection } from "@/features/settings/preferences"
 import { CategoryNavigation } from "@/features/shell/category-navigation"
 import { BatchSongActions, SongActions } from "@/features/song-actions"
-import type { TrackCallback } from "@/features/song-actions/song-actions"
+import { SongContextMenu, type SongActionOptions, type TrackCallback } from "@/features/song-actions/song-actions"
 import { resolveStreamingArtwork } from "@/features/streaming/servers"
 import { formatTime } from "@/features/now-playing/track-text"
+import { trackKey } from "@/features/song-actions/song-action-data"
+import { useSongActionPreferences } from "@/features/song-actions/song-action-preferences"
+import { trackRowKeys } from "@/features/now-playing/track-row-keys"
 import { catalogCover, catalogHref, type CatalogEntry, type CatalogKind } from "./catalog-model"
+import {
+  availableTrackSortFields, createTrackSearch, filterCatalogTracks, formatTrackFileSize,
+  sortCatalogTracks, trackListLabel, trackSortFields, type TrackSortField, type TrackSortOrder,
+} from "./catalog-track-list"
 import { ResourceActions } from "./resource-actions"
 import { useResourcePlayback } from "./resource-playback"
 
@@ -191,132 +199,226 @@ export function CatalogState({
   return children
 }
 
+function CatalogTrackTags({ track }: { track: PlayerTrack }) {
+  const tags = useSongActionPreferences((state) => state.tags)
+  return <>
+    {tags.original !== false && track.originCoverType === 1 && <Badge variant="outline">原唱</Badge>}
+    {tags.original !== false && track.originCoverType === 2 && <Badge variant="outline">翻唱</Badge>}
+    {tags.privilege !== false && track.fee === 1 && <Badge variant="outline">VIP</Badge>}
+    {tags.privilege !== false && track.fee === 4 && <Badge variant="outline">EP</Badge>}
+    {tags.privilege !== false && track.cloud && <Badge variant="outline">云盘</Badge>}
+    {tags.explicit !== false && track.explicit && <Badge variant="outline" title="显式内容">E</Badge>}
+    {track.mvId && <Badge variant="outline" render={<Link href={catalogHref("video", track.mvId)} aria-label={`观看 ${track.title} 的 MV`} />}>MV</Badge>}
+  </>
+}
+
 export function CatalogTracks({
   tracks,
   showPlayAll = true,
   onRemoveFromPlaylist,
   trackActions,
+  songActionOptions,
   filterable = false,
+  showFileSize = false,
+  coverScope = "list",
   pageSize = 120,
 }: {
-  tracks: (PlayerTrack & { catalogQuality?: string; catalogNonAiQuality?: string })[]
+  tracks: PlayerTrack[]
   showPlayAll?: boolean
   onRemoveFromPlaylist?: TrackCallback
-  trackActions?: (track: PlayerTrack) => ReactNode
+  trackActions?: (track: PlayerTrack, onPlay: () => void) => ReactNode
+  songActionOptions?: (track: PlayerTrack) => SongActionOptions
   filterable?: boolean
+  showFileSize?: boolean
+  coverScope?: CoverSection
   pageSize?: number
 }) {
-  const { play } = usePlayer()
+  const { current, play } = usePlayer()
   const isMobile = useIsMobile()
-  const { showSongAlbum, showSongArtist, showSongDuration, showSongOperations, showSongQuality, hideBracketedContent, disableAiAudio } = usePreferences()
+  const { showSongAlbum, showSongArtist, showSongDuration, showSongOperations, showSongQuality, hideBracketedContent, disableAiAudio, hiddenCovers } = usePreferences()
   const [search, setSearch] = useState("")
-  const keyword = search.trim().toLocaleLowerCase()
-  const visible = filterable && keyword
-    ? tracks.filter((track) => [track.title, track.album?.name, ...(track.aliases ?? []), ...track.artists.map((artist) => artist.name)]
-      .some((value) => value?.toLocaleLowerCase().includes(keyword)))
-    : tracks
-  const [display, setDisplay] = useState({ keyword: "", count: pageSize })
-  const displayedCount = display.keyword === keyword ? display.count : pageSize
+  const [sortField, setSortField] = useState<TrackSortField>("default")
+  const [sortOrder, setSortOrder] = useState<TrackSortOrder>("asc")
+  const [displayedCount, setDisplayedCount] = useState(pageSize)
+  const [locateRequest, setLocateRequest] = useState(0)
+  const listRef = useRef<HTMLDivElement>(null)
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const sortFields = useMemo(() => availableTrackSortFields(tracks), [tracks])
+  const activeField = sortFields.includes(sortField) ? sortField : "default"
+  const sorted = useMemo(() => sortCatalogTracks(tracks, activeField, sortOrder), [tracks, activeField, sortOrder])
+  const searchIndex = useMemo(() => filterable ? createTrackSearch(tracks) : undefined, [filterable, tracks])
+  const keyword = search.trim()
+  const visible = useMemo(() => searchIndex ? filterCatalogTracks(sorted, searchIndex, keyword) : sorted,
+    [searchIndex, sorted, keyword])
   const displayed = visible.slice(0, displayedCount)
+  const rowKeys = trackRowKeys(displayed)
   const first = visible[0]
-  const label = (value: string) => hideBracketedContent ? value.replace(/\([^()]*\)|（[^（）]*）|\[[^\]]*\]|【[^【】]*】/g, "").trim() || value : value
+  const currentKey = current && trackKey(current)
+  const findCurrent = (rows: PlayerTrack[]) => rows.findIndex((track) => trackKey(track) === currentKey)
+  const currentIndex = findCurrent(visible)
+  const canLocate = currentIndex !== -1 || (Boolean(keyword) && findCurrent(sorted) !== -1)
+  const showCover = !hiddenCovers?.includes("list") && !hiddenCovers?.includes(coverScope)
+  const label = (value: string) => trackListLabel(value, hideBracketedContent)
+
+  useEffect(() => {
+    if (!locateRequest) return
+    const button = listRef.current?.querySelector<HTMLElement>('[aria-current="true"]')
+    button?.scrollIntoView?.({ block: "center" })
+    button?.focus({ preventScroll: true })
+  }, [locateRequest])
+
+  function updateSearch(value: string) {
+    setSearch(value)
+    setDisplayedCount(pageSize)
+  }
+
+  function locateCurrent() {
+    const position = currentIndex === -1 ? findCurrent(sorted) : currentIndex
+    if (position === -1) return
+    if (currentIndex === -1) setSearch("")
+    setDisplayedCount(Math.max(displayedCount, Math.ceil((position + 1) / pageSize) * pageSize))
+    setLocateRequest((request) => request + 1)
+  }
+
+  function backToTop() {
+    toolbarRef.current?.scrollIntoView?.({ block: "start" })
+    toolbarRef.current?.focus({ preventScroll: true })
+  }
+
+  const renderAlbum = (track: PlayerTrack) => {
+    if (!track.album) return null
+    const name = label(track.album.name) || "未知专辑"
+    return track.album.id && track.source !== "streaming"
+      ? <Link href={catalogHref("album", track.album.id)} className="hover:underline">{name}</Link>
+      : name
+  }
+
+  const rows = displayed.map((track, index) => {
+    const isCurrent = index === currentIndex
+    const quality = disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality
+    const qualityBadge = showSongQuality && quality && <Badge variant="secondary">{songLevels.find(({ value }) => value === quality)?.label ?? quality}</Badge>
+    const onPlay = () => { void play(track, visible) }
+    const options = { onRemoveFromPlaylist, ...songActionOptions?.(track) }
+    const operations = showSongOperations && (trackActions
+      ? trackActions(track, onPlay)
+      : <SongActions track={track} {...options} onPlay={onPlay} />)
+    const trackName = (
+      <div className="flex min-w-0 items-center gap-2">
+        {showCover && <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-9 rounded-lg sm:size-10" />}
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <button type="button" aria-label={`播放 ${track.title}`} aria-current={isCurrent || undefined}
+            className="min-h-6 truncate rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={onPlay}>
+            {label(track.title) || "未知曲目"}
+            {!hideBracketedContent && !!track.aliases?.length && <span className="ml-2 text-xs text-muted-foreground">({track.aliases.join(" / ")})</span>}
+          </button>
+          {showSongArtist && !!track.artists.length && <div className="truncate text-xs text-muted-foreground">
+            {track.artists.map((artist, artistIndex) => (
+              <span key={`${artist.id ?? artist.name}-${artistIndex}`}>
+                {artistIndex > 0 && " / "}
+                {artist.id && track.source !== "streaming"
+                  ? <Link href={catalogHref("artist", artist.id)} className="hover:underline">{label(artist.name)}</Link>
+                  : label(artist.name)}
+              </span>
+            ))}
+          </div>}
+          {isMobile && showSongAlbum && track.album && <p className="truncate text-xs text-muted-foreground">{renderAlbum(track)}</p>}
+          <div className="flex min-w-0 flex-wrap items-center gap-1 empty:hidden">
+            {isMobile && qualityBadge}
+            <CatalogTrackTags track={track} />
+          </div>
+        </div>
+      </div>
+    )
+    const duration = track.duration !== undefined && formatTime(track.duration)
+    const fileSize = track.fileSize !== undefined && formatTrackFileSize(track.fileSize)
+    const rowClassName = isCurrent ? "bg-muted/50" : undefined
+    const row = isMobile ? (
+      <li key={rowKeys[index]} className={cn("flex min-w-0 items-center gap-2 py-3", rowClassName)}>
+        <div className="min-w-0 flex-1">{trackName}</div>
+        {(showSongDuration || showFileSize) && <div className="text-right text-xs text-muted-foreground tabular-nums">
+          {showSongDuration && <div>{duration}</div>}
+          {showFileSize && <div>{fileSize}</div>}
+        </div>}
+        {operations && <div className="flex shrink-0 items-center gap-1">{operations}</div>}
+      </li>
+    ) : (
+      <TableRow key={rowKeys[index]} className={rowClassName}>
+        <TableCell className="text-center tabular-nums">{index + 1}</TableCell>
+        <TableCell>{trackName}</TableCell>
+        {showSongAlbum && <TableCell className="hidden truncate md:table-cell">{renderAlbum(track)}</TableCell>}
+        {showSongQuality && <TableCell className="hidden lg:table-cell">{qualityBadge}</TableCell>}
+        {showFileSize && <TableCell className="text-right text-muted-foreground tabular-nums">{fileSize}</TableCell>}
+        {showSongDuration && <TableCell className="hidden text-right text-muted-foreground tabular-nums sm:table-cell">{duration}</TableCell>}
+        {showSongOperations && <TableCell><div className="flex items-center justify-end gap-1">{operations}</div></TableCell>}
+      </TableRow>
+    )
+    return showSongOperations
+      ? <SongContextMenu key={rowKeys[index]} trigger={row}>
+        <SongActions track={track} {...options} onPlay={onPlay} contextMenu />
+      </SongContextMenu>
+      : row
+  })
 
   return (
-    <div className="flex flex-col gap-3">
-      {(filterable || (first && (showPlayAll || showSongOperations))) && (
-        <div role="toolbar" aria-label="歌曲列表操作" className="flex flex-wrap items-center gap-2">
-          {showPlayAll && <Button disabled={!first} onClick={() => { if (first) void play(first, visible) }}><PlayIcon data-icon="inline-start" /> 播放全部</Button>}
-          {first && showSongOperations && first.source !== "streaming" && <BatchSongActions tracks={visible} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
-          {filterable && (
-            <InputGroup className="w-full sm:ml-auto sm:w-56">
-              <InputGroupAddon><SearchIcon /></InputGroupAddon>
-              <InputGroupInput type="search" aria-label="筛选当前列表"
-                placeholder="筛选当前列表" value={search} onChange={(event) => setSearch(event.currentTarget.value)} />
-            </InputGroup>
-          )}
-        </div>
-      )}
-      {!first ? <Empty><EmptyHeader><EmptyTitle>{keyword ? "没有匹配的歌曲" : "暂无歌曲"}</EmptyTitle></EmptyHeader>{keyword && <EmptyContent><Button variant="outline" onClick={() => setSearch("")}>清除筛选</Button></EmptyContent>}</Empty> : (
-        <>
-        {isMobile ? <ul aria-label="歌曲" className="flex flex-col divide-y">
-          {displayed.map((track) => <li key={`${track.source}:${track.id}`} className="flex min-w-0 items-center gap-2 py-3">
-            <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-9 rounded-lg sm:size-10" />
-            <div className="grid min-w-0 flex-1 gap-0.5">
-              <button type="button" className="min-h-6 truncate rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring" aria-label={`播放 ${track.title}`} onClick={() => void play(track, visible)}><span>{label(track.title)}{!!track.aliases?.length && <span className="ml-2 text-xs text-muted-foreground">{track.aliases.join(" / ")}</span>}</span></button>
-              {showSongArtist && <p className="truncate text-xs text-muted-foreground">{track.artists.map((artist, index) => <span key={`${artist.id ?? artist.name}-${index}`}>
-                {index > 0 && " / "}{artist.id && track.source !== "streaming" ? <Link href={catalogHref("artist", artist.id)} className="hover:underline">{label(artist.name)}</Link> : label(artist.name)}
-              </span>)}</p>}
-              {showSongAlbum && track.album && <p className="truncate text-xs text-muted-foreground">{track.album.id && track.source !== "streaming" ? <Link href={catalogHref("album", track.album.id)} className="hover:underline">{label(track.album.name)}</Link> : label(track.album.name)}</p>}
-              {showSongQuality && (disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality) && <Badge variant="secondary">{songLevels.find(({ value }) => value === (disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality))?.label ?? (disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality)}</Badge>}
-            </div>
-            {showSongDuration && track.duration !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{formatTime(track.duration)}</span>}
-            {showSongOperations && <div className="flex shrink-0 items-center gap-1">{trackActions ? trackActions(track) : <SongActions track={track} onRemoveFromPlaylist={onRemoveFromPlaylist} />}</div>}
-          </li>)}
-        </ul> : <div><Table className="table-fixed" aria-label="歌曲">
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col" className="w-10 text-center"><span aria-label="序号">#</span></TableHead>
-              <TableHead scope="col">歌曲</TableHead>
-              {showSongAlbum && <TableHead scope="col" className="hidden w-1/4 md:table-cell">专辑</TableHead>}
-              {showSongQuality && <TableHead scope="col" className="hidden w-20 lg:table-cell">音质</TableHead>}
-              {showSongDuration && <TableHead scope="col" className="hidden w-16 text-right sm:table-cell">时长</TableHead>}
-              {showSongOperations && <TableHead scope="col" className={cn("text-right", trackActions ? "w-24" : "w-14")}>操作</TableHead>}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {displayed.map((track, index) => {
-              const quality = disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality
-              return (
-                <TableRow key={`${track.source}:${track.id}`}>
-                  <TableCell className="text-center tabular-nums">{index + 1}</TableCell>
-                  <TableCell>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-9 rounded-lg sm:size-10" />
-                      <div className="grid min-w-0 flex-1 gap-0.5">
-                        <button type="button" aria-label={`播放 ${track.title}`} className="min-h-6 truncate rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring" onClick={() => void play(track, visible)}>
-                          <span>{label(track.title)}
-                            {!!track.aliases?.length && <span className="ml-2 text-xs font-normal text-muted-foreground">{track.aliases.join(" / ")}</span>}
-                          </span>
-                        </button>
-                        {showSongArtist && <div className="max-w-full truncate text-xs text-muted-foreground">
-                          {track.artists.map((artist, index) => (
-                            <span key={`${artist.id ?? artist.name}-${index}`}>
-                              {index > 0 && " / "}
-                              {artist.id && track.source !== "streaming"
-                                ? <Link href={catalogHref("artist", artist.id)} className="hover:underline">{label(artist.name)}</Link>
-                                : label(artist.name)}
-                            </span>
-                          ))}
-                        </div>}
-                      </div>
-                    </div>
-                  </TableCell>
-                  {showSongAlbum && <TableCell className="hidden truncate md:table-cell">
-                    {track.album?.id && track.source !== "streaming"
-                      ? <Link href={catalogHref("album", track.album.id)} className="hover:underline">{label(track.album.name)}</Link>
-                      : track.album?.name && label(track.album.name)}
-                  </TableCell>}
-                  {showSongQuality && <TableCell className="hidden lg:table-cell">
-                    {quality && <Badge variant="secondary">{songLevels.find(({ value }) => value === quality)?.label ?? quality}</Badge>}
-                  </TableCell>}
-                  {showSongDuration && <TableCell className="hidden text-right text-muted-foreground tabular-nums sm:table-cell">
-                    {track.duration !== undefined && formatTime(track.duration)}
-                  </TableCell>}
-                  {showSongOperations && <TableCell>
-                    <div className="flex items-center justify-end gap-1">
-                      {trackActions ? trackActions(track) : <SongActions track={track} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
-                    </div>
-                  </TableCell>}
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table></div>}
-        </>
+    <div ref={listRef} className="flex flex-col gap-3">
+      <div ref={toolbarRef} tabIndex={-1} role="toolbar" aria-label="歌曲列表操作" className="flex flex-wrap items-center gap-2">
+        {showPlayAll && <Button disabled={!first} onClick={() => { if (first) void play(first, visible) }}><PlayIcon data-icon="inline-start" />播放全部</Button>}
+        {first && showSongOperations && first.source !== "streaming" && <BatchSongActions tracks={visible} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
+        {tracks.length > 1 && <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="outline" />}>
+            <ArrowDownUpIcon data-icon="inline-start" />排序{activeField !== "default" && `：${trackSortFields[activeField]}`}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuRadioGroup aria-label="排序字段" value={activeField} onValueChange={(value) => {
+              setSortField(value as TrackSortField)
+              setDisplayedCount(pageSize)
+            }}>
+              {sortFields.map((field) => <DropdownMenuRadioItem key={field} value={field} closeOnClick>{trackSortFields[field]}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup aria-label="排序方向" value={sortOrder} onValueChange={(value) => {
+              setSortOrder(value as TrackSortOrder)
+              setDisplayedCount(pageSize)
+            }}>
+              <DropdownMenuRadioItem value="asc" closeOnClick>升序</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="desc" closeOnClick>降序</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>}
+        {canLocate && <Button variant="outline" onClick={locateCurrent}><LocateFixedIcon data-icon="inline-start" />定位当前歌曲</Button>}
+        {filterable && (
+          <InputGroup className="w-full sm:ml-auto sm:w-56">
+            <InputGroupAddon><SearchIcon /></InputGroupAddon>
+            <InputGroupInput type="search" aria-label="筛选当前列表"
+              placeholder="筛选当前列表" value={search} onChange={(event) => updateSearch(event.currentTarget.value)} />
+          </InputGroup>
+        )}
+      </div>
+      {!first ? <Empty><EmptyHeader><EmptyTitle>{keyword ? "没有匹配的歌曲" : "暂无歌曲"}</EmptyTitle></EmptyHeader>{keyword && <EmptyContent><Button variant="outline" onClick={() => updateSearch("")}>清除筛选</Button></EmptyContent>}</Empty> : (
+        isMobile ? <ul aria-label="歌曲" className="flex flex-col divide-y">{rows}</ul> : (
+          <Table className="table-fixed" aria-label="歌曲">
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col" className="w-10 text-center"><span aria-label="序号">#</span></TableHead>
+                <TableHead scope="col">歌曲</TableHead>
+                {showSongAlbum && <TableHead scope="col" className="hidden w-1/4 md:table-cell">专辑</TableHead>}
+                {showSongQuality && <TableHead scope="col" className="hidden w-20 lg:table-cell">音质</TableHead>}
+                {showFileSize && <TableHead scope="col" className="w-24 text-right">大小</TableHead>}
+                {showSongDuration && <TableHead scope="col" className="hidden w-16 text-right sm:table-cell">时长</TableHead>}
+                {showSongOperations && <TableHead scope="col" className={cn("text-right", trackActions ? "w-24" : "w-14")}>操作</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>{rows}</TableBody>
+          </Table>
+        )
       )}
       {visible.length > displayed.length && <div className="flex flex-col items-center gap-2">
         <p role="status">已显示 {displayed.length} / {visible.length} 首歌曲</p>
-        <Button variant="outline" onClick={() => setDisplay({ keyword, count: displayed.length + pageSize })}>显示更多歌曲</Button>
+        <Button variant="outline" onClick={() => setDisplayedCount(displayed.length + pageSize)}>显示更多歌曲</Button>
+      </div>}
+      {displayed.length > 1 && <div className="sticky bottom-2 z-10 self-end">
+        <Button variant="outline" onClick={backToTop}><ArrowUpIcon data-icon="inline-start" />返回顶部</Button>
       </div>}
     </div>
   )

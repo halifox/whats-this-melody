@@ -17,7 +17,8 @@ test("cloud inventory follows the count through multiple pages and keeps catalog
     const offset = String(value)
     offsets.push(offset)
     const cloudSong = (id: number, name: string) => ({
-      songId: id, songName: name, simpleSong: { id, name, ar: [{ name: "唱片歌手" }] },
+      songId: id, songName: name, fileSize: "10485760", fileName: `${name}.mp3`, addTime: 1700000000000,
+      simpleSong: { id, name, ar: [{ name: "唱片歌手" }] },
     })
     return Response.json({
       code: 200, count: 501, size: 2000, maxSize: 8000,
@@ -32,7 +33,8 @@ test("cloud inventory follows the count through multiple pages and keeps catalog
   expect(library.tracks.length).toBe(501)
   expect(library).toMatchObject({ count: 501, size: 2000, maxSize: 8000 })
   expect(library.tracks.at(-1)).toMatchObject({
-    id: "9500", title: "云盘最后一首", artists: [{ name: "唱片歌手" }],
+    id: "9500", title: "云盘最后一首", artists: [{ name: "唱片歌手" }], fileName: "云盘最后一首.mp3",
+    fileSize: 10485760, createTime: 1700000000000, cloud: true,
   })
 })
 

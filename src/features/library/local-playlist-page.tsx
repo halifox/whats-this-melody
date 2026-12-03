@@ -6,8 +6,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { CatalogState, CatalogTracks } from "@/features/catalog/catalog-content"
-import { ResourceHeader } from "@/features/catalog/resource-header"
+import { EnqueuePlaylistButton, ResourceHeader } from "@/features/catalog/resource-header"
 import type { PlayerTrack } from "@/features/player/engine/player"
+import { useCoverVisible, usePreferences } from "@/features/settings/preferences"
 import { useLibrary } from "./library-context"
 import { LocalPlaylistForm } from "./local-playlist-controls"
 import { removeLocalPlaylist, replaceLocalPlaylistTracks, useLocalPlaylists } from "./local-playlists"
@@ -15,6 +16,8 @@ import { PlaylistSortButton } from "./playlist-sort-button"
 
 export function LocalPlaylistPage({ id }: { id: string }) {
   const playlists = useLocalPlaylists()
+  const showCover = useCoverVisible("list")
+  const showDescription = usePreferences((preferences) => preferences.playlistPageElements.description)
   const { showNotice } = useLibrary()
   const router = useRouter()
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null)
@@ -42,11 +45,12 @@ export function LocalPlaylistPage({ id }: { id: string }) {
 
   return <section className="flex flex-col gap-6">
     <ResourceHeader name={playlist.name} cover={playlist.tracks[0]?.cover}
-      description={playlist.description} details={<>本地歌单 · {playlist.tracks.length} 首</>}
+      showCover={showCover} description={showDescription ? playlist.description : undefined} details={<>本地歌单 · {playlist.tracks.length} 首</>}
       actions={<>
         <Button variant="outline" onClick={() => setDialog("edit")}><Pencil data-icon="inline-start" />编辑歌单</Button>
         <Button variant="outline" onClick={() => { setError(""); setDialog("delete") }}><Trash2 data-icon="inline-start" />删除歌单</Button>
         {playlist.tracks.length > 1 && <PlaylistSortButton tracks={playlist.tracks} playlistId={id} onSave={(order) => replaceLocalPlaylistTracks(id, order)} />}
+        <EnqueuePlaylistButton tracks={playlist.tracks} />
       </>} />
     <CatalogState>
       <CatalogTracks tracks={playlist.tracks} filterable onRemoveFromPlaylist={removeTracks} />

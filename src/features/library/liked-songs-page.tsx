@@ -10,6 +10,7 @@ import { changePlaylistTracks } from "./library-mutations"
 import { fetchLikedSongs, useLibraryCollection } from "./library-queries"
 import { LibraryAccess } from "./library-access"
 import { LibrarySongList } from "./library-song-list"
+import { ResourceActions } from "@/features/catalog/resource-actions"
 export function LikedSongsPage() {
   const { profile, mode, canManageLibrary, isRestoring, requireAccount, getActiveAccount, showNotice } = useLibrary()
   const queryClient = useQueryClient()
@@ -38,10 +39,13 @@ export function LikedSongsPage() {
   return <LibraryAccess title="我喜欢的音乐" publicOnly>
     <LibrarySongList tracks={tracks.data} pending={playlists.isPending || (!!liked && tracks.isPending)}
       refreshing={playlists.isFetching || tracks.isFetching} error={playlists.error ?? tracks.error} refresh={refresh} onRemove={canManageLibrary ? remove : undefined}
-      commands={canManageLibrary && liked && <>
-        <PlaylistLibraryActions playlistId={liked.id} ownerId={liked.ownerId} name={liked.name} />
-        {(tracks.data?.length ?? 0) > 0 && <HeartbeatModeButton playlistId={liked.id} track={tracks.data?.[0]} />}
-        <PlaylistSortButton tracks={tracks.data ?? []} playlistId={liked.id} />
+      commands={liked && <>
+        <ResourceActions kind="playlist" id={liked.id} name={liked.name} inline />
+        {canManageLibrary && <>
+          <PlaylistLibraryActions playlistId={liked.id} ownerId={liked.ownerId} name={liked.name} />
+          {(tracks.data?.length ?? 0) > 0 && <HeartbeatModeButton playlistId={liked.id} track={tracks.data?.[0]} />}
+          <PlaylistSortButton tracks={tracks.data ?? []} playlistId={liked.id} />
+        </>}
       </>}
     />
   </LibraryAccess>

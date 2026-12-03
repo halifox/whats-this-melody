@@ -27,7 +27,18 @@ export interface NeteaseSong {
   mv?: EntityId
   mvid?: EntityId
   level?: string
-  privilege?: { playMaxBrLevel?: string; plLevel?: string }
+  fee?: number
+  pc?: unknown
+  originCoverType?: number
+  mark?: number
+  no?: number
+  trackNumber?: number
+  size?: number
+  createTime?: number
+  publishTime?: number
+  lastProgramCreateTime?: number
+  scheduledPublishTime?: number
+  privilege?: { fee?: number; playMaxBrLevel?: string; plLevel?: string }
   jm?: { br: number }
   db?: { br: number }
   sk?: { br: number }
@@ -81,7 +92,9 @@ export function toNeteaseTrack(song: NeteaseSong): PlayerTrack & { catalogQualit
     .filter((alias) => typeof alias === "string")
     .map((alias) => alias.trim())
     .filter(Boolean)
-  const explicitQuality = data.level ?? data.privilege?.playMaxBrLevel ?? data.privilege?.plLevel
+  const privilege = data.privilege ?? song.privilege
+  const explicitQuality = data.level ?? privilege?.playMaxBrLevel ?? privilege?.plLevel
+  const mark = data.mark ?? song.mark
   const qualities = [explicitQuality === "jysurround" ? "vivid" : explicitQuality,
     ...qualityFields.filter((key) => (data[key]?.br ?? 0) > 0).map((key) => qualityByField[key])]
     .filter((quality) => quality && quality !== "none")
@@ -91,6 +104,14 @@ export function toNeteaseTrack(song: NeteaseSong): PlayerTrack & { catalogQualit
     title: data.name,
     aliases: aliases.length ? [...new Set(aliases)] : undefined,
     mvId: data.mv || data.mvid ? String(data.mv || data.mvid) : undefined,
+    fee: privilege?.fee ?? data.fee ?? song.fee,
+    cloud: data.pc || song.pc ? true : undefined,
+    originCoverType: data.originCoverType ?? song.originCoverType,
+    explicit: mark == null ? undefined : (mark & 1048576) !== 0,
+    trackNumber: data.trackNumber ?? data.no,
+    fileSize: song.size ?? data.size,
+    createTime: song.createTime ?? data.createTime ?? song.publishTime ?? data.publishTime,
+    updateTime: song.lastProgramCreateTime ?? data.lastProgramCreateTime ?? song.scheduledPublishTime ?? data.scheduledPublishTime,
     artists: (Array.isArray(artists) ? artists : [artists]).map(namedEntity).filter((artist) => artist.name),
     album: album ? namedEntity(album) : undefined,
     cover: secureMediaUrl(cover),

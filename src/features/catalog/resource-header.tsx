@@ -1,14 +1,21 @@
 "use client"
 
 import Link from "next/link"
-import { MessageCircleIcon } from "lucide-react"
-import { buttonVariants } from "@/components/ui/button"
+import { ListPlusIcon, RefreshCwIcon } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { ReactNode } from "react"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { useLibrary } from "@/features/library/library-context"
+import { CommentPanel } from "@/features/media/comments"
+import { usePlayer, type PlayerTrack } from "@/features/player/player-context"
+import { cn } from "@/lib/utils"
 import { ArtistAvatar, Cover } from "./catalog-content"
 
 export function ResourceHeader({
-  name, cover, description, details, actions, artist,
+  name, cover, description, details, actions, artist, showCover = true,
 }: {
   name: string
   cover?: string
@@ -16,16 +23,17 @@ export function ResourceHeader({
   details?: ReactNode
   actions?: ReactNode
   artist?: boolean
+  showCover?: boolean
 }) {
   return (
     <header className="min-w-0">
       <Card>
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
-          <CardContent>
+        <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4", showCover && "sm:grid-cols-[auto_minmax(0,1fr)]")}>
+          {showCover && <CardContent>
             {artist
               ? <ArtistAvatar url={cover} className="size-28 sm:size-40" />
               : <Cover url={cover} className="size-28 rounded-lg sm:size-40" />}
-          </CardContent>
+          </CardContent>}
           <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
             <CardHeader className="min-w-0">
               <CardTitle><h1 className="[overflow-wrap:anywhere] text-3xl font-semibold tracking-tight sm:text-4xl">{name}</h1></CardTitle>
@@ -46,11 +54,38 @@ export function ResourceHeader({
   )
 }
 
+export function ResourceTags({ tags }: { tags: string[] }) {
+  return tags.map((tag) => <Badge key={tag} variant="secondary"
+    render={<Link href={`/discover/playlists?${new URLSearchParams({ cat: tag })}`} />}>{tag}</Badge>)
+}
 
-export function ResourceCommentLink({ id, type }: { id: string; type: number }) {
+export function ResourceSongTabs({ id, type, children }: { id: string; type: 2 | 3; children: ReactNode }) {
   return (
-    <Link href={`/comment?${new URLSearchParams({ id, type: String(type) })}`} className={buttonVariants({ variant: "outline" })}>
-      <MessageCircleIcon data-icon="inline-start" />评论
-    </Link>
+    <Tabs key={id} defaultValue="songs" className="gap-4">
+      <TabsList variant="line" aria-label="详情内容">
+        <TabsTrigger value="songs">歌曲</TabsTrigger>
+        <TabsTrigger value="comments">评论</TabsTrigger>
+      </TabsList>
+      <TabsContent value="songs" keepMounted>{children}</TabsContent>
+      <TabsContent value="comments"><CommentPanel id={id} type={type} /></TabsContent>
+    </Tabs>
   )
+}
+
+export function RefreshResourceButton({ refreshing, refresh }: { refreshing: boolean; refresh: () => unknown }) {
+  return <Button variant="outline" disabled={refreshing} onClick={() => void refresh()}>
+    {refreshing ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
+    刷新
+  </Button>
+}
+
+export function EnqueuePlaylistButton({ tracks }: { tracks: PlayerTrack[] }) {
+  const { enqueue } = usePlayer()
+  const { showNotice } = useLibrary()
+  return <Button variant="outline" disabled={!tracks.length} onClick={() => {
+    enqueue(tracks)
+    showNotice?.("已加入播放队列", "success")
+  }}>
+    <ListPlusIcon data-icon="inline-start" />加入播放队列
+  </Button>
 }

@@ -1,23 +1,21 @@
 'use client'
 import { parseAsString, useQueryState } from "nuqs"
 import { useQuery } from "@tanstack/react-query"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { LibraryResourceAction } from "@/features/library/library-controls"
 import { useLibrary } from "@/features/library/library-context"
+import { useCoverVisible, usePreferences } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 import { CatalogState, CatalogTracks } from "./catalog-content"
 import { catalogCover, type CatalogEntry } from "./catalog-model"
-import { ResourceHeader, ResourceCommentLink } from "./resource-header"
+import { ResourceActions } from "./resource-actions"
+import { RefreshResourceButton, ResourceHeader, ResourceSongTabs, ResourceTags } from "./resource-header"
 
-interface Resource extends CatalogEntry {
-  briefDesc?: string
-  description?: string
-  tags?: string[]
-  creator?: { nickname?: string; userId?: string | number }
-  userId?: string | number
+interface Album extends CatalogEntry {
+  artists?: { name?: string }[]
   publishTime?: number
-  createTime?: number
-  privacy?: number
+  tags?: string[] | string
 }
 
 function formattedDate(timestamp?: number) {
@@ -26,40 +24,59 @@ function formattedDate(timestamp?: number) {
 
 export function AlbumPage() {
   const [id] = useQueryState("id", parseAsString)
-  const { profile, mode, canManageLibrary } = useLibrary()
+  const { profile, mode, canManageLibrary, isRestoring } = useLibrary()
+  const { playlistPageElements } = usePreferences()
+  const showCover = useCoverVisible("list")
   const album = useQuery({
     queryKey: ["netease", "album", id, profile?.id, mode],
-    enabled: Boolean(id),
-    queryFn: ({ signal }) => axios.get<{ album?: Resource; songs?: NeteaseSong[] }>(
+    enabled: Boolean(id) && !isRestoring,
+    queryFn: ({ signal }) => axios.get<{ album?: Album; songs?: NeteaseSong[] }>(
       "/album",
-      { params: { id: id ?? "" }, signal, netease: { checkCode: "catalog" } },
+      { params: { id: id ?? "", timestamp: Date.now() }, signal, netease: { checkCode: "catalog", noCookie: mode === "uid" } },
     ).then(({ data }) => data),
   })
   const dynamic = useQuery({
     queryKey: ["netease", "album-dynamic", id, profile?.id, mode],
-    enabled: Boolean(id) && canManageLibrary,
+    enabled: Boolean(id) && canManageLibrary && !isRestoring,
     queryFn: ({ signal }) => axios.get<{ isSub?: boolean }>(
       "/album/detail/dynamic",
-      { params: { id: id ?? "" }, signal, netease: { checkCode: "catalog" } },
+      { params: { id: id ?? "", timestamp: Date.now() }, signal, netease: { checkCode: "catalog" } },
     ).then(({ data }) => data),
   })
   const info = album.data?.album
   const tracks = (album.data?.songs ?? []).map(toNeteaseTrack)
   const date = formattedDate(info?.publishTime)
+  const artist = info?.artists?.map(({ name }) => name).filter(Boolean).join(" / ") || info?.artist?.name
+  const tags = typeof info?.tags === "string" ? info.tags.split(";").map((tag) => tag.trim()).filter(Boolean) : info?.tags
+
+  async function refresh() {
+    await Promise.all([album.refetch(), canManageLibrary && dynamic.refetch()])
+  }
 
   if (!id) return <CatalogState empty>{null}</CatalogState>
   return (
     <section className="flex flex-col gap-5">
       {!info && <h1 className="text-3xl font-semibold tracking-tight">专辑</h1>}
-      <CatalogState pending={album.isPending} error={album.error} empty={!info} retry={album.refetch}>
+      <CatalogState pending={album.isPending} error={info ? undefined : album.error} empty={!info} retry={album.refetch}>
+        {info && album.error && <Alert variant="destructive"><AlertDescription>{album.error.message}</AlertDescription></Alert>}
         {info && <ResourceHeader
           name={info.name}
           cover={catalogCover(info)}
-          description={info.description}
-          details={<>{info.artist?.name && <span>{info.artist.name}</span>}{date && <time>{date}</time>}<span>{tracks.length} 首</span></>}
-          actions={<><LibraryResourceAction kind="albums" id={id} subscribed={dynamic.data?.isSub} /><ResourceCommentLink id={id} type={3} /></>}
+          showCover={showCover}
+          description={playlistPageElements.description ? info.description : undefined}
+          details={<>
+            {playlistPageElements.creator && artist && <span>{artist}</span>}
+            {playlistPageElements.time && date && <time>{date}</time>}
+            <span>{tracks.length} 首</span>
+            {playlistPageElements.tags && tags && <ResourceTags tags={tags} />}
+          </>}
+          actions={<>
+            <LibraryResourceAction kind="albums" id={id} subscribed={dynamic.data?.isSub} />
+            <RefreshResourceButton refreshing={album.isFetching || dynamic.isFetching} refresh={refresh} />
+            <ResourceActions kind="album" id={id} name={info.name} inline />
+          </>}
         />}
-        <CatalogTracks key={id} tracks={tracks} filterable />
+        <ResourceSongTabs id={id} type={3}><CatalogTracks tracks={tracks} filterable /></ResourceSongTabs>
       </CatalogState>
     </section>
   )

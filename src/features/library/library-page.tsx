@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { CatalogGrid, CatalogState, CatalogNavigation } from "@/features/catalog/catalog-content"
+import { useCoverVisible } from "@/features/settings/preferences"
 import { useLibrary } from "./library-context"
 import { CreatePlaylistButton } from "./playlist-library-actions"
-import { libraryLabels, useLibraryCollection, type LibraryItem, type LibraryKind } from "./library-queries"
+import { libraryLabels, useLibraryCollection, useLibraryCollectionCounts, type LibraryItem, type LibraryKind } from "./library-queries"
 import { LibraryAccess } from "./library-access"
 const detailPath: Record<LibraryKind, string> = {
   playlists: "/playlist", albums: "/album", artists: "/artist", videos: "/video", radios: "/radio",
@@ -23,9 +24,16 @@ function itemUrl(kind: LibraryKind, item: LibraryItem) {
 export function LibraryPage({ kind }: { kind: LibraryKind }) {
   const { profile, mode, canManageLibrary } = useLibrary()
   const collection = useLibraryCollection(kind)
+  const counts = useLibraryCollectionCounts()
+  const showCover = useCoverVisible("like")
   const [owned, setOwned] = useState(true)
   const entries = collection.data?.filter((entry) => kind !== "playlists" || (entry.ownerId === profile?.id) === owned) ?? []
-  const tabs = mode === "uid" ? { playlists: libraryLabels.playlists } : libraryLabels
+  const tabs = mode === "uid" ? { playlists: libraryLabels.playlists } : Object.fromEntries(
+    (Object.keys(libraryLabels) as LibraryKind[]).map((key) => {
+      const count = counts[key] ?? (key === kind ? collection.data?.length : undefined)
+      return [key, count === undefined ? libraryLabels[key] : `${libraryLabels[key]} ${count}`]
+    }),
+  )
 
   return <LibraryAccess title="我的收藏" publicOnly={kind === "playlists"}>
     <CatalogNavigation root="/like" tabs={tabs} />
@@ -41,6 +49,7 @@ export function LibraryPage({ kind }: { kind: LibraryKind }) {
     {collection.error && collection.data && <Alert variant="destructive"><AlertDescription>{collection.error.message}<Button variant="outline" onClick={() => void collection.refetch()}>重试</Button></AlertDescription></Alert>}
     <CatalogState pending={collection.isPending} error={collection.data ? undefined : collection.error} empty={entries.length === 0} retry={collection.refetch}>
       <CatalogGrid entries={entries.map((item) => ({ ...item, cover: item.image, artistName: item.detail }))}
+        hideCover={!showCover}
         kind={kind === "playlists" ? "playlist" : kind === "albums" ? "album" : kind === "artists" ? "artist" : kind === "videos" ? "video" : "radio"}
         href={(entry) => itemUrl(kind, entries.find((item) => item.id === entry.id)!)} />
     </CatalogState>
