@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test, vi } from "vitest"
 import type { ReactNode } from "react"
@@ -45,7 +45,7 @@ test("collection tabs expose five account counts and keep created and saved play
       code: 200, createdPlaylistCount: 2, subPlaylistCount: 3, albumCount: 6, artistCount: 7, mvCount: 8, djRadioCount: 9,
     })
     if (path.endsWith("/user/playlist")) return Response.json({ code: 200, playlist: [
-      { id: 101, name: "创建歌单", creator: { userId: 12 } },
+      { id: 101, name: "创建歌单", trackCount: 7, creator: { userId: 12, nickname: "创建者" } },
       { id: 102, name: "收藏歌单", creator: { userId: 13 } },
     ] })
     throw new Error(`Unexpected fixture request: ${path}`)
@@ -54,7 +54,11 @@ test("collection tabs expose five account counts and keep created and saved play
   for (const [name, segment] of [["歌单 5", "playlists"], ["专辑 6", "albums"], ["歌手 7", "artists"], ["视频 8", "videos"], ["播客 9", "radios"]]) {
     expect((await screen.findByRole("link", { name })).getAttribute("href")).toBe(`/like/${segment}`)
   }
-  expect(await screen.findByText("创建歌单")).toBeTruthy()
+  const card = await screen.findByRole("link", { name: "创建歌单" })
+  expect(card.getAttribute("href")).toBe("/playlist?id=101")
+  expect(within(card).getAllByText("7 首")).toHaveLength(1)
+  expect(within(card).getByText("创建者")).toBeTruthy()
+  expect(within(card.parentElement!).queryByRole("button")).toBeNull()
   expect(screen.queryByText("收藏歌单")).toBeNull()
   await userEvent.click(screen.getByRole("button", { name: "我收藏的" }))
   expect(await screen.findByText("收藏歌单")).toBeTruthy()

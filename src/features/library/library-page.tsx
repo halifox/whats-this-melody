@@ -50,10 +50,10 @@ export function LibraryPage({ kind }: { kind: LibraryKind }) {
       <AlertAction><Button variant="outline" size="sm" onClick={() => void collection.refetch()}>重试</Button></AlertAction>
     </Alert>}
     <CatalogState pending={collection.isPending} error={collection.data ? undefined : collection.error} empty={entries.length === 0} retry={collection.refetch}>
-      <CatalogGrid entries={entries.map((item) => ({ ...item, cover: item.image, artistName: item.detail }))}
+      <CatalogGrid entries={entries.map((item) => ({ ...item, cover: item.image }))}
         hideCover={!showCover}
         kind={kind === "playlists" ? "playlist" : kind === "albums" ? "album" : kind === "artists" ? "artist" : kind === "videos" ? "video" : "radio"}
-        href={(entry) => itemUrl(kind, entries.find((item) => item.id === entry.id)!)} />
+        href={(entry) => itemUrl(kind, entry)} />
     </CatalogState>
   </LibraryAccess>
 }

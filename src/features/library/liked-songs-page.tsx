@@ -36,7 +36,7 @@ export function LikedSongsPage() {
       refreshing={playlists.isFetching || tracks.isFetching} error={playlists.error ?? tracks.error}
       retry={playlists.error ? playlists.refetch : tracks.refetch} onRemove={canManageLibrary ? remove : undefined}
       commands={liked && <>
-        <ResourceActions kind="playlist" id={liked.id} name={liked.name} inline />
+        <ResourceActions kind="playlist" id={liked.id} name={liked.name} />
         {canManageLibrary && <>
           <PlaylistLibraryActions playlistId={liked.id} ownerId={liked.ownerId} name={liked.name} />
           {(tracks.data?.length ?? 0) > 0 && <HeartbeatModeButton playlistId={liked.id} track={tracks.data?.[0]} />}

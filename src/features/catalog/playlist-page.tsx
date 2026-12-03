@@ -98,7 +98,7 @@ function OnlinePlaylistPage({ id }: { id: string }) {
             <PlaylistLibraryActions playlistId={id} ownerId={owner == null ? undefined : String(owner)} subscribed={info.subscribed}
               name={info.name} description={info.description} tags={info.tags} privacy={info.privacy} />
             {canEdit && tracks.length > 1 && <PlaylistSortButton playlistId={id} tracks={tracks} />}
-            <ResourceActions kind="playlist" id={id} name={info.name} inline />
+            <ResourceActions kind="playlist" id={id} name={info.name} />
           </>}
         />}
         {isPrivate ? songList : <ResourceSongTabs id={id} type={2}>{songList}</ResourceSongTabs>}

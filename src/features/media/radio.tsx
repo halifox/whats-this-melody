@@ -66,7 +66,7 @@ function RadioSubscriptions() {
   return <section className="flex flex-col gap-4" aria-label="我的订阅">
     <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">我的订阅</h2><Link href="/like/radios" className={buttonVariants({ variant: "ghost", size: "sm" })}>管理订阅</Link></div>
     <CatalogState pending={subscriptions.isPending} error={subscriptions.error} empty={!subscriptions.data?.length} retry={subscriptions.refetch}>
-      <CatalogGrid kind="radio" entries={(subscriptions.data ?? []).map((station) => ({ ...station, cover: station.image, artistName: station.detail }))} />
+      <CatalogGrid kind="radio" entries={(subscriptions.data ?? []).map((station) => ({ ...station, cover: station.image }))} />
     </CatalogState>
   </section>
 }
@@ -249,7 +249,7 @@ function RadioDetail({ id }: { id: string }) {
               {playingAll.isPending ? "正在加载节目" : "播放全部"}
             </Button>
             <LibraryResourceAction kind="radios" id={station.id} subscribed={station.subed ?? detail.data?.subed} />
-            <ResourceActions kind="radio" id={id} name={station.name} inline />
+            <ResourceActions kind="radio" id={id} name={station.name} />
           </CardFooter>
         </Card>
       )}

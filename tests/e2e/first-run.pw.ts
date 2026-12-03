@@ -45,7 +45,7 @@ test("loads all home recommendations and opens their detail pages", async ({ pag
 
   for (const [section, name, path] of [
     ["歌手推荐", artist.name, `/artist?id=${artist.id}`],
-    ["推荐 MV", mv.name, `/video?id=${mv.id}&type=mv`],
+    ["推荐 MV", mv.name, `/video?id=${mv.id}&type=mv&autoplay=0`],
     ["推荐播客", radio.name, `/radio?id=${radio.id}`],
     ["新碟上架", album.name, `/album?id=${album.id}`],
   ]) {

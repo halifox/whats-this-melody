@@ -78,7 +78,7 @@ export function AlbumPage() {
           tracks={tracks}
           actions={<>
             <LibraryResourceAction kind="albums" id={id} subscribed={dynamic.data?.isSub} />
-            <ResourceActions kind="album" id={id} name={info.name} inline />
+            <ResourceActions kind="album" id={id} name={info.name} />
           </>}
         />}
         <ResourceSongTabs id={id} type={3}><CatalogTracks tracks={tracks} playAllInHeader filterable /></ResourceSongTabs>

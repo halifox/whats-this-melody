@@ -25,7 +25,10 @@ interface RemoteItem {
   artists?: { name?: string }[]
   dj?: { nickname?: string }
   trackCount?: number
+  size?: number
   programCount?: number
+  duration?: number
+  playTime?: number
   description?: string | null
   desc?: string
   tags?: string[]
@@ -38,7 +41,10 @@ export interface LibraryItem {
   id: string
   name: string
   image?: string
-  detail?: string
+  artistName?: string
+  trackCount?: number
+  programCount?: number
+  duration?: number
   description?: string
   ownerId?: string
   privacy?: number
@@ -69,8 +75,10 @@ function normalizeItem(item: RemoteItem, kind: LibraryKind): LibraryItem {
     id: String(item.id ?? item.vid),
     name: item.name ?? item.title ?? "未知",
     image: secureMediaUrl(item.coverImgUrl ?? item.picUrl ?? item.img1v1Url ?? item.coverUrl),
-    detail: kind === "playlists" ? `${item.trackCount ?? 0} 首 · ${item.creator?.nickname ?? ""}`
-      : kind === "radios" ? `${item.programCount ?? 0} 期 · ${item.dj?.nickname ?? ""}` : artist,
+    artistName: kind === "playlists" ? item.creator?.nickname : kind === "radios" ? item.dj?.nickname : artist,
+    trackCount: item.trackCount ?? item.size,
+    programCount: item.programCount,
+    duration: item.duration ?? item.playTime,
     ownerId: item.creator?.userId == null ? undefined : String(item.creator.userId),
     description: item.description ?? item.desc,
     privacy: item.privacy,

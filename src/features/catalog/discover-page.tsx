@@ -3,11 +3,8 @@
 import { PageHeader } from "@/features/shell/page-header"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { Flame } from "lucide-react"
-import Link from "next/link"
 import { createParser, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs"
 
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import {
   Combobox, ComboboxCollection, ComboboxContent, ComboboxEmpty, ComboboxGroup, ComboboxInput,
@@ -18,9 +15,8 @@ import { useCoverVisible } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
-import { CatalogGrid, CatalogState, CatalogNavigation, CatalogTracks, Cover, type CatalogEntry } from "./catalog-content"
+import { CatalogCard, CatalogGrid, CatalogState, CatalogNavigation, CatalogTracks, type CatalogEntry } from "./catalog-content"
 import { LoadMore } from "./catalog-pagination"
-import { catalogCover, catalogHref } from "./catalog-model"
 
 import { HomeRecommendations } from "./home-page"
 
@@ -178,28 +174,17 @@ function DiscoverToplists() {
           <ul className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-5">
             {official.map((entry) => (
               <li key={entry.id} className="min-w-0">
-                <Link href={catalogHref("playlist", entry.id)} className="block h-full">
-                  <Card size="sm" className="h-full">
-                    <CardHeader className="flex flex-row items-center gap-3">
-                      {coverVisible && <Cover url={catalogCover(entry)} className="size-14 rounded-md" />}
-                      <div className="min-w-0">
-                        <CardTitle><h3 className="truncate">{entry.name}</h3></CardTitle>
-                        {entry.updateFrequency && <Badge variant="secondary">{entry.updateFrequency}</Badge>}
-                      </div>
-                    </CardHeader>
-                    {!!entry.tracks?.length && (
-                      <CardContent>
-                        <ol className="flex min-w-0 list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground">
-                          {entry.tracks.slice(0, 3).map(({ first, second }) => (
-                            <li className="min-w-0" key={`${first}-${second}`}>
-                              <span className="block truncate">{first} · {second}</span>
-                            </li>
-                          ))}
-                        </ol>
-                      </CardContent>
-                    )}
-                  </Card>
-                </Link>
+                <CatalogCard entry={entry} kind="playlist" coverVisible={coverVisible}>
+                  {!!entry.tracks?.length && (
+                    <ol className="flex min-w-0 list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground">
+                      {entry.tracks.slice(0, 3).map(({ first, second }) => (
+                        <li className="min-w-0" key={`${first}-${second}`}>
+                          <span className="block truncate">{first} · {second}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </CatalogCard>
               </li>
             ))}
           </ul>

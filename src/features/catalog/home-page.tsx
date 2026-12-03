@@ -8,10 +8,10 @@ import { useSyncExternalStore } from "react"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useLibrary } from "@/features/library/library-context"
-import { useCoverVisible, usePreferences, type HomeSection } from "@/features/settings/preferences"
+import { usePreferences, type HomeSection } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 
-import { CatalogCard, CatalogGrid, CatalogState, catalogGridClass, type CatalogEntry, type CatalogKind } from "./catalog-content"
+import { CatalogGrid, CatalogState, type CatalogEntry, type CatalogKind } from "./catalog-content"
 
 const radarIds = [3136952023, 8402996200, 5320167908, 5327906368, 5362359247, 5300458264, 5341776086]
 type HomeDefinition = { heading: string; kind: CatalogKind; browse?: { href: string; label: string } }
@@ -120,7 +120,6 @@ export function HomeRecommendations({ section, preview }: {
   preview?: { limit: number; expanded: boolean; toggle: () => void }
 }) {
   const { profile, mode } = useLibrary()
-  const coverVisible = useCoverVisible("home")
   const definition = home[section]
   const heading = section === "playlist" && profile ? "专属歌单" : definition.heading
   const result = useQuery({
@@ -152,13 +151,7 @@ export function HomeRecommendations({ section, preview }: {
         </div>}
       </div>
       <CatalogState pending={result.isPending} error={result.error} empty={!entries.length} retry={result.refetch}>
-        {preview ? (
-          <ul id={gridId} className={catalogGridClass(definition.kind)}>
-            {visibleEntries.map((entry) => (
-              <li key={entry.id} className="min-w-0"><CatalogCard entry={entry} kind={definition.kind} coverVisible={coverVisible} recommendation /></li>
-            ))}
-          </ul>
-        ) : <CatalogGrid entries={entries} kind={definition.kind} coverSection="home" />}
+        <CatalogGrid id={preview ? gridId : undefined} entries={visibleEntries} kind={definition.kind} coverSection="home" />
       </CatalogState>
     </section>
   )

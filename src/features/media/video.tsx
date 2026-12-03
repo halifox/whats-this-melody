@@ -61,10 +61,10 @@ interface VideoStats {
   shareCount?: number
 }
 
-function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
+function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv"; autoplay: boolean }) {
   const player = usePlayer()
   const ref = useRef<HTMLVideoElement>(null)
-  const restore = useRef({ position: 0, play: true })
+  const restore = useRef({ position: 0, play: autoplay })
   const coverVisible = useCoverVisible("videoDetail")
   const attachVideo = useCallback((video: HTMLVideoElement | null) => {
     ref.current = video
@@ -154,7 +154,7 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
             {date && <time>{typeof date === "number" ? new Date(date).toLocaleDateString("zh-CN") : date}</time>}
             {numbers.map(([value, label]) => typeof value === "number" && <span key={label}>{value.toLocaleString("zh-CN")} {label}</span>)}
           </>} />
-          <CardAction><ResourceActions kind={type} id={id} name={name} inline /></CardAction>
+          <CardAction><ResourceActions kind={type} id={id} name={name} /></CardAction>
         </CardHeader>
         <CardContent className="grid min-w-0 grid-cols-1 gap-3" aria-label="视频播放" aria-busy={stream.isFetching}>
           {currentUrl && (
@@ -219,9 +219,10 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
 }
 
 export function VideoPage() {
-  const [{ id, type }] = useQueryStates({
+  const [{ id, type, autoplay }] = useQueryStates({
     id: parseAsString,
     type: parseAsStringLiteral(["mv", "video"]).withDefault("mv"),
+    autoplay: parseAsStringLiteral(["0", "1"]).withDefault("1"),
   })
-  return id ? <VideoDetail key={`${type}:${id}`} id={id} type={type} /> : redirect("/403")
+  return id ? <VideoDetail key={`${type}:${id}`} id={id} type={type} autoplay={autoplay === "1"} /> : redirect("/403")
 }

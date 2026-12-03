@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from "react"
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query"
 import { ArrowLeft, ListMusic, ListPlus, Plus, Server } from "lucide-react"
 import Link from "next/link"
-import { CatalogState, CatalogTracks, Cover } from "@/features/catalog/catalog-content"
+import { CatalogCard, CatalogState, CatalogTracks, catalogGridClass } from "@/features/catalog/catalog-content"
+import { ResourceActions } from "@/features/catalog/resource-actions"
 import { ResourceHeader } from "@/features/catalog/resource-header"
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty, ComboboxTrigger, ComboboxValue, ComboboxGroup } from "@/components/ui/combobox"
 import { streamingSections } from "./sections"
@@ -157,16 +158,11 @@ function PlaylistCards({ server }: { server: ActiveServer }) {
   const playlists = usePlaylists(server)
   return <CatalogState pending={playlists.isPending} error={playlists.error} retry={playlists.refetch}>
     {!playlists.data?.length ? <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>暂无歌单</EmptyTitle></EmptyHeader></Empty> : (
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+      <ul className={catalogGridClass("playlist")}>
         {playlists.data.map((list) => <li key={list.id} className="min-w-0">
-          <Link href={`/streaming-playlist?${new URLSearchParams({ id: list.id, server: server.id })}`} className="block h-full">
-            <Card size="sm" className="h-full">
-              <CardContent><Cover url={resolveStreamingCollectionArtwork(server.id, list.artwork)} className="aspect-square" /></CardContent>
-              <CardHeader><CardTitle className="truncate" title={list.name}>{list.name}</CardTitle>
-                {list.count !== undefined && <CardDescription>{list.count} 首歌曲</CardDescription>}
-              </CardHeader>
-            </Card>
-          </Link>
+          <CatalogCard kind="playlist" entry={{ id: list.id, name: list.name, trackCount: list.count }}
+            coverUrl={resolveStreamingCollectionArtwork(server.id, list.artwork)}
+            detailHref={`/streaming-playlist?${new URLSearchParams({ id: list.id, server: server.id })}`} />
         </li>)}
       </ul>
     )}
@@ -251,7 +247,7 @@ function PlaylistDetail({ server, id }: { server: ActiveServer; id: string }) {
   return <>
     <ResourceHeader name={list?.name ?? "流媒体歌单"} tracks={query.data} cover={resolveStreamingCollectionArtwork(server.id, list?.artwork)}
       description={list?.description} details={<><span className="wrap-anywhere">{server.name}</span>{query.data && <span>{tracks.length} 首歌曲</span>}</>}
-    />
+      actions={list && <ResourceActions id={id} name={list.name} />} />
     {playlists.error && <div className="flex flex-col items-start gap-2"><ServerError error={playlists.error} /><Button variant="outline" onClick={() => void playlists.refetch()}>重试读取歌单信息</Button></div>}
     {query.error && <div className="flex flex-col items-start gap-2"><ServerError error={query.error} />{query.data && <p role="status">刷新失败，正在显示已读取的歌曲。</p>}<Button variant="outline" onClick={() => void query.refetch()}>重试读取歌曲</Button></div>}
     {(query.data || !query.isError) && <Tracks tracks={tracks} loading={query.isPending} playAllInHeader />}

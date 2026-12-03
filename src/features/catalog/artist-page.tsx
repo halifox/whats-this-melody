@@ -92,7 +92,7 @@ export function ArtistPage({ section = "songs" }: { section?: ArtistTab }) {
           </>}
           actions={<>
             <LibraryResourceAction kind="artists" id={id} subscribed={artist.data?.followed} />
-            <ResourceActions kind="artist" id={id} name={info.name} inline />
+            <ResourceActions kind="artist" id={id} name={info.name} />
           </>} />}
       </CatalogState>
       <CatalogNavigation root="/artist" tabs={artistTabs} query={params} />

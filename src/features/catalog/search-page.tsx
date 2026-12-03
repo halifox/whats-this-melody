@@ -119,7 +119,7 @@ export function SearchPage({ section = "songs" }: { section?: Category }) {
                             : <Cover url={catalogCover(entry)} className="size-8 rounded-sm" />}
                         </ItemMedia>
                         <ItemContent className="min-w-0">
-                          <ItemTitle className="min-w-0"><span className="truncate">{entry.name}</span></ItemTitle>
+                          <ItemTitle className="min-w-0"><span className="line-clamp-2 wrap-anywhere">{entry.name}</span></ItemTitle>
                           <ItemDescription>{description}</ItemDescription>
                         </ItemContent>
                         <ItemActions><ChevronRightIcon aria-hidden /></ItemActions>

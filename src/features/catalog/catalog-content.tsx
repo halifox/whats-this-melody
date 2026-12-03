@@ -1,4 +1,4 @@
-import { AlertCircleIcon, ArrowDownUpIcon, AudioLinesIcon, Disc3Icon, HeadphonesIcon, LocateFixedIcon, PauseIcon, PlayIcon, SearchIcon } from "lucide-react"
+import { AlertCircleIcon, ArrowDownUpIcon, AudioLinesIcon, Disc3Icon, LocateFixedIcon, PlayIcon, SearchIcon } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -8,13 +8,12 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { usePlayer } from "@/features/player/player-context"
@@ -31,8 +30,6 @@ import {
   availableTrackSortFields, createTrackSearch, filterCatalogTracks, formatTrackFileSize,
   sortCatalogTracks, trackListLabel, trackSortFields, type TrackSortField, type TrackSortOrder,
 } from "./catalog-track-list"
-import { ResourceActions } from "./resource-actions"
-import { useResourcePlayback } from "./resource-playback"
 
 export type { CatalogEntry, CatalogKind } from "./catalog-model"
 
@@ -56,7 +53,6 @@ export function ArtistAvatar({ url, className }: { url?: string; className?: str
   )
 }
 
-const countFormat = new Intl.NumberFormat("zh-CN", { notation: "compact" })
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Shanghai" })
 
 export function catalogGridClass(kind: CatalogKind) {
@@ -68,91 +64,76 @@ export function catalogGridClass(kind: CatalogKind) {
 }
 
 export function CatalogCard({
-  entry, kind, coverVisible, detailHref = catalogHref(kind, entry.id), recommendation = false,
+  entry, kind, coverVisible = true, coverUrl = catalogCover(entry), detailHref = catalogHref(kind, entry.id), children,
 }: {
   entry: CatalogEntry
   kind: CatalogKind
-  coverVisible: boolean
+  coverVisible?: boolean
+  coverUrl?: string
   detailHref?: string
-  recommendation?: boolean
+  children?: ReactNode
 }) {
   const byline = entry.artistName || entry.artists?.map(({ name }) => name).filter(Boolean).join(" / ") || entry.artist?.name ||
     entry.creator?.nickname || entry.creator?.name || entry.creator?.userName || entry.dj?.nickname
   const description = entry.description || entry.desc
-  const count = entry.playCount
   const videoDuration = kind === "video" ? entry.duration ?? entry.playTime : undefined
   const trackCount = entry.trackCount ?? entry.size
   const timestamp = kind === "album" && (entry.publishTime || entry.createTime)
   const albumDate = timestamp && Number.isFinite(new Date(timestamp).getTime()) ? dateFormat.format(timestamp) : undefined
+  let target = detailHref
+  if (kind === "video") {
+    const url = new URL(detailHref, "https://music.local")
+    url.searchParams.set("autoplay", "0")
+    target = url.pathname + url.search + url.hash
+  }
   return (
-    <Link href={detailHref} className={cn("block h-full", recommendation && "group/recommendation rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")} aria-label={entry.name}>
+    <Link href={target} className="group/card-link block h-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={entry.name}>
       <Card size="sm" className="h-full">
         {coverVisible && <CardContent>
           {kind === "artist"
-            ? <ArtistAvatar url={catalogCover(entry)}
-              className={recommendation ? "aspect-square size-full h-auto rounded-md" : "mx-auto size-20"} />
-            : <Cover url={catalogCover(entry)} className={kind === "video" ? "aspect-video" : "aspect-square"} />}
+            ? <ArtistAvatar url={coverUrl} className="aspect-square size-full h-auto rounded-md" />
+            : <Cover url={coverUrl} className={kind === "video" ? "aspect-video" : "aspect-square"} />}
         </CardContent>}
-        <CardHeader className={cn(!recommendation && !coverVisible && "pr-16")}>
-          <CardTitle className={recommendation ? "line-clamp-2 wrap-anywhere group-hover/recommendation:underline" : "truncate"}>
+        <CardHeader>
+          <CardTitle className="line-clamp-2 wrap-anywhere group-hover/card-link:underline">
             <span title={entry.name}>{entry.name}</span>
           </CardTitle>
           {byline && <CardDescription className="truncate">{byline}</CardDescription>}
-          {entry.updateFrequency && <CardDescription className="truncate">{entry.updateFrequency}</CardDescription>}
-          {description && <CardDescription className="line-clamp-1" title={description}>{description}</CardDescription>}
-          {(kind === "album" || (recommendation && kind === "playlist")) && (trackCount !== undefined || albumDate) &&
+          {(kind === "album" || kind === "playlist") && (trackCount !== undefined || albumDate) &&
             <CardDescription className="flex flex-wrap gap-x-2">
               {trackCount !== undefined && <span>{trackCount} 首</span>}
               {albumDate && <span>{albumDate}</span>}
             </CardDescription>}
           {kind === "radio" && entry.programCount !== undefined && <CardDescription>{entry.programCount} 期</CardDescription>}
           {videoDuration !== undefined && <CardDescription>时长 {formatTime(videoDuration / 1000)}</CardDescription>}
-          {!recommendation && kind !== "album" && count !== undefined && <CardDescription className="flex items-center gap-1" title={`播放 ${count}`}>
-            <HeadphonesIcon className="size-3" aria-hidden />{countFormat.format(count)} 次播放
-          </CardDescription>}
+          {entry.updateFrequency && <CardDescription className="truncate">{entry.updateFrequency}</CardDescription>}
+          {description && <CardDescription className="line-clamp-1" title={description}>{description}</CardDescription>}
         </CardHeader>
+        {children && <CardContent>{children}</CardContent>}
       </Card>
     </Link>
   )
 }
 
-export function CatalogGrid({
-  entries, kind, coverSection = kind, href, hideCover,
+export function CatalogGrid<Entry extends CatalogEntry>({
+  entries, kind, coverSection = kind, href, hideCover, id,
 }: {
-  entries: CatalogEntry[]
+  entries: Entry[]
   kind: CatalogKind
   coverSection?: CoverSection
-  href?: (entry: CatalogEntry) => string
+  href?: (entry: Entry) => string
   hideCover?: boolean
+  id?: string
 }) {
-  const { loading, play, restoring, isPlaying } = useResourcePlayback(kind)
   const preferredCover = useCoverVisible(coverSection)
   const coverVisible = !(hideCover ?? !preferredCover)
-  const playable = kind === "playlist" || kind === "album" || kind === "radio"
   return (
-    <ul className={catalogGridClass(kind)}>
-      {entries.map((entry) => {
-        const id = String(entry.id)
-        const detailHref = href?.(entry) ?? catalogHref(kind, id)
-        const resourceKind = kind === "video" && new URLSearchParams(detailHref.split("?")[1]).get("type") === "mv" ? "mv" : kind
-        const playing = isPlaying(id)
-        const pending = loading === id
-        const playLabel = playing ? "暂停" : "播放"
-
-        return (
-          <li key={entry.id} className="relative min-w-0">
-            <ResourceActions kind={resourceKind} id={id} name={entry.name} href={detailHref}
-              playLabel={playLabel} onPlay={playable && !pending && !restoring ? () => void play(id) : undefined}>
-              <CatalogCard entry={entry} kind={kind} detailHref={detailHref} coverVisible={coverVisible} />
-              {playable && <Button type="button" variant="secondary" size="icon-xs"
-                className="absolute top-2 right-9 z-10" disabled={pending || restoring} aria-label={`${playLabel} ${entry.name}`}
-                onClick={() => void play(id)}>{pending ? <Spinner /> : playing ? <PauseIcon /> : <PlayIcon />}</Button>}
-              {kind === "video" && <Link href={detailHref} className={buttonVariants({ variant: "secondary", size: "icon-xs", className: "absolute top-2 right-9 z-10" })}
-                aria-label={`播放 ${entry.name}`}><PlayIcon /></Link>}
-            </ResourceActions>
-          </li>
-        )
-      })}
+    <ul id={id} className={catalogGridClass(kind)}>
+      {entries.map((entry) => (
+        <li key={entry.id} className="min-w-0">
+          <CatalogCard entry={entry} kind={kind} detailHref={href?.(entry)} coverVisible={coverVisible} />
+        </li>
+      ))}
     </ul>
   )
 }
