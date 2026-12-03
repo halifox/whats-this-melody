@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "music",
+  "name": "whats-this-melody",
   "main": ".open-next/worker.js",
   "send_metrics": false,
   "compatibility_date": "2026-11-29",
