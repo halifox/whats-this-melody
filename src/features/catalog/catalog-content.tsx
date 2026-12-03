@@ -323,12 +323,18 @@ export function CatalogTracks({
       <div className="flex min-w-0 items-center gap-2">
         {showCover && <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-9 sm:size-10" />}
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <button type="button" aria-label={`播放 ${track.title}`} aria-current={isCurrent || undefined}
-            className="min-h-6 truncate rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-            onClick={onPlay}>
-            {label(track.title) || "未知曲目"}
-            {!hideBracketedContent && !!track.aliases?.length && <span className="ml-2 text-xs text-muted-foreground">({track.aliases.join(" / ")})</span>}
-          </button>
+          <div className="flex min-w-0 items-start gap-1">
+            <button type="button" aria-label={`播放 ${track.title}`} aria-current={isCurrent || undefined}
+              className="min-h-6 min-w-0 truncate rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              onClick={onPlay}>
+              {label(track.title) || "未知曲目"}
+              {!hideBracketedContent && !!track.aliases?.length && <span className="ml-2 text-xs text-muted-foreground">({track.aliases.join(" / ")})</span>}
+            </button>
+            <div className="flex max-w-[calc(100%-2rem)] shrink-0 flex-wrap items-center gap-1 py-0.5 empty:hidden max-sm:gap-x-0.5 max-sm:*:px-0.5">
+              <CatalogTrackTags track={track} />
+              {isMobile && qualityBadge}
+            </div>
+          </div>
           {showSongArtist && !!track.artists.length && <div className="truncate text-xs text-muted-foreground">
             {track.artists.map((artist, artistIndex) => (
               <span key={`${artist.id ?? artist.name}-${artistIndex}`}>
@@ -340,10 +346,6 @@ export function CatalogTracks({
             ))}
           </div>}
           {isMobile && showSongAlbum && track.album && <p className="truncate text-xs text-muted-foreground">{renderAlbum(track)}</p>}
-          <div className="flex min-w-0 flex-wrap items-center gap-1 empty:hidden">
-            {isMobile && qualityBadge}
-            <CatalogTrackTags track={track} />
-          </div>
         </div>
       </div>
     )

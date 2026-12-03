@@ -1,6 +1,41 @@
 import { expect, test } from "@playwright/test"
 import { mountNeteaseFixture } from "./netease-fixture"
 
+for (const width of [360, 1440]) {
+  test(`daily song badges follow the title at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.addInitScript(() => localStorage.setItem("music.library.active", JSON.stringify({
+      mode: "cookie", profile: { id: "1", name: "推荐账号" },
+      cookie: "MUSIC_U=recommendations-test-only;", refreshedAt: Date.now(),
+    })))
+    const song = {
+      id: 900, name: "一首用来验证标题与徽章保持同行的长歌名".repeat(3),
+      mv: 777, fee: 1, originCoverType: 1, dt: 185_000,
+      ar: [{ name: "推荐歌手" }], al: { name: "推荐专辑" },
+    }
+    await mountNeteaseFixture(page, ({ path }) => {
+      if (path.endsWith("/account/get")) return { code: 200, profile: { userId: 1, nickname: "推荐账号" } }
+      if (path.endsWith("/recommend/songs")) return { code: 200, data: { dailySongs: [song] } }
+      return { code: 200, ids: [], playlist: [], data: [] }
+    })
+    await page.goto("/daily-songs")
+
+    const songs = page.getByRole(width < 768 ? "list" : "table", { name: "歌曲", exact: true })
+    const title = songs.getByRole("button", { name: `播放 ${song.name}`, exact: true })
+    await expect(title).toBeVisible()
+    expect(await title.evaluate((button) => button.scrollWidth > button.clientWidth)).toBe(true)
+    const titleBounds = (await title.boundingBox())!
+    const mv = songs.getByRole("link", { name: `观看 ${song.name} 的 MV` })
+    for (const badge of [songs.getByText("原唱", { exact: true }), songs.getByText("VIP", { exact: true }), mv]) {
+      await expect(badge).toBeInViewport()
+      const bounds = (await badge.boundingBox())!
+      expect(bounds.x).toBeGreaterThanOrEqual(titleBounds.x + titleBounds.width)
+      expect(bounds.y + bounds.height / 2).toBeCloseTo(titleBounds.y + titleBounds.height / 2, 0)
+    }
+    await expect(mv).toHaveAttribute("href", "/video?id=777&type=mv")
+  })
+}
+
 test("temporary catalog sorting and fuzzy filtering preserve a row's MV and context actions", async ({ page }) => {
   const first = { id: 11, name: "Night Train (Live)", mv: 777, no: 10, fee: 1, originCoverType: 1, mark: 1048576 }
   const second = { id: 12, name: "Blue Morning", no: 2, fee: 4 }
