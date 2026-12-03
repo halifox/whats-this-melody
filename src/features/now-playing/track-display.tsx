@@ -12,9 +12,9 @@ const CoverMotion = lazy(() => import("@/features/cover-motion").then((module) =
 export function Artwork({ track, className = "", motion = false }: { track?: PlayerTrack; className?: string; motion?: boolean }) {
   const cover = track?.source === "streaming" ? resolveStreamingArtwork(track) : track?.cover;
   return (
-    <Avatar className={cn("aspect-square overflow-hidden rounded-lg after:rounded-[inherit]", className)}>
-      <AvatarImage className="absolute inset-0 rounded-[inherit]" src={cover} alt="" referrerPolicy="no-referrer" />
-      <AvatarFallback className="absolute inset-0 rounded-[inherit]"><Music2 aria-hidden="true" /></AvatarFallback>
+    <Avatar className={cn("aspect-square overflow-hidden rounded-md", className)}>
+      <AvatarImage className="absolute inset-0" src={cover} alt="" referrerPolicy="no-referrer" />
+      <AvatarFallback className="absolute inset-0"><Music2 aria-hidden="true" /></AvatarFallback>
       {motion && <Suspense fallback={null}><CoverMotion track={track} enabled /></Suspense>}
     </Avatar>
   );

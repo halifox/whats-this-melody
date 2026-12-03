@@ -197,7 +197,7 @@ export function CommentPage() {
     <div className="grid min-w-0 grid-cols-1 gap-7">
       <Card>
         <CardHeader className="flex flex-wrap items-center gap-4">
-          {track.data?.cover && <img width={80} height={80} className="size-20 shrink-0 object-cover" alt="" src={track.data.cover} />}
+          {track.data?.cover && <img width={80} height={80} className="size-20 shrink-0 rounded-lg object-cover" alt="" src={track.data.cover} />}
           <div className="grid min-w-0 grid-cols-1 flex-1 basis-40 gap-1">
             <PageHeader title={track.data?.title || `${resourceTitles[type]}评论`}
               description={track.data?.artists.map((artist) => artist.name).join(" / ")} />

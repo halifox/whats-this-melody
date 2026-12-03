@@ -39,7 +39,7 @@ export type { CatalogEntry, CatalogKind } from "./catalog-model"
 export function Cover({ url, className }: { url?: string; className?: string }) {
   const [failedUrl, setFailedUrl] = useState<string>()
   return (
-    <div className={cn("grid shrink-0 place-items-center overflow-hidden bg-muted text-muted-foreground", className)}>
+    <div className={cn("grid shrink-0 place-items-center overflow-hidden rounded-md bg-muted text-muted-foreground", className)}>
       {url && failedUrl !== url
         ? <img alt="" src={url} className="size-full object-cover" loading="lazy" decoding="async" onError={() => setFailedUrl(url)} />
         : <Disc3Icon className="size-1/3 opacity-40" aria-hidden />}
@@ -49,7 +49,7 @@ export function Cover({ url, className }: { url?: string; className?: string }) 
 
 export function ArtistAvatar({ url, className }: { url?: string; className?: string }) {
   return (
-    <Avatar className={className}>
+    <Avatar className={cn("rounded-lg", className)}>
       <AvatarImage src={url} alt="" loading="lazy" />
       <AvatarFallback><AudioLinesIcon aria-hidden /></AvatarFallback>
     </Avatar>
@@ -103,7 +103,7 @@ export function CatalogGrid({
                 {coverVisible && <CardContent>
                   {kind === "artist"
                     ? <ArtistAvatar url={catalogCover(entry)} className="mx-auto size-20" />
-                    : <Cover url={catalogCover(entry)} className={cn("rounded-md", kind === "video" ? "aspect-video" : "aspect-square")} />}
+                    : <Cover url={catalogCover(entry)} className={kind === "video" ? "aspect-video" : "aspect-square"} />}
                 </CardContent>}
                 <CardHeader className={cn(!coverVisible && "pr-16")}>
                   <CardTitle className="truncate">
@@ -302,7 +302,7 @@ export function CatalogTracks({
       : <SongActions track={track} {...options} onPlay={onPlay} />)
     const trackName = (
       <div className="flex min-w-0 items-center gap-2">
-        {showCover && <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-9 rounded-lg sm:size-10" />}
+        {showCover && <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-9 sm:size-10" />}
         <div className="grid min-w-0 flex-1 gap-0.5">
           <button type="button" aria-label={`播放 ${track.title}`} aria-current={isCurrent || undefined}
             className="min-h-6 truncate rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring"

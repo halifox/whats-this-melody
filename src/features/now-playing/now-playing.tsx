@@ -420,8 +420,8 @@ export function NowPlaying() {
         }}>
         {showTrack && <section className="flex min-w-0 flex-col items-center gap-4 lg:gap-6" aria-label="歌曲信息">
           {coverVisible && playerType !== "fullscreen" && (
-            <div className={cn("w-full max-w-56 lg:max-w-md", playerType === "record" && "rounded-full bg-foreground p-4 sm:p-8")}>
-              <Artwork track={current} motion={dynamicCover && playerType === "cover"} className={cn("size-full h-auto", playerType === "record" && "rounded-full")} />
+            <div className={cn("w-full max-w-56 lg:max-w-md", playerType === "record" && "rounded-2xl bg-foreground p-4 sm:p-8")}>
+              <Artwork track={current} motion={dynamicCover && playerType === "cover"} className="size-full h-auto rounded-xl" />
             </div>
           )}
           <div className="flex w-full min-w-0 flex-col gap-1 text-center">

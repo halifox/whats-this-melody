@@ -156,7 +156,7 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
         </CardHeader>
         <CardContent className="grid min-w-0 grid-cols-1 gap-3" aria-label="视频播放" aria-busy={stream.isFetching}>
           {currentUrl && (
-            <video key={currentUrl} ref={attachVideo} controls playsInline className="aspect-video max-h-[70vh] w-full bg-muted"
+            <video key={currentUrl} ref={attachVideo} controls playsInline className="aspect-video max-h-[70vh] w-full rounded-lg bg-muted"
               aria-label={name} src={currentUrl} poster={coverVisible ? secureMediaUrl(metadata.cover || metadata.coverUrl) : undefined}
               onPlay={() => player.pause()}
               onError={() => setFailedUrl(currentUrl)}

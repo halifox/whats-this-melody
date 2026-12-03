@@ -125,7 +125,7 @@ export function PersonalFmPage() {
       ) : (
         <Card className="max-w-3xl">
           <CardContent className="flex flex-wrap items-center gap-5">
-            {showCover && <div className="grid size-32 shrink-0 place-items-center overflow-hidden bg-muted sm:size-48">
+            {showCover && <div className="grid size-32 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted sm:size-48">
               {current?.cover ? <img width={192} height={192} decoding="async" className="size-full object-cover" alt="" src={current.cover} /> : <Radio className="size-12 text-muted-foreground" />}
             </div>}
             {current && <div className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">

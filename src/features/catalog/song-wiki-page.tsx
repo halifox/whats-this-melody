@@ -63,7 +63,7 @@ function SheetImage({ image, name, page }: { image: string; name: string; page: 
   const [failed, setFailed] = useState(false)
   if (failed) return <CatalogState error={new Error(`乐谱第 ${page} 页图片加载失败`)} retry={() => setFailed(false)}>{null}</CatalogState>
   return <a href={image} target="_blank" rel="noreferrer" className="block">
-    <img src={image} alt={`${name}第 ${page} 页`} className="w-full" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+    <img src={image} alt={`${name}第 ${page} 页`} className="w-full rounded-lg" loading="lazy" decoding="async" onError={() => setFailed(true)} />
   </a>
 }
 

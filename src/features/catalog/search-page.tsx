@@ -115,8 +115,8 @@ export function SearchPage({ section = "songs" }: { section?: Category }) {
                       <Item variant="muted" size="sm" render={<Link href={catalogHref(kind, entry.id)} />}>
                         <ItemMedia>
                           {kind === "artist"
-                            ? <ArtistAvatar url={catalogCover(entry)} />
-                            : <Cover url={catalogCover(entry)} className="size-8 rounded-md" />}
+                            ? <ArtistAvatar url={catalogCover(entry)} className="rounded-sm" />
+                            : <Cover url={catalogCover(entry)} className="size-8 rounded-sm" />}
                         </ItemMedia>
                         <ItemContent className="min-w-0">
                           <ItemTitle className="min-w-0"><span className="truncate">{entry.name}</span></ItemTitle>
