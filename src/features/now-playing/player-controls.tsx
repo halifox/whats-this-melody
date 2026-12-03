@@ -182,11 +182,28 @@ export function QualitySelector() {
       updatePreferences({ songLevel: level });
       void reload();
     }}>
-      <SelectTrigger className="max-w-28" size="sm" aria-label="播放音质" title="播放音质"><SelectValue className="truncate" /></SelectTrigger>
-      <SelectContent alignItemWithTrigger={false}>
+      <SelectTrigger
+        className="min-w-0 min-h-7 py-1 data-[size=sm]:h-auto"
+        size="sm"
+        aria-label="播放音质"
+        title="播放音质"
+      >
+        <SelectValue className="min-w-0 whitespace-normal wrap-break-word" />
+      </SelectTrigger>
+      <SelectContent align="end" className="w-max max-w-(--available-width)" alignItemWithTrigger={false}>
         <SelectGroup>{choices.map(({ value, label }) => {
           const size = quality.data?.data?.[qualityKeys[value]]?.size;
-          return <SelectItem key={value} value={value} label={label}>{label}{size ? <span className="ml-auto text-xs text-muted-foreground">{(size / 1048576).toFixed(1)} MB</span> : null}</SelectItem>;
+          return (
+            <SelectItem
+              key={value}
+              value={value}
+              label={label}
+              className="[&>span:first-child]:min-w-0 [&>span:first-child]:shrink"
+            >
+              <span className="min-w-0 whitespace-normal wrap-break-word">{label}</span>
+              {size ? <span className="ml-auto shrink-0 pl-1 text-xs text-muted-foreground tabular-nums">{(size / 1048576).toFixed(1)} MB</span> : null}
+            </SelectItem>
+          );
         })}</SelectGroup>
       </SelectContent>
     </Select>
