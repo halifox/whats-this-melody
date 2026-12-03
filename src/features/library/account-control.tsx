@@ -4,7 +4,7 @@ import { neteaseAxios as axios } from "@/lib/browser-http"
 import { useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { Album, ChevronDown, Heart, ListMusic, LogOut, Mic2, Plus, Trash2, UserRound } from "lucide-react"
+import { Album, ChevronDown, EllipsisVertical, Heart, ListMusic, LogOut, Mic2, Plus, Trash2, UserRound } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Spinner } from "@/components/ui/spinner"
@@ -13,6 +13,7 @@ import { SidebarMenuButton } from "@/components/ui/sidebar"
 import { Badge } from "@/components/ui/badge"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useLibrary } from "./library-context"
+import { useIsMobile } from "@/hooks/use-mobile"
 
 function SavedAccountMenu({ currentId }: { currentId?: string }) {
   const { accounts, switchAccount, removeAccount } = useLibrary()
@@ -38,6 +39,8 @@ function SavedAccountMenu({ currentId }: { currentId?: string }) {
 
 export function AccountControl({ sidebar = false, onNavigate }: { sidebar?: boolean; onNavigate?: () => void }) {
   const { profile, mode, accounts, isRestoring, openLogin, logout, showNotice } = useLibrary()
+  const isMobile = useIsMobile()
+  const menuSide = sidebar ? (isMobile ? "top" : "right") : "bottom"
   const [confirm, setConfirm] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const profileQuery = useQuery({
@@ -73,7 +76,7 @@ export function AccountControl({ sidebar = false, onNavigate }: { sidebar?: bool
   </Button>
   if (!profile) return <DropdownMenu>
     <DropdownMenuTrigger render={trigger} disabled={isRestoring}><UserRound data-icon="inline-start" /><span className={sidebar ? "group-data-[collapsible=icon]:hidden" : undefined}>登录</span>{!sidebar && <ChevronDown data-icon="inline-end" />}</DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="w-56">
+    <DropdownMenuContent side={menuSide} align="end" className="w-56">
       <DropdownMenuGroup>
         <DropdownMenuItem onClick={() => { onNavigate?.(); openLogin() }}><Plus />使用新账号登录</DropdownMenuItem>
       </DropdownMenuGroup>
@@ -86,14 +89,17 @@ export function AccountControl({ sidebar = false, onNavigate }: { sidebar?: bool
     <>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger render={trigger}>
-          <Avatar size="sm">
+          <Avatar size={sidebar ? "default" : "sm"}>
             <AvatarImage src={profile.avatar} alt="" />
             <AvatarFallback>{Array.from(profile.name)[0]}</AvatarFallback>
           </Avatar>
-          <span className={sidebar ? "truncate group-data-[collapsible=icon]:hidden" : "hidden truncate sm:inline"}>{profile.name}</span>
-          {!sidebar && <ChevronDown data-icon="inline-end" />}
+          {sidebar ? <div className="grid min-w-0 flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
+            <span className="truncate font-medium">{profile.name}</span>
+            <span className="truncate text-xs text-muted-foreground">{mode === "uid" ? "UID 登录 · " : "UID "}{profile.id}</span>
+          </div> : <span className="hidden truncate sm:inline">{profile.name}</span>}
+          {sidebar ? <EllipsisVertical className="ml-auto group-data-[collapsible=icon]:hidden" aria-hidden="true" /> : <ChevronDown data-icon="inline-end" />}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuContent side={menuSide} align="end" className="w-60">
           <DropdownMenuGroup>
             <DropdownMenuLabel className="flex flex-col gap-1">
               <span className="truncate">{profile.name}</span>

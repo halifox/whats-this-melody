@@ -405,3 +405,43 @@ test('signed-in sidebar footer keeps account identity, navigation and add-accoun
   await expect(page.getByRole('dialog', { name: '添加账号', exact: true })).toBeVisible()
   await expect(drawer).toHaveCount(0)
 })
+
+for (const width of [390, 1440]) {
+  test(`inset shell keeps toolbar, scroll region and player in one panel at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/settings/playback')
+    const panel = page.locator('[data-slot="sidebar-inset"]')
+    await expect(page.getByRole('main')).toHaveCount(1)
+    await expect(panel.locator(':scope > header')).toBeVisible()
+    await expect(panel.locator(':scope > #main-content')).toBeVisible()
+    await expect(panel.getByRole('contentinfo', { name: '播放器' })).toBeInViewport()
+    const layout = await panel.evaluate((element) => {
+      const rect = element.getBoundingClientRect()
+      return {
+        top: rect.top, bottom: innerHeight - rect.bottom,
+        radius: Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
+        sibling: element.previousElementSibling?.getAttribute('data-variant'),
+      }
+    })
+    if (width >= 768) {
+      expect(layout.sibling).toBe('inset')
+      expect(layout.top).toBeGreaterThanOrEqual(8)
+      expect(layout.bottom).toBeGreaterThanOrEqual(8)
+      expect(layout.radius).toBeGreaterThan(0)
+      await page.getByRole('button', { name: '收起侧边栏' }).click()
+      await expect(page.getByRole('button', { name: '展开侧边栏' })).toBeVisible()
+      await expect(panel.getByRole('contentinfo', { name: '播放器' })).toBeInViewport()
+    } else {
+      expect(layout.top).toBe(0)
+      expect(layout.bottom).toBe(0)
+      await page.getByRole('button', { name: '打开导航' }).click()
+      await expect(page.getByRole('dialog', { name: '音乐导航' })).toBeVisible()
+      await page.keyboard.press('Escape')
+    }
+    const scroll = page.locator('#main-content')
+    await scroll.evaluate((element) => element.scrollTo(0, element.scrollHeight))
+    await expect.poll(() => scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+    await expect(panel.locator(':scope > header')).toBeInViewport()
+    await expect(panel.getByRole('contentinfo', { name: '播放器' })).toBeInViewport()
+  })
+}

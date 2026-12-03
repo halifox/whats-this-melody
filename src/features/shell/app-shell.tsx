@@ -179,7 +179,7 @@ function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
 function MusicSidebar() {
   const { isMobile } = useSidebar()
   if (isMobile) return null
-  return <Sidebar collapsible="icon" variant="floating"><SidebarNavigation /></Sidebar>
+  return <Sidebar collapsible="icon" variant="inset"><SidebarNavigation /></Sidebar>
 }
 
 function Toolbar({ timer }: { timer: ReactNode }) {
@@ -240,7 +240,7 @@ export function AppShell({ children, timer }: { children: ReactNode; timer: Reac
   const { sidebarCollapsed, routeAnimation } = usePreferences()
   const pathname = usePathname()
   const search = useSearchParams().toString()
-  const scroll = useRef<HTMLElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
   const params = new URLSearchParams(search)
   // Filter, sort and settings-location changes retain the user's reading position.
   const pageIdentity = `${pathname}:${params.get("id") ?? ""}:${pathname.startsWith("/search") ? params.get("keyword") ?? "" : ""}`
@@ -258,13 +258,13 @@ export function AppShell({ children, timer }: { children: ReactNode; timer: Reac
         scroll.current.scrollTo({ top: 0 })
       }} />} className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50">跳至主内容</Button>
       <MusicSidebar />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         <Toolbar timer={timer} />
-        <SidebarInset id="main-content" ref={scroll} tabIndex={-1} className="min-h-0 min-w-0 overflow-y-auto overscroll-contain">
+        <div id="main-content" ref={scroll} tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
           <div key={pathname} className="music-page mx-auto w-full max-w-screen-2xl px-4 py-6 lg:px-10 lg:py-8" data-motion={routeAnimation}>{children}</div>
-        </SidebarInset>
+        </div>
         <PlayerBar />
-      </div>
+      </SidebarInset>
     </SidebarProvider>
   )
 }

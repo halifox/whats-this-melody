@@ -129,7 +129,7 @@ test('fullscreen player preserves route, view identity, scroll and focus; direct
     localStorage.setItem('music.playback.v1', JSON.stringify({ queue: [], history, index: -1, position: 0 }))
   })
   await page.goto('/history?source=return-test')
-  const main = page.getByRole('main')
+  const main = page.locator('#main-content')
   await expect(main.getByRole('listitem')).toHaveCount(50)
   await main.evaluate((element) => { Reflect.set(element, 'viewIdentity', 'preserved'); element.scrollTop = 320 })
   const scroll = await main.evaluate((element) => element.scrollTop)

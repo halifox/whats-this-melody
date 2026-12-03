@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => { await mountNeteaseFixture(page) })
 
 test('volume has a name on the actual slider and descriptions reach controls', async ({ page }) => {
   await page.goto('/settings/playback')
-  const volume = page.getByRole('main').getByRole('slider', { name: '音量', exact: true })
+  const volume = page.locator('#main-content').getByRole('slider', { name: '音量', exact: true })
   await expect(volume).toHaveAttribute('aria-labelledby', /.+/)
   await volume.focus()
   await expect(volume).toBeFocused()
