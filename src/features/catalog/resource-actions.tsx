@@ -48,6 +48,10 @@ export function ResourceActions({
   const canShare = !local && (/^[1-9]\d*$/.test(String(id)) ||
     kind === "video" && /^[A-Za-z\d_-]{4,64}$/.test(String(id)))
   const share = () => void copyResource(resourceShareUrl(kind, id, shareUrlFormat), "已复制分享链接")
+  const copyItems = <>
+    <DropdownMenuItem onClick={() => void copyResource(name, "已复制名称")}><Copy />复制名称</DropdownMenuItem>
+    <DropdownMenuItem onClick={() => void copyResource(String(id), "已复制 ID")}><Copy />复制 ID</DropdownMenuItem>
+  </>
   if (inline) {
     if (!canShare) return null
     return <DropdownMenu>
@@ -61,6 +65,8 @@ export function ResourceActions({
             <ExternalLink />在网易云音乐打开
           </DropdownMenuItem>
         </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>{copyItems}</DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   }
@@ -83,8 +89,7 @@ export function ResourceActions({
             <DropdownMenuSeparator />
           </>}
           <DropdownMenuGroup>
-            <DropdownMenuItem onClick={() => void copyResource(name, "已复制名称")}><Copy />复制名称</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void copyResource(String(id), "已复制 ID")}><Copy />复制 ID</DropdownMenuItem>
+            {copyItems}
             {canShare && <DropdownMenuItem onClick={share}><Link2 />复制分享链接</DropdownMenuItem>}
           </DropdownMenuGroup>
         </DropdownMenuContent>

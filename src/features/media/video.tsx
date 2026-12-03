@@ -8,11 +8,12 @@ import { redirect } from "next/navigation"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { AlertCircle, MessageCircle } from "lucide-react"
 import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert"
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ResourceActions } from "@/features/catalog/resource-actions"
 import { useCoverVisible } from "@/features/settings/preferences"
 import { usePlayer } from "@/features/player/player-context"
 import { neteaseAxios as axios } from "@/lib/browser-http"
@@ -153,6 +154,7 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
             {date && <time>{typeof date === "number" ? new Date(date).toLocaleDateString("zh-CN") : date}</time>}
             {numbers.map(([value, label]) => typeof value === "number" && <span key={label}>{value.toLocaleString("zh-CN")} {label}</span>)}
           </>} />
+          <CardAction><ResourceActions kind={type} id={id} name={name} inline /></CardAction>
         </CardHeader>
         <CardContent className="grid min-w-0 grid-cols-1 gap-3" aria-label="视频播放" aria-busy={stream.isFetching}>
           {currentUrl && (

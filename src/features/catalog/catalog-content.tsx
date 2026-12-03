@@ -59,6 +59,63 @@ export function ArtistAvatar({ url, className }: { url?: string; className?: str
 const countFormat = new Intl.NumberFormat("zh-CN", { notation: "compact" })
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Shanghai" })
 
+export function catalogGridClass(kind: CatalogKind) {
+  return cn(
+    "grid gap-3",
+    kind === "video" ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" :
+      "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6",
+  )
+}
+
+export function CatalogCard({
+  entry, kind, coverVisible, detailHref = catalogHref(kind, entry.id), recommendation = false,
+}: {
+  entry: CatalogEntry
+  kind: CatalogKind
+  coverVisible: boolean
+  detailHref?: string
+  recommendation?: boolean
+}) {
+  const byline = entry.artistName || entry.artists?.map(({ name }) => name).filter(Boolean).join(" / ") || entry.artist?.name ||
+    entry.creator?.nickname || entry.creator?.name || entry.creator?.userName || entry.dj?.nickname
+  const description = entry.description || entry.desc
+  const count = entry.playCount
+  const videoDuration = kind === "video" ? entry.duration ?? entry.playTime : undefined
+  const trackCount = entry.trackCount ?? entry.size
+  const timestamp = kind === "album" && (entry.publishTime || entry.createTime)
+  const albumDate = timestamp && Number.isFinite(new Date(timestamp).getTime()) ? dateFormat.format(timestamp) : undefined
+  return (
+    <Link href={detailHref} className={cn("block h-full", recommendation && "group/recommendation rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")} aria-label={entry.name}>
+      <Card size="sm" className="h-full">
+        {coverVisible && <CardContent>
+          {kind === "artist"
+            ? <ArtistAvatar url={catalogCover(entry)}
+              className={recommendation ? "aspect-square size-full h-auto rounded-md" : "mx-auto size-20"} />
+            : <Cover url={catalogCover(entry)} className={kind === "video" ? "aspect-video" : "aspect-square"} />}
+        </CardContent>}
+        <CardHeader className={cn(!recommendation && !coverVisible && "pr-16")}>
+          <CardTitle className={recommendation ? "line-clamp-2 wrap-anywhere group-hover/recommendation:underline" : "truncate"}>
+            <span title={entry.name}>{entry.name}</span>
+          </CardTitle>
+          {byline && <CardDescription className="truncate">{byline}</CardDescription>}
+          {entry.updateFrequency && <CardDescription className="truncate">{entry.updateFrequency}</CardDescription>}
+          {description && <CardDescription className="line-clamp-1" title={description}>{description}</CardDescription>}
+          {(kind === "album" || (recommendation && kind === "playlist")) && (trackCount !== undefined || albumDate) &&
+            <CardDescription className="flex flex-wrap gap-x-2">
+              {trackCount !== undefined && <span>{trackCount} 首</span>}
+              {albumDate && <span>{albumDate}</span>}
+            </CardDescription>}
+          {kind === "radio" && entry.programCount !== undefined && <CardDescription>{entry.programCount} 期</CardDescription>}
+          {videoDuration !== undefined && <CardDescription>时长 {formatTime(videoDuration / 1000)}</CardDescription>}
+          {!recommendation && kind !== "album" && count !== undefined && <CardDescription className="flex items-center gap-1" title={`播放 ${count}`}>
+            <HeadphonesIcon className="size-3" aria-hidden />{countFormat.format(count)} 次播放
+          </CardDescription>}
+        </CardHeader>
+      </Card>
+    </Link>
+  )
+}
+
 export function CatalogGrid({
   entries, kind, coverSection = kind, href, hideCover,
 }: {
@@ -73,23 +130,11 @@ export function CatalogGrid({
   const coverVisible = !(hideCover ?? !preferredCover)
   const playable = kind === "playlist" || kind === "album" || kind === "radio"
   return (
-    <ul className={cn(
-      "grid gap-3",
-      kind === "video" ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" :
-        "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6",
-    )}>
+    <ul className={catalogGridClass(kind)}>
       {entries.map((entry) => {
         const id = String(entry.id)
         const detailHref = href?.(entry) ?? catalogHref(kind, id)
         const resourceKind = kind === "video" && new URLSearchParams(detailHref.split("?")[1]).get("type") === "mv" ? "mv" : kind
-        const byline = entry.artistName || entry.artists?.map(({ name }) => name).filter(Boolean).join(" / ") || entry.artist?.name ||
-          entry.creator?.nickname || entry.creator?.name || entry.creator?.userName || entry.dj?.nickname
-        const description = entry.description || entry.desc
-        const count = entry.playCount
-        const videoDuration = kind === "video" ? entry.duration ?? entry.playTime : undefined
-        const trackCount = entry.trackCount ?? entry.size
-        const timestamp = entry.publishTime || entry.createTime
-        const albumDate = timestamp && Number.isFinite(new Date(timestamp).getTime()) ? dateFormat.format(timestamp) : undefined
         const playing = isPlaying(id)
         const pending = loading === id
         const playLabel = playing ? "暂停" : "播放"
@@ -98,38 +143,12 @@ export function CatalogGrid({
           <li key={entry.id} className="relative min-w-0">
             <ResourceActions kind={resourceKind} id={id} name={entry.name} href={detailHref}
               playLabel={playLabel} onPlay={playable && !pending && !restoring ? () => void play(id) : undefined}>
-            <Link href={detailHref} className="block h-full" aria-label={entry.name}>
-              <Card size="sm" className="h-full">
-                {coverVisible && <CardContent>
-                  {kind === "artist"
-                    ? <ArtistAvatar url={catalogCover(entry)} className="mx-auto size-20" />
-                    : <Cover url={catalogCover(entry)} className={kind === "video" ? "aspect-video" : "aspect-square"} />}
-                </CardContent>}
-                <CardHeader className={cn(!coverVisible && "pr-16")}>
-                  <CardTitle className="truncate">
-                    <span title={entry.name}>{entry.name}</span>
-                  </CardTitle>
-                  {byline && <CardDescription className="truncate">{byline}</CardDescription>}
-                  {entry.updateFrequency && <CardDescription className="truncate">{entry.updateFrequency}</CardDescription>}
-                  {description && <CardDescription className="line-clamp-1" title={description}>{description}</CardDescription>}
-                  {kind === "album" && (trackCount !== undefined || albumDate) &&
-                    <CardDescription className="flex flex-wrap gap-x-2">
-                      {trackCount !== undefined && <span>{trackCount} 首</span>}
-                      {albumDate && <span>{albumDate}</span>}
-                    </CardDescription>}
-                  {kind === "radio" && entry.programCount !== undefined && <CardDescription>{entry.programCount} 期</CardDescription>}
-                  {videoDuration !== undefined && <CardDescription>时长 {formatTime(videoDuration / 1000)}</CardDescription>}
-                  {kind !== "album" && count !== undefined && <CardDescription className="flex items-center gap-1" title={`播放 ${count}`}>
-                    <HeadphonesIcon className="size-3" aria-hidden />{countFormat.format(count)} 次播放
-                  </CardDescription>}
-                </CardHeader>
-              </Card>
-            </Link>
-            {playable && <Button type="button" variant="secondary" size="icon-xs"
-              className="absolute top-2 right-9 z-10" disabled={pending || restoring} aria-label={`${playLabel} ${entry.name}`}
-              onClick={() => void play(id)}>{pending ? <Spinner /> : playing ? <PauseIcon /> : <PlayIcon />}</Button>}
-            {kind === "video" && <Link href={detailHref} className={buttonVariants({ variant: "secondary", size: "icon-xs", className: "absolute top-2 right-9 z-10" })}
-              aria-label={`播放 ${entry.name}`}><PlayIcon /></Link>}
+              <CatalogCard entry={entry} kind={kind} detailHref={detailHref} coverVisible={coverVisible} />
+              {playable && <Button type="button" variant="secondary" size="icon-xs"
+                className="absolute top-2 right-9 z-10" disabled={pending || restoring} aria-label={`${playLabel} ${entry.name}`}
+                onClick={() => void play(id)}>{pending ? <Spinner /> : playing ? <PauseIcon /> : <PlayIcon />}</Button>}
+              {kind === "video" && <Link href={detailHref} className={buttonVariants({ variant: "secondary", size: "icon-xs", className: "absolute top-2 right-9 z-10" })}
+                aria-label={`播放 ${entry.name}`}><PlayIcon /></Link>}
             </ResourceActions>
           </li>
         )

@@ -425,12 +425,18 @@ for (const width of [390, 1440]) {
       mode: 'cookie', profile: { id: '1', name: '推荐账号' },
       cookie: 'MUSIC_U=recommendations-test-only;', refreshedAt: Date.now(),
     })))
-    const entries = Array.from({ length: 7 }, (_, index) => ({ id: index + 100, name: `推荐样例 ${index + 1}` }))
+    const entries = Array.from({ length: 12 }, (_, index) => ({
+      id: index + 100, name: `推荐样例 ${index + 1}`, trackCount: 80, playCount: 15_000,
+    }))
     await mountNeteaseFixture(page, ({ path, data }) => {
       switch (path) {
         case '/xeapi/w/nuser/account/get': return { code: 200, profile: { userId: 1, nickname: '推荐账号' } }
         case '/xeapi/personalized/playlist': return { code: 200, result: entries }
-        case '/xeapi/v6/playlist/detail': return { code: 200, playlist: { id: data.id, name: '雷达样例' } }
+        case '/xeapi/v6/playlist/detail': {
+          const entry = entries.find(({ id }) => String(id) === data.id)
+          const tracks = entry ? [{ id: 901, name: '歌单歌曲样例' }] : []
+          return { code: 200, playlist: { id: data.id, name: entry?.name ?? '雷达样例', trackCount: tracks.length, tracks } }
+        }
         case '/xeapi/artist/top': return { code: 200, artists: entries }
         case '/xeapi/mv/all': return { code: 200, data: entries }
         case '/xeapi/djradio/recommend/v1': return { code: 200, djRadios: entries }
@@ -444,12 +450,49 @@ for (const width of [390, 1440]) {
     for (const name of ['专属歌单', '雷达歌单', '歌手推荐', '推荐 MV', '推荐播客', '新碟上架']) {
       const section = content.getByRole('region', { name, exact: true })
       const cards = section.getByRole('list').getByRole('listitem')
-      await expect(cards).toHaveCount(entries.length)
+      const capacity = name === '推荐 MV' ? (width === 390 ? 2 : 8) : (width === 390 ? 4 : 10)
+      await expect(cards).toHaveCount(Math.min(capacity, name === '雷达歌单' ? 7 : entries.length))
       const rows = await cards.evaluateAll((items) => new Set(items.map((item) => item.getBoundingClientRect().top)).size)
-      expect(rows).toBeGreaterThan(1)
+      expect(rows).toBeLessThanOrEqual(2)
       expect(await section.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
     }
     await expect(content.getByRole('heading', { name: '我的音乐', exact: true })).toHaveCount(0)
+
+    const playlists = content.getByRole('region', { name: '专属歌单', exact: true })
+    const browse = playlists.getByRole('link', { name: '浏览歌单广场' })
+    await expect(browse).toHaveAttribute('href', '/discover/playlists')
+    const firstCard = playlists.getByRole('listitem').first()
+    await expect(firstCard.getByRole('link')).toHaveCount(1)
+    await expect(firstCard.getByRole('button')).toHaveCount(0)
+    await expect(firstCard.getByText('80 首', { exact: true })).toBeVisible()
+
+    const artist = content.getByRole('region', { name: '歌手推荐', exact: true }).getByRole('listitem').first()
+    const coverSize = (element: Element) => [element.clientWidth, element.clientHeight]
+    const playlistCoverSize = await firstCard.locator('[data-slot="card-content"] > div').evaluate(coverSize)
+    expect(await artist.locator('[data-slot="avatar"]').evaluate(coverSize)).toEqual(playlistCoverSize)
+
+    await playlists.getByRole('button', { name: '展开专属歌单' }).click()
+    await expect(playlists.getByRole('button', { name: '收起专属歌单' })).toHaveAttribute('aria-expanded', 'true')
+    await expect(playlists.getByRole('listitem')).toHaveCount(entries.length)
+    const last = entries[entries.length - 1]
+    const lastCard = playlists.getByRole('link', { name: last.name, exact: true })
+    await lastCard.scrollIntoViewIfNeeded()
+    const previousTop = await content.evaluate((element) => element.scrollTop)
+    expect(previousTop).toBeGreaterThan(0)
+    await lastCard.click()
+    await expect(content.getByRole('heading', { name: last.name, level: 1 })).toBeVisible()
+    await expect(content.getByRole('button', { name: '播放全部' })).toBeVisible()
+    await content.getByRole('button', { name: '更多操作' }).click()
+    await expect(page.getByRole('menuitem', { name: '复制分享链接' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: '复制 ID' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    if (width === 390) await page.goBack()
+    else await page.getByRole('button', { name: '返回', exact: true }).click()
+    await expect(lastCard).toBeInViewport()
+    await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBeCloseTo(previousTop, 0)
+    await playlists.getByRole('button', { name: '收起专属歌单' }).click()
+    await expect(lastCard).toHaveCount(0)
+
     const drawer = page.getByRole('dialog', { name: '音乐导航' })
     if (width === 390) await page.getByRole('button', { name: '打开导航' }).click()
     const daily = page.getByRole('navigation', { name: '音乐导航' }).getByRole('link', { name: '每日推荐', exact: true })

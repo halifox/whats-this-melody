@@ -18,6 +18,7 @@ import { PlayerBar } from "@/features/now-playing/player-bar"
 import { updatePreferences, usePreferences, type SidebarItem } from "@/features/settings/preferences"
 import { useStreamingEnabled } from "@/features/streaming/servers"
 import { SiteSearch } from "./site-search"
+import { usePageScroll } from "./use-page-scroll"
 import "./shell.css"
 
 type NavItem = { label: string; path: string; icon: LucideIcon; preference?: SidebarItem; enabled?: boolean }
@@ -243,14 +244,11 @@ export function AppShell({ children, timer }: { children: ReactNode; timer: Reac
   const { sidebarCollapsed, routeAnimation } = usePreferences()
   const pathname = usePathname()
   const search = useSearchParams().toString()
-  const scroll = useRef<HTMLDivElement>(null)
   const params = new URLSearchParams(search)
   // Filter, sort and settings-location changes retain the user's reading position.
   const pageIdentity = `${pathname}:${params.get("id") ?? ""}:${pathname.startsWith("/search") ? params.get("keyword") ?? "" : ""}`
 
-  useEffect(() => {
-    scroll.current?.scrollTo({ top: 0 })
-  }, [pageIdentity])
+  const { scroll, rememberScroll } = usePageScroll(pathname, pageIdentity)
 
   return (
     <SidebarProvider open={!sidebarCollapsed} onOpenChange={(open) => updatePreferences({ sidebarCollapsed: !open })} className="h-dvh min-h-0 overflow-hidden">
@@ -263,7 +261,8 @@ export function AppShell({ children, timer }: { children: ReactNode; timer: Reac
       <MusicSidebar />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         <Toolbar timer={timer} />
-        <div id="main-content" ref={scroll} tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+        <div id="main-content" ref={scroll} tabIndex={-1} onScroll={rememberScroll} onClickCapture={rememberScroll}
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
           <div key={pathname} className="music-page mx-auto w-full max-w-screen-2xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8" data-motion={routeAnimation}>{children}</div>
         </div>
         <PlayerBar />
