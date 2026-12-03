@@ -7,11 +7,11 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { ArrowLeft, ListMusic, ListPlus, Plus, RefreshCw, Server } from "lucide-react"
 import Link from "next/link"
 import { CatalogState, CatalogTracks, Cover } from "@/features/catalog/catalog-content"
-import { ResourceHeader } from "@/features/catalog/resource-header"
+import { RefreshResourceButton, ResourceHeader } from "@/features/catalog/resource-header"
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty, ComboboxTrigger, ComboboxValue, ComboboxGroup } from "@/components/ui/combobox"
 import { streamingSections } from "./sections"
 import { CategoryNavigation } from "@/features/shell/category-navigation"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -102,8 +102,8 @@ function GroupedTracks({ tracks, section, loading }: {
           </Combobox>
         </Field>
       </FieldGroup>
-      <Card className="min-w-0">
-        <CardHeader>
+      <Card className="min-w-0 gap-3">
+        <CardHeader className="flex flex-wrap items-baseline justify-between gap-2">
           <CardTitle><h2 className="wrap-anywhere">{selected.name}</h2></CardTitle>
           <CardDescription>{selected.tracks.length} 首</CardDescription>
         </CardHeader>
@@ -196,33 +196,35 @@ export function StreamingLibrary({ section }: { section: Section }) {
     <section aria-labelledby="streaming-title" className="flex min-w-0 flex-col gap-5">
       <PageHeader id="streaming-title" title="流媒体" />
       <CategoryNavigation label="流媒体分类" sections={Object.entries(sections).map(([key, label]) => ({ label, href: `/streaming/${key}`, active: section === key }))} />
-      <Card>
-        <CardHeader>
-          <CardTitle>服务器</CardTitle>
-          {active && <CardDescription>{serverLabels[active.type]}{section !== "playlists" && query.data ? ` · ${tracks.length} 首歌曲` : ""}</CardDescription>}
+      <Card className="gap-3">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+            <CardTitle><h2>服务器</h2></CardTitle>
+            {active && <CardDescription>{serverLabels[active.type]}{section !== "playlists" && query.data ? ` · ${tracks.length} 首歌曲` : ""}</CardDescription>}
+          </div>
+          <CardAction className="flex min-w-0 max-w-full flex-wrap items-center gap-2 self-auto">
+            {!!servers.length && (
+              <FieldGroup className="w-40 max-w-full">
+                <Field data-disabled={connection.isPending}>
+                  <FieldLabel htmlFor="streaming-server-select" className="sr-only">选择服务器</FieldLabel>
+                  <Select value={active?.id ?? null} disabled={connection.isPending} onValueChange={(id) => { if (id && id !== active?.id) connection.mutate(id) }}>
+                    <SelectTrigger id="streaming-server-select" className="w-full">
+                      <SelectValue className="truncate" placeholder="选择服务器">{active?.name}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>{servers.map(({ id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}</SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </FieldGroup>
+            )}
+            {active && <Button variant="outline" size="icon-sm" aria-label="刷新流媒体" title="刷新流媒体" onClick={refresh}><RefreshCw /></Button>}
+            {active && <Button variant="outline" size="sm" onClick={() => setEditor("active")}>编辑服务器</Button>}
+            <Button variant={servers.length ? "ghost" : "default"} size="sm" onClick={() => setEditor("new")}><Plus data-icon="inline-start" />添加服务器</Button>
+            {active && <Button variant="ghost" size="sm" disabled={connection.isPending} onClick={() => connection.mutate(null)}>断开连接</Button>}
+          </CardAction>
         </CardHeader>
         {connection.error && <CardContent><ServerError error={connection.error} /></CardContent>}
-        <CardFooter className="flex-wrap gap-2">
-          <Button variant="outline" size="icon" aria-label="刷新流媒体" disabled={!active} onClick={refresh}><RefreshCw /></Button>
-          {!!servers.length && (
-            <FieldGroup className="w-40 max-w-full">
-              <Field data-disabled={connection.isPending}>
-                <FieldLabel htmlFor="streaming-server-select" className="sr-only">选择服务器</FieldLabel>
-                <Select value={active?.id ?? null} disabled={connection.isPending} onValueChange={(id) => { if (id && id !== active?.id) connection.mutate(id) }}>
-                  <SelectTrigger id="streaming-server-select" className="w-full">
-                    <SelectValue className="truncate" placeholder="选择服务器">{active?.name}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>{servers.map(({ id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}</SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-            </FieldGroup>
-          )}
-          {active && <Button variant="outline" onClick={() => setEditor("active")}>编辑服务器</Button>}
-          <Button variant="ghost" onClick={() => setEditor("new")}><Plus data-icon="inline-start" />添加服务器</Button>
-          {active && <Button variant="ghost" disabled={connection.isPending} onClick={() => connection.mutate(null)}>断开连接</Button>}
-        </CardFooter>
       </Card>
       {!active ? (
         <Empty>
@@ -230,7 +232,6 @@ export function StreamingLibrary({ section }: { section: Section }) {
             <EmptyMedia variant="icon"><Server /></EmptyMedia>
             <EmptyTitle>{servers.length ? "请选择一个服务器连接。" : "连接你的流媒体服务器后即可浏览音乐库。"}</EmptyTitle>
           </EmptyHeader>
-          {!servers.length && <EmptyContent><Button onClick={() => setEditor("new")}>开始流媒体连接</Button></EmptyContent>}
         </Empty>
       ) : section === "playlists" ? <PlaylistCards server={active} /> : (
         <>
@@ -257,7 +258,8 @@ function PlaylistDetail({ server, id }: { server: ActiveServer; id: string }) {
   return <>
     <ResourceHeader name={list?.name ?? "流媒体歌单"} tracks={query.data} cover={resolveStreamingCollectionArtwork(server.id, list?.artwork)}
       description={list?.description} details={<><span className="wrap-anywhere">{server.name}</span>{query.data && <span>{tracks.length} 首歌曲</span>}</>}
-      actions={<Button variant="outline" disabled={query.isFetching || playlists.isFetching} onClick={() => { void query.refetch(); void playlists.refetch() }}><RefreshCw data-icon="inline-start" />刷新歌单</Button>} />
+      headerAction={<RefreshResourceButton label="刷新歌单" refreshing={query.isFetching || playlists.isFetching}
+        refresh={() => { void query.refetch(); void playlists.refetch() }} />} />
     {playlists.error && <div className="flex flex-col items-start gap-2"><ServerError error={playlists.error} /><Button variant="outline" onClick={() => void playlists.refetch()}>重试读取歌单信息</Button></div>}
     {query.error && <div className="flex flex-col items-start gap-2"><ServerError error={query.error} />{query.data && <p role="status">刷新失败，正在显示已读取的歌曲。</p>}<Button variant="outline" onClick={() => void query.refetch()}>重试读取歌曲</Button></div>}
     {(query.data || !query.isError) && <Tracks tracks={tracks} loading={query.isPending} playAllInHeader />}

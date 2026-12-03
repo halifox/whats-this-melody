@@ -8,7 +8,7 @@ import { redirect } from "next/navigation"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { AlertCircle, MessageCircle } from "lucide-react"
 import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert"
-import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardHeader } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -181,37 +181,37 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
               void stream.refetch()
             }}>重新加载</Button></AlertAction>
           </Alert>}
+          <div role="group" aria-label="视频操作" className="flex min-w-0 flex-wrap items-center gap-2">
+            {resolution && resolutions.length > 1 && (
+              <FieldGroup className="w-24">
+                <Field>
+                  <FieldLabel className="sr-only" htmlFor="video-resolution">视频清晰度</FieldLabel>
+                  <Select value={String(resolution)} onValueChange={(value) => {
+                    if (!value) return
+                    if (ref.current) {
+                      setRetainedUrl(ref.current.getAttribute("src") || undefined)
+                    }
+                    setFailedUrl(undefined)
+                    setSelected(Number(value))
+                  }}>
+                    <SelectTrigger id="video-resolution" aria-busy={stream.isFetching}><SelectValue>{resolution}p</SelectValue></SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>{resolutions.map((item) => <SelectItem value={String(item)} key={item}>{item}p</SelectItem>)}</SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </FieldGroup>
+            )}
+            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/comment?${new URLSearchParams({ id, type: String(commentsType) })}`}>
+              <MessageCircle data-icon="inline-start" />全部评论
+            </Link>
+          </div>
           <MediaStatus pending={stats.isPending} error={stats.error} retry={() => { void stats.refetch() }} />
           {(metadata.description || metadata.desc) && <p className="whitespace-pre-wrap text-sm text-muted-foreground [overflow-wrap:anywhere]">{metadata.description || metadata.desc}</p>}
           {!!tags.length && <div className="flex flex-wrap gap-2">{tags.map((tag) => (
             <Badge className="max-w-full whitespace-normal [overflow-wrap:anywhere]" key={tag} variant="secondary">{tag}</Badge>
           ))}</div>}
         </CardContent>
-        <CardFooter className="flex-wrap gap-3">
-          {resolution && resolutions.length > 1 && (
-            <FieldGroup className="w-24">
-              <Field>
-                <FieldLabel className="sr-only" htmlFor="video-resolution">视频清晰度</FieldLabel>
-                <Select value={String(resolution)} onValueChange={(value) => {
-                  if (!value) return
-                  if (ref.current) {
-                    setRetainedUrl(ref.current.getAttribute("src") || undefined)
-                  }
-                  setFailedUrl(undefined)
-                  setSelected(Number(value))
-                }}>
-                  <SelectTrigger id="video-resolution" aria-busy={stream.isFetching}><SelectValue>{resolution}p</SelectValue></SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>{resolutions.map((item) => <SelectItem value={String(item)} key={item}>{item}p</SelectItem>)}</SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-            </FieldGroup>
-          )}
-          <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/comment?${new URLSearchParams({ id, type: String(commentsType) })}`}>
-            <MessageCircle data-icon="inline-start" />全部评论
-          </Link>
-        </CardFooter>
       </Card>}
       <CommentPanel id={id} type={commentsType} video showAvatars={coverVisible} />
     </div>

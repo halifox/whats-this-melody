@@ -4,8 +4,8 @@ import type { PlayerTrack } from "@/features/player/engine/player"
 import { type ReactNode } from "react"
 import { Heart, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import { CatalogState, CatalogTracks } from "@/features/catalog/catalog-content"
 import { SongActions } from "@/features/song-actions"
@@ -43,18 +43,24 @@ function LibrarySongRowActions({ track, onPlay, onRemove, onMatch, onDislike }: 
 
 export function LibrarySongList({ tracks = [], pending, refreshing, error, refresh, commands, onRemove, onMatch, onDislike, showFileSize }: SongListProps) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>歌曲</CardTitle>
-        <CardDescription>{tracks.length} 首</CardDescription>
-        {(commands || refresh) && <div className="flex flex-wrap items-center gap-2">
+    <Card className="gap-3">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <CardTitle><h2>歌曲</h2></CardTitle>
+          {!pending && <CardDescription>{tracks.length} 首</CardDescription>}
+        </div>
+        {(commands || refresh) && <CardAction className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 self-auto">
           {commands}
-          {refresh && <Button aria-label={refreshing ? "正在刷新歌曲" : "刷新"} disabled={refreshing} variant="outline" size="icon-sm" onClick={() => void refresh()}>{refreshing ? <Spinner /> : <RefreshCw />}</Button>}
-        </div>}
+          {refresh && <Button aria-label={refreshing ? "正在刷新歌曲" : "刷新"} title="刷新歌曲" disabled={refreshing}
+            variant="outline" size="icon-sm" onClick={() => void refresh()}>{refreshing ? <Spinner /> : <RefreshCw />}</Button>}
+        </CardAction>}
       </CardHeader>
-      <CardContent>
-        {refreshing && !pending && <div role="status" className="flex items-center gap-2"><Spinner />正在刷新歌曲…</div>}
-        {error && tracks.length > 0 && <Alert variant="destructive"><AlertDescription>{error.message}<Button variant="outline" onClick={() => void refresh?.()}>重试</Button></AlertDescription></Alert>}
+      <CardContent className="flex min-w-0 flex-col gap-3">
+        {refreshing && !pending && <span role="status" className="sr-only">正在刷新歌曲…</span>}
+        {error && tracks.length > 0 && <Alert variant="destructive">
+          <AlertDescription className="wrap-anywhere">{error.message}</AlertDescription>
+          {refresh && <AlertAction><Button variant="outline" size="sm" onClick={() => void refresh()}>重试</Button></AlertAction>}
+        </Alert>}
         <CatalogState pending={pending} error={tracks.length ? undefined : error} empty={tracks.length === 0} retry={refresh}>
           <CatalogTracks tracks={tracks} filterable showFileSize={showFileSize} onRemoveFromPlaylist={onRemove}
             songActionOptions={() => ({ onMatchCloudTrack: onMatch, onDislike })}

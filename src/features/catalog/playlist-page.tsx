@@ -89,12 +89,12 @@ function OnlinePlaylistPage({ id }: { id: string }) {
             {playlistPageElements.tags && info.tags && <ResourceTags tags={info.tags} />}
           </>}
           tracks={tracks}
+          headerAction={<RefreshResourceButton refreshing={playlist.isFetching || songs.isFetching} refresh={playlist.refetch} />}
           actions={<>
             <EnqueuePlaylistButton tracks={tracks} />
             <PlaylistLibraryActions playlistId={id} ownerId={owner == null ? undefined : String(owner)} subscribed={info.subscribed}
               name={info.name} description={info.description} tags={info.tags} privacy={info.privacy} />
             {canEdit && tracks.length > 1 && <PlaylistSortButton playlistId={id} tracks={tracks} />}
-            <RefreshResourceButton refreshing={playlist.isFetching || songs.isFetching} refresh={playlist.refetch} />
             <ResourceActions kind="playlist" id={id} name={info.name} inline />
           </>}
         />}

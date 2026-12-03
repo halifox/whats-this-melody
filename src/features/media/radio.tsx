@@ -7,7 +7,7 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, AudioLines, ListPlus, Play, RefreshCw } from "lucide-react"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -247,12 +247,25 @@ function RadioDetail({ id }: { id: string }) {
       <MediaStatus pending={detail.isPending} error={detail.error} retry={() => { void detail.refetch() }} />
       {station && (
         <Card>
-          <CardHeader className="flex flex-wrap gap-5">
-            {coverVisible && (station.picUrl || station.coverUrl) && <img width={128} height={128} className="aspect-square w-24 max-w-full shrink-0 rounded-md h-auto object-cover sm:w-32" src={secureMediaUrl(station.picUrl || station.coverUrl)} alt="" />}
-            <div className="grid min-w-0 grid-cols-1 flex-1 basis-40 content-start gap-2">
+          <CardHeader className="flex items-start gap-2 sm:gap-4">
+            {coverVisible && (station.picUrl || station.coverUrl) && <img width={128} height={128} className="aspect-square h-auto w-20 shrink-0 rounded-md object-cover sm:w-32" src={secureMediaUrl(station.picUrl || station.coverUrl)} alt="" />}
+            <div className="grid min-w-0 grid-cols-1 flex-1 content-start gap-1">
               <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{station.name}</h1>
               <CardDescription className="[overflow-wrap:anywhere]">{[station.dj?.nickname, station.category, station.subCount !== undefined ? `${count.format(station.subCount)} 人订阅` : undefined, station.programCount !== undefined ? `${station.programCount} 期节目` : undefined].filter(Boolean).join(" · ")}</CardDescription>
             </div>
+            <CardAction>
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" aria-label="刷新" title="刷新播客" disabled={detail.isFetching || programs.isFetching} />}>
+                  {detail.isFetching || programs.isFetching ? <Spinner /> : <RefreshCw />}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem onClick={() => { void refresh(false) }}>刷新播客</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => { void refresh(true) }}>刷新缓存</DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </CardAction>
           </CardHeader>
           {(station.desc || playingAll.error) && <CardContent className="grid min-w-0 grid-cols-1 gap-3">
             {station.desc && <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{station.desc}</p>}
@@ -265,17 +278,6 @@ function RadioDetail({ id }: { id: string }) {
             </Button>
             <LibraryResourceAction kind="radios" id={station.id} subscribed={station.subed ?? detail.data?.subed} />
             <ResourceActions kind="radio" id={id} name={station.name} inline />
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" disabled={detail.isFetching || programs.isFetching} />}>
-                <RefreshCw data-icon="inline-start" />刷新
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={() => { void refresh(false) }}>刷新播客</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => { void refresh(true) }}>刷新缓存</DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </CardFooter>
         </Card>
       )}

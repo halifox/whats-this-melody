@@ -72,9 +72,9 @@ export function AlbumPage() {
             {playlistPageElements.tags && tags && <ResourceTags tags={tags} />}
           </>}
           tracks={tracks}
+          headerAction={<RefreshResourceButton refreshing={album.isFetching || dynamic.isFetching} refresh={refresh} />}
           actions={<>
             <LibraryResourceAction kind="albums" id={id} subscribed={dynamic.data?.isSub} />
-            <RefreshResourceButton refreshing={album.isFetching || dynamic.isFetching} refresh={refresh} />
             <ResourceActions kind="album" id={id} name={info.name} inline />
           </>}
         />}

@@ -1,9 +1,8 @@
 'use client'
 
 import { useState } from "react"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { CatalogGrid, CatalogState, CatalogNavigation } from "@/features/catalog/catalog-content"
 import { useCoverVisible } from "@/features/settings/preferences"
@@ -45,8 +44,11 @@ export function LibraryPage({ kind }: { kind: LibraryKind }) {
       </ToggleGroup>
       {canManageLibrary && <CreatePlaylistButton />}
     </div>}
-    {collection.isFetching && !collection.isPending && <div role="status" className="flex items-center gap-2"><Spinner />正在刷新收藏…</div>}
-    {collection.error && collection.data && <Alert variant="destructive"><AlertDescription>{collection.error.message}<Button variant="outline" onClick={() => void collection.refetch()}>重试</Button></AlertDescription></Alert>}
+    {collection.isFetching && !collection.isPending && <div role="status" className="sr-only">正在刷新收藏…</div>}
+    {collection.error && collection.data && <Alert variant="destructive">
+      <AlertDescription className="wrap-anywhere">{collection.error.message}</AlertDescription>
+      <AlertAction><Button variant="outline" size="sm" onClick={() => void collection.refetch()}>重试</Button></AlertAction>
+    </Alert>}
     <CatalogState pending={collection.isPending} error={collection.data ? undefined : collection.error} empty={entries.length === 0} retry={collection.refetch}>
       <CatalogGrid entries={entries.map((item) => ({ ...item, cover: item.image, artistName: item.detail }))}
         hideCover={!showCover}

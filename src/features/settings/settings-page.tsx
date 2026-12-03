@@ -479,12 +479,14 @@ export function SettingsPage({ section = 'general' }: { section?: SettingsSectio
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <PageHeader title="设置" actions={<SettingsSearch />} />
-      <CategoryNavigation label="设置分类" sections={settingTabs.map(([value, label]) => ({
-        label, href: `/settings/${value}`, active: section === value,
-      }))} />
-      <Separator />
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-3">
+        <PageHeader title="设置" actions={<SettingsSearch />} />
+        <CategoryNavigation label="设置分类" sections={settingTabs.map(([value, label]) => ({
+          label, href: `/settings/${value}`, active: section === value,
+        }))} />
+        <Separator />
+      </div>
       <div className="flex flex-col gap-4">
         {sections[section]}
       </div>

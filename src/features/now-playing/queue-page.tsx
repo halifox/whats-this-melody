@@ -133,10 +133,8 @@ export function QueuePage({ inSheet = false }: { inSheet?: boolean }) {
   const count = `${queue.length} 首歌曲`;
 
   return <section aria-labelledby={inSheet ? undefined : titleId} className={cn("flex min-w-0 flex-col gap-5 pb-8", inSheet && "min-h-0 flex-1 gap-1 pb-0")}>
-    {inSheet ? <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-      <p className="text-sm text-muted-foreground">{count}</p>
-      <div className="flex flex-wrap gap-2">{actions}</div>
-    </div> : <PageHeader id={titleId} title="播放队列" description={count} actions={actions} />}
+    {inSheet ? <div className="flex flex-wrap items-center gap-2 px-4 py-2">{actions}</div>
+      : <PageHeader id={titleId} title="播放队列" description={count} actions={actions} />}
     <p id={instructionsId} className="sr-only">拖动手柄调整顺序，按 Escape 取消；也可使用上移和下移按钮。</p>
     <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
     <div ref={inSheet ? viewport : undefined} className={cn(inSheet && "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4")}>

@@ -24,9 +24,12 @@ export function QueueLink() {
     </SheetTrigger>
     <SheetContent side={isMobile ? "bottom" : "right"} showCloseButton={false}
       className="gap-0 data-[side=bottom]:h-[min(82dvh,42rem)] data-[side=bottom]:rounded-t-2xl data-[side=bottom]:pb-[env(safe-area-inset-bottom)] data-[side=right]:w-full data-[side=right]:max-w-lg">
-      <SheetHeader className="flex-row items-center justify-between gap-3">
-        <SheetTitle>播放队列</SheetTitle>
-        <SheetClose render={<Button variant="ghost" size="icon" />} aria-label="关闭播放队列"><X /></SheetClose>
+      <SheetHeader className="flex-row items-center justify-between gap-2 py-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <SheetTitle>播放队列</SheetTitle>
+          <span className="text-sm text-muted-foreground">{queue.length} 首歌曲</span>
+        </div>
+        <SheetClose render={<Button variant="ghost" size="icon-sm" />} aria-label="关闭播放队列"><X /></SheetClose>
       </SheetHeader>
       <Separator />
       <Suspense fallback={<Skeleton role="status" aria-label="正在加载播放队列" className="mx-4 h-20" />}>

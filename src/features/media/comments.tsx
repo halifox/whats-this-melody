@@ -134,10 +134,10 @@ function AccountCommentPanel({ id, type, video = false, showAvatars = true }: Co
   const total = comments.data?.pages[0]?.totalCount
   return (
     <Card>
-      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle><h2 className="flex items-center gap-2">评论 {total !== undefined && <Badge variant="secondary">{total.toLocaleString("zh-CN")}</Badge>}</h2></CardTitle>
-        <div className="flex flex-wrap items-center gap-2">
-          <ToggleGroup aria-label="评论排序" value={[String(sort)]} onValueChange={(values) => { if (values[0]) setSort(Number(values[0]) as CommentSort) }}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <ToggleGroup aria-label="评论排序" size="sm" spacing={1} value={[String(sort)]} onValueChange={(values) => { if (values[0]) setSort(Number(values[0]) as CommentSort) }}>
             {!video && <ToggleGroupItem value="1">推荐</ToggleGroupItem>}
             <ToggleGroupItem value="2">最热</ToggleGroupItem>
             <ToggleGroupItem value="3">最新</ToggleGroupItem>

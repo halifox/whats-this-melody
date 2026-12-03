@@ -60,10 +60,9 @@ export function DailySongsPage() {
   }
 
   const updated = daily.data ? new Date(daily.data.updatedAt) : undefined
-  return <LibraryAccess title="每日推荐">
-    <p className="text-sm text-muted-foreground">{updated
-      ? <>更新于 <time dateTime={updated.toISOString()}>{updated.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</time></>
-      : "每日 6:00 更新"}</p>
+  return <LibraryAccess title="每日推荐" description={updated
+    ? <span>更新于 <time dateTime={updated.toISOString()}>{updated.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</time></span>
+    : "每日 6:00 更新"}>
     <LibrarySongList tracks={daily.data?.tracks} pending={daily.isPending} refreshing={daily.isFetching} error={daily.error} refresh={daily.refetch} onDislike={dislike} />
   </LibraryAccess>
 }

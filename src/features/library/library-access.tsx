@@ -9,12 +9,15 @@ import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/comp
 import { CatalogState } from "@/features/catalog/catalog-content"
 import { useLibrary } from "./library-context"
 
-export function LibraryAccess({ title, publicOnly, children }: { title: string; publicOnly?: boolean; children: ReactNode }) {
+export function LibraryAccess({ title, description, publicOnly, children }: {
+  title: string; description?: ReactNode; publicOnly?: boolean; children: ReactNode
+}) {
   const { profile, mode, isRestoring, openLogin } = useLibrary()
+  const canView = profile && (publicOnly || mode !== "uid")
 
-  return <section className="flex flex-col gap-6">
-    <PageHeader title={title} />
-    {isRestoring ? <CatalogState pending>{null}</CatalogState> : profile && (publicOnly || mode !== "uid") ? children : (
+  return <section className="flex min-w-0 flex-col gap-4">
+    <PageHeader title={title} description={!isRestoring && canView ? description : undefined} />
+    {isRestoring ? <CatalogState pending>{null}</CatalogState> : canView ? children : (
       <Card>
         <CardContent>
           <Empty>

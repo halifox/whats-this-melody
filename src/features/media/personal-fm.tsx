@@ -111,9 +111,9 @@ export function PersonalFmPage() {
   const current = player.mode === "fm" ? player.current : undefined
   const active = player.status === "playing" || player.status === "loading"
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-4">
       <PageHeader title="私人 FM" />
-      {fm.busy && <p role="status">正在更新私人 FM</p>}
+      {fm.busy && <p role="status" className="sr-only">正在更新私人 FM</p>}
       {isRestoring ? <MediaStatus pending /> : !canManageLibrary ? (
         <Empty>
           <EmptyHeader>
@@ -124,23 +124,23 @@ export function PersonalFmPage() {
         </Empty>
       ) : (
         <Card className="max-w-3xl">
-          <CardContent className="flex flex-wrap items-center gap-5">
-            {showCover && <div className="grid size-32 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted sm:size-48">
-              {current?.cover ? <img width={192} height={192} decoding="async" className="size-full object-cover" alt="" src={current.cover} /> : <Radio className="size-12 text-muted-foreground" />}
+          {current && <CardContent className="flex min-w-0 items-center gap-3 sm:gap-5">
+            {showCover && <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted sm:size-48">
+              {current.cover ? <img width={192} height={192} decoding="async" className="size-full object-cover" alt="" src={current.cover} /> : <Radio className="size-1/3 text-muted-foreground" />}
             </div>}
-            {current && <div className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
+            <div className="min-w-0 flex-1 wrap-anywhere">
               <CardTitle className="[overflow-wrap:anywhere]"><h2>{current.title}</h2></CardTitle>
               <CardDescription>{current.artists.map((artist) => artist.name).join(" / ")}</CardDescription>
               {current.album?.name && <CardDescription>{current.album.name}</CardDescription>}
-            </div>}
-          </CardContent>
+            </div>
+          </CardContent>}
           {(fm.error || (current && player.status === "error")) && (
             <CardContent className="grid min-w-0 grid-cols-1 gap-2">
               <MediaStatus pending={fm.busy} error={fm.error} />
               {current && player.status === "error" && <MediaStatus error={new Error(player.error)} />}
             </CardContent>
           )}
-          <CardFooter className="flex-wrap gap-2">
+          <CardFooter className={current || fm.error ? "flex-wrap gap-2" : "flex-wrap gap-2 border-t-0 bg-transparent pt-0"}>
             <Button disabled={fm.busy} onClick={() => current ? player.toggle() : fm.refresh()}>
               {fm.busy ? <Spinner data-icon="inline-start" /> : current && active ? <Pause data-icon="inline-start" /> : <Play data-icon="inline-start" />}{current && active ? "暂停" : current ? "播放" : "开始收听"}
             </Button>

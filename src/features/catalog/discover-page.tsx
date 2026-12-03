@@ -52,7 +52,7 @@ function Filter({
   return (
     <Combobox items={options} value={options.find((option) => option.value === value) ?? null}
       itemToStringLabel={(item) => item.label} onValueChange={(next) => { if (next) onChange(next.value) }}>
-      <ComboboxInput aria-label={label} placeholder={label} />
+      <ComboboxInput className="w-40 min-w-0 max-w-full" aria-label={label} placeholder={label} />
       <ComboboxContent><ComboboxEmpty>没有匹配的选项</ComboboxEmpty><ComboboxList>
         {(item: { value: string; label: string }) => <ComboboxGroup key={item.value}><ComboboxItem value={item}>{item.label}</ComboboxItem></ComboboxGroup>}
       </ComboboxList></ComboboxContent>
@@ -73,7 +73,7 @@ function PlaylistCategoryFilter({ groups, value, onChange }: {
   return (
     <Combobox items={groups} value={selected ?? null} itemToStringLabel={(item) => item.name}
       itemToStringValue={(item) => item.name} onValueChange={(next) => { if (next) onChange(next.name) }}>
-      <ComboboxInput aria-label="歌单分类" placeholder="歌单分类" />
+      <ComboboxInput className="w-40 min-w-0 max-w-full" aria-label="歌单分类" placeholder="歌单分类" />
       <ComboboxContent>
         <ComboboxEmpty>没有匹配的选项</ComboboxEmpty>
         <ComboboxList>
@@ -143,7 +143,7 @@ function DiscoverPlaylists() {
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <PlaylistCategoryFilter groups={groups} value={category} onChange={(value) => void setFilters({ cat: value, hq })} />
         <Button variant={highQuality ? "default" : "outline"} aria-pressed={highQuality}
           onClick={() => void setFilters({ cat: "全部", hq: highQuality ? "false" : "true" })}>精品歌单</Button>
@@ -247,7 +247,7 @@ function DiscoverArtists() {
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Filter label="歌手地区和类型" value={String(typeIndex)}
           options={artistTypes.map(({ label }, index) => ({ label, value: String(index) }))}
           onChange={(next) => void setFilters({ initial, type: Number(next) })} />
@@ -296,12 +296,12 @@ function DiscoverNewMusic() {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <ToggleGroup aria-label="新音乐类型" variant="outline" value={[type]}
+        <ToggleGroup aria-label="新音乐类型" variant="outline" size="sm" className="max-w-full flex-wrap" value={[type]}
           onValueChange={([next]) => { if (next === "0" || next === "1") void setFilters({ type: next, area: region }) }}>
           <ToggleGroupItem value="0">新碟上架</ToggleGroupItem>
           <ToggleGroupItem value="1">新歌速递</ToggleGroupItem>
         </ToggleGroup>
-        <ToggleGroup aria-label="地区" variant="outline" value={[String(region)]}
+        <ToggleGroup aria-label="地区" variant="outline" size="sm" className="max-w-full flex-wrap" value={[String(region)]}
           onValueChange={([next]) => { if (next !== undefined) void setFilters({ type, area: Number(next) }) }}>
           {newRegions.map(({ name }, index) => <ToggleGroupItem key={name} value={String(index)}>{name}</ToggleGroupItem>)}
         </ToggleGroup>
@@ -324,9 +324,11 @@ export function DiscoverPage({ section = "playlists" }: { section?: keyof typeof
   const View = views[section]
 
   return (
-    <section className="flex flex-col gap-5">
-      <PageHeader title="发现音乐" />
-      <CatalogNavigation root="/discover" tabs={tabs} />
+    <section className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-col gap-3">
+        <PageHeader title="发现音乐" />
+        <CatalogNavigation root="/discover" tabs={tabs} />
+      </div>
       <View />
     </section>
   )

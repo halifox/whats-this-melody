@@ -378,8 +378,8 @@ export function CatalogTracks({
   })
 
   return (
-    <div ref={listRef} className="flex flex-col gap-3">
-      <div ref={toolbarRef} tabIndex={-1} role="toolbar" aria-label="歌曲列表操作" className="flex flex-wrap items-center justify-between gap-2 py-1">
+    <div ref={listRef} className="flex min-w-0 flex-col gap-3">
+      <div ref={toolbarRef} tabIndex={-1} role="toolbar" aria-label="歌曲列表操作" className="flex min-w-0 flex-wrap items-center gap-2 py-1">
         <div className="flex flex-wrap items-center gap-2 empty:hidden">
           {showPlayAll && (!playAllInHeader || keyword || activeField !== "default") &&
             <Button disabled={!first} onClick={() => { if (first) void play(first, visible) }}>
@@ -387,9 +387,10 @@ export function CatalogTracks({
             </Button>}
           {first && showSongOperations && first.source !== "streaming" && <BatchSongActions tracks={visible} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 empty:hidden sm:ml-auto sm:w-auto">
+        <div className={cn("ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden",
+          filterable && "flex-1 basis-52 sm:flex-none")}>
           {filterable && (
-            <InputGroup className="min-w-36 flex-1 sm:w-48">
+            <InputGroup className="min-w-24 flex-1 sm:w-48">
               <InputGroupAddon><SearchIcon /></InputGroupAddon>
               <InputGroupInput type="search" aria-label="筛选当前列表"
                 placeholder="筛选当前列表" value={search} onChange={(event) => updateSearch(event.currentTarget.value)} />
