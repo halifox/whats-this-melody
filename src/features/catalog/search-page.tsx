@@ -70,6 +70,7 @@ export function SearchPage({ section = "songs" }: { section?: Category }) {
   const matches = useQuery({
     queryKey: ["netease", "search-multimatch", keyword, account, mode],
     enabled: Boolean(keyword) && category === "songs",
+    retry: false,
     queryFn: async ({ signal }) => {
       const { data: response } = await axios.get<{ result?: { artist?: CatalogEntry[]; album?: CatalogEntry[] } }>(
         "/search/multimatch",
@@ -90,15 +91,16 @@ export function SearchPage({ section = "songs" }: { section?: Category }) {
   const total = pages[0]?.result?.[selected.count]
 
   const related = category === "songs" ? matches.data ?? [] : []
+  const pending = results.isPending || (category === "songs" && matches.isPending)
 
   return (
     <section className="flex flex-col gap-5">
-      <PageHeader title={`搜索「${keyword}」`} description={typeof total === "number" ? `共 ${total.toLocaleString()} 个结果` : undefined} />
+      <PageHeader title={`搜索「${keyword}」`} description={<span className="min-h-5">{typeof total === "number" && `共 ${total.toLocaleString()} 个结果`}</span>} />
       <CatalogNavigation root="/search" tabs={tabs} active={category} query={searchParams} />
       <div className={cn("grid items-start gap-5", related.length > 0 && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <CatalogState pending={results.isPending} error={results.isError && !pages.length ? results.error : null} empty={!tracks.length && !entries.length} retry={results.refetch}>
+          <CatalogState pending={pending} error={results.isError && !pages.length ? results.error : null} empty={!tracks.length && !entries.length} retry={results.refetch}>
             {"kind" in selected
               ? <CatalogGrid entries={entries} kind={selected.kind} />
               : <CatalogTracks tracks={tracks} />}

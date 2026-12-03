@@ -109,7 +109,7 @@ function SheetPreview({ sheet }: { sheet: Sheet }) {
 
 export function SongWikiPage() {
   const [id] = useQueryState("id", parseAsString)
-  const { profile, mode, canManageLibrary } = useLibrary()
+  const { profile, mode, canManageLibrary, isRestoring } = useLibrary()
   const { play } = usePlayer()
 
   const details = useQuery({
@@ -177,6 +177,8 @@ export function SongWikiPage() {
   ].filter(({ value }) => value)
 
   if (!id) return <CatalogState empty>{null}</CatalogState>
+  const storyReady = !isRestoring && (!canManageLibrary || !story.isPending || story.isFetched)
+  const showSections = storyReady && (!details.isPending || details.isFetched) && (!summary.isPending || summary.isFetched)
   return (
     <section className="flex flex-col gap-6">
       {!track && <PageHeader title="歌曲百科" />}
@@ -193,7 +195,7 @@ export function SongWikiPage() {
           actions={<><Button onClick={() => void play(track)}><PlayIcon data-icon="inline-start" />播放</Button><SongActions track={track} /></>}
         />}
       </CatalogState>
-      <>
+      {showSections && <>
         <div className="grid items-start gap-4 xl:grid-cols-[repeat(2,minmax(0,1fr))]">
           {canManageLibrary && (
             <Card>
@@ -266,17 +268,17 @@ export function SongWikiPage() {
             </Card>
           )}
         </div>
-      </>
-      {similarIds.length > 0 && (
-        <Card>
-          <CardHeader><CardTitle><h2>相似歌曲</h2></CardTitle></CardHeader>
-          <CardContent>
-            <CatalogState pending={similar.isPending} error={similar.error} empty={!similar.data?.length} retry={similar.refetch}>
-              <CatalogTracks tracks={similar.data ?? []} />
-            </CatalogState>
-          </CardContent>
-        </Card>
-      )}
+        {similarIds.length > 0 && (
+          <Card>
+            <CardHeader><CardTitle><h2>相似歌曲</h2></CardTitle></CardHeader>
+            <CardContent>
+              <CatalogState pending={similar.isPending} error={similar.error} empty={!similar.data?.length} retry={similar.refetch}>
+                <CatalogTracks tracks={similar.data ?? []} />
+              </CatalogState>
+            </CardContent>
+          </Card>
+        )}
+      </>}
     </section>
   )
 }

@@ -2,7 +2,7 @@
 
 import { pageTitles } from "@/lib/page-titles"
 import { PageHeader } from "@/features/shell/page-header"
-import { useQuery } from "@tanstack/react-query"
+import { useQueries, type UseQueryResult } from "@tanstack/react-query"
 import { ChevronRightIcon } from "lucide-react"
 import Link from "next/link"
 import { useSyncExternalStore } from "react"
@@ -116,18 +116,38 @@ async function recommendations(section: HomeSection, signal: AbortSignal): Promi
   }
 }
 
-export function HomeRecommendations({ section, preview }: {
-  section: HomeSection
-  preview?: { limit: number; expanded: boolean; toggle: () => void }
+type HomePreview = { limit: number; expanded: boolean; toggle: () => void }
+
+export function HomeRecommendations({ sections, preview }: {
+  sections: readonly HomeSection[]
+  preview?: (section: HomeSection) => HomePreview
 }) {
   const { profile, mode } = useLibrary()
-  const definition = home[section]
-  const heading = section === "playlist" && profile ? "专属歌单" : definition.heading
-  const result = useQuery({
-    queryKey: ["netease", "home", section, profile?.id, mode],
-    queryFn: ({ signal }) => recommendations(section, signal),
-    staleTime: 10 * 60 * 1000,
+  const results = useQueries({
+    queries: sections.map((section) => ({
+      queryKey: ["netease", "home", section, profile?.id, mode],
+      queryFn: ({ signal }: { signal: AbortSignal }) => recommendations(section, signal),
+      staleTime: 10 * 60 * 1000,
+    })),
   })
+  // Fetch in parallel and reveal in order so an earlier grid cannot move visible sections below it.
+  const pending = results.findIndex((result) => result.isPending && !result.isFetched)
+  const visible = pending === -1 ? sections : sections.slice(0, pending + 1)
+
+  return <div className="flex min-w-0 flex-col gap-7">
+    {visible.map((section, index) => <HomeRecommendationSection key={section} section={section}
+      signedIn={Boolean(profile)} result={results[index]} preview={preview?.(section)} />)}
+  </div>
+}
+
+function HomeRecommendationSection({ section, signedIn, result, preview }: {
+  section: HomeSection
+  signedIn: boolean
+  result: UseQueryResult<CatalogEntry[]>
+  preview?: HomePreview
+}) {
+  const definition = home[section]
+  const heading = section === "playlist" && signedIn ? "专属歌单" : definition.heading
   const entries = result.data ?? []
   const canExpand = preview && entries.length > preview.limit
   const visibleEntries = preview && !preview.expanded ? entries.slice(0, preview.limit) : entries
@@ -172,15 +192,11 @@ export function HomePage() {
       {showHomeGreeting && (
         <PageHeader title={greeting + (profile ? `，${profile.name}` : "")} />
       )}
-      <div className="flex flex-col gap-7">
-        {homePageSections.filter(({ visible }) => visible).map(({ key }) => (
-            <HomeRecommendations key={key} section={key} preview={{
-              limit: 2 * (home[key].kind === "video" ? Math.min(gridStep + 1, 4) : gridStep + 2),
-              expanded: expanded.includes(key),
-              toggle: () => toggleHomeSection(key),
-            }} />
-        ))}
-      </div>
+      <HomeRecommendations sections={homePageSections.filter(({ visible }) => visible).map(({ key }) => key)} preview={(section) => ({
+        limit: 2 * (home[section].kind === "video" ? Math.min(gridStep + 1, 4) : gridStep + 2),
+        expanded: expanded.includes(section),
+        toggle: () => toggleHomeSection(section),
+      })} />
     </div>
   )
 }

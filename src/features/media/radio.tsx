@@ -73,6 +73,8 @@ export function RadioHotPage() {
       { signal },
     ).then(({ data }) => data),
   })
+  const categoriesReady = !categories.isPending || categories.isFetched
+  const topReady = !top.isPending || top.isFetched
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader title={pageTitles.radio} />
@@ -83,16 +85,18 @@ export function RadioHotPage() {
           {categories.data?.categories?.map((category) => <CategoryLink key={category.id} category={category} />)}
         </CardContent>
       </Card>
-      {stationSection("热门推荐", top.data?.toplist, top.isPending, top.error, () => { void top.refetch() })}
-      <MediaStatus pending={recommended.isPending} error={recommended.error} retry={() => { void recommended.refetch() }} empty={!recommended.data?.data?.some((category) => category.radios?.length) ? "暂无分类推荐" : undefined} />
-      {recommended.data?.data?.filter((category) => category.radios?.length).map((category) => (
-        <section key={category.categoryId} className="grid min-w-0 grid-cols-1 gap-4">
-          <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">
-            <Link className="hover:underline" href={`/radio-type?${new URLSearchParams({ id: String(category.categoryId), name: category.categoryName })}`}>{category.categoryName}</Link>
-          </h2>
-          <CatalogGrid kind="radio" entries={category.radios ?? []} />
-        </section>
-      ))}
+      {categoriesReady && stationSection("热门推荐", top.data?.toplist, top.isPending, top.error, () => { void top.refetch() })}
+      {categoriesReady && topReady && <>
+        <MediaStatus pending={recommended.isPending} error={recommended.error} retry={() => { void recommended.refetch() }} empty={!recommended.data?.data?.some((category) => category.radios?.length) ? "暂无分类推荐" : undefined} />
+        {recommended.data?.data?.filter((category) => category.radios?.length).map((category) => (
+          <section key={category.categoryId} className="grid min-w-0 grid-cols-1 gap-4">
+            <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">
+              <Link className="hover:underline" href={`/radio-type?${new URLSearchParams({ id: String(category.categoryId), name: category.categoryName })}`}>{category.categoryName}</Link>
+            </h2>
+            <CatalogGrid kind="radio" entries={category.radios ?? []} />
+          </section>
+        ))}
+      </>}
     </div>
   )
 }
@@ -171,6 +175,7 @@ function RadioDetail({ id }: { id: string }) {
     },
   })
   const station = detail.data?.data ?? detail.data?.djRadio
+  const detailReady = !detail.isPending || detail.isFetched
   const programs = useInfiniteQuery({
     queryKey: ["radio-programs", id],
     initialPageParam: 0,
@@ -238,9 +243,9 @@ function RadioDetail({ id }: { id: string }) {
           </CardFooter>
         </Card>
       )}
-      <CatalogNavigation root="/radio" tabs={radioDetailTabs} active={tab} label="播客内容" query={query}
-        queryTab={{ name: "tab", defaultValue: "episodes" }} />
-      {tab === "episodes" ? (
+      {detailReady && <CatalogNavigation root="/radio" tabs={radioDetailTabs} active={tab} label="播客内容" query={query}
+        queryTab={{ name: "tab", defaultValue: "episodes" }} />}
+      {detailReady && (tab === "episodes" ? (
         <div className="grid min-w-0 grid-cols-1 gap-4">
           <FieldGroup className="max-w-xs">
             <Field>
@@ -272,7 +277,7 @@ function RadioDetail({ id }: { id: string }) {
           {programs.isFetchingNextPage && <p role="status">正在加载更多节目</p>}
           {programs.hasNextPage && !programs.isFetchNextPageError && <Button className="justify-self-start" variant="outline" disabled={programs.isFetching} onClick={() => { void programs.fetchNextPage() }}>加载更多节目</Button>}
         </div>
-      ) : <CommentPanel id={id} type={7} />}
+      ) : <CommentPanel id={id} type={7} />)}
     </div>
   )
 }

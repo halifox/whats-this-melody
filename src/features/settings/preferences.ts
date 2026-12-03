@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { z } from 'zod'
 import { localJsonStorage, onLocalStorageChange } from '@/lib/local-storage'
+import { preferencesStorageKey } from './preference-storage'
 
 const songLevelSchema = z.enum(['standard', 'higher', 'exhigh', 'lossless', 'hires', 'jyeffect', 'jymaster', 'sky', 'vivid', 'dolby'])
 const homeSectionSchema = z.enum(['playlist', 'radar', 'artist', 'video', 'radio', 'album'])
@@ -109,10 +110,8 @@ const preferencesSchema = z.object({
 export type Preferences = z.infer<typeof preferencesSchema>
 
 const defaults = preferencesSchema.parse({ homePageSectionsVersion: 1 })
-const storageKey = 'music.preferences'
-
 export const usePreferences = create<Preferences>()(persist(() => defaults, {
-  name: storageKey,
+  name: preferencesStorageKey,
   storage: localJsonStorage(),
   merge: (saved) => {
     const preferences = preferencesSchema.safeParse(saved).data
@@ -147,4 +146,4 @@ export function resetPreferences() {
   usePreferences.persist.clearStorage()
 }
 
-onLocalStorageChange(storageKey, usePreferences.persist.rehydrate)
+onLocalStorageChange(preferencesStorageKey, usePreferences.persist.rehydrate)

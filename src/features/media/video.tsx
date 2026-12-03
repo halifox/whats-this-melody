@@ -13,6 +13,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ResourceActions } from "@/features/catalog/resource-actions"
 import { useCoverVisible } from "@/features/settings/preferences"
 import { usePlayer } from "@/features/player/player-context"
@@ -141,6 +142,7 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
     .map((tag) => typeof tag === "string" ? tag : tag?.name).filter(Boolean))]
   const creator = Array.isArray(metadata?.creator) ? metadata.creator[0] : metadata?.creator
   const date = metadata?.publishTime || metadata?.updateTime || metadata?.createTime
+  const streamError = stream.error && currentUrl ? new Error(`${resolution}p 清晰度加载失败，已保留当前画面。${stream.error.message}`) : stream.error
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6">
       {!metadata && <PageHeader title={name} />}
@@ -157,8 +159,8 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
           <CardAction><ResourceActions kind={type} id={id} name={name} /></CardAction>
         </CardHeader>
         <CardContent className="grid min-w-0 grid-cols-1 gap-3" aria-label="视频播放" aria-busy={stream.isFetching}>
-          {currentUrl && (
-            <video key={currentUrl} ref={attachVideo} controls playsInline className="aspect-video max-h-[70vh] w-full rounded-lg bg-muted"
+          <div className="relative aspect-video max-h-[70vh] overflow-hidden rounded-lg bg-muted">
+            {currentUrl && <video key={currentUrl} ref={attachVideo} controls playsInline className="block size-full"
               aria-label={name} src={currentUrl} poster={coverVisible ? secureMediaUrl(metadata.cover || metadata.coverUrl) : undefined}
               onPlay={() => player.pause()}
               onError={() => setFailedUrl(currentUrl)}
@@ -168,19 +170,26 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
                 if (restore.current.play) void video.play().catch(() => undefined)
                 restore.current = { position: 0, play: false }
               }}
-            />
-          )}
-          {stream.isFetching && currentUrl && <p role="status">正在加载 {resolution}p 清晰度，暂时保留当前画面</p>}
-          <MediaStatus pending={stream.isPending} error={stream.error && currentUrl ? new Error(`${resolution}p 清晰度加载失败，已保留当前画面。${stream.error.message}`) : stream.error} retry={() => { void stream.refetch() }} />
-          {currentUrl && failedUrl === currentUrl && <Alert variant="destructive">
-            <AlertCircle />
-            <AlertTitle>视频播放失败</AlertTitle>
-            <AlertAction><Button size="sm" variant="outline" onClick={() => {
-              setFailedUrl(undefined)
-              ref.current?.load()
-              void stream.refetch()
-            }}>重新加载</Button></AlertAction>
-          </Alert>}
+            />}
+            {!currentUrl && (stream.isPending
+              ? <div role="status" aria-label="正在加载视频" className="size-full"><Skeleton className="size-full" /></div>
+              : <div className="grid size-full place-items-center p-3"><MediaStatus error={streamError} retry={() => { void stream.refetch() }} /></div>)}
+            {currentUrl && stream.isFetching && <p role="status" className="pointer-events-none absolute start-2 top-2 rounded-md bg-background px-2 py-1 text-sm">
+              正在加载 {resolution}p 清晰度，暂时保留当前画面
+            </p>}
+            {currentUrl && streamError && <div className="absolute inset-x-2 top-2">
+              <MediaStatus error={streamError} retry={() => { void stream.refetch() }} />
+            </div>}
+            {currentUrl && failedUrl === currentUrl && <Alert variant="destructive" className="absolute inset-x-2 bottom-10 w-auto">
+              <AlertCircle />
+              <AlertTitle>视频播放失败</AlertTitle>
+              <AlertAction><Button size="sm" variant="outline" onClick={() => {
+                setFailedUrl(undefined)
+                ref.current?.load()
+                void stream.refetch()
+              }}>重新加载</Button></AlertAction>
+            </Alert>}
+          </div>
           <div role="group" aria-label="视频操作" className="flex min-w-0 flex-wrap items-center gap-2">
             {resolution && resolutions.length > 1 && (
               <FieldGroup className="w-24">
@@ -206,14 +215,16 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
               <MessageCircle data-icon="inline-start" />全部评论
             </Link>
           </div>
-          <MediaStatus pending={stats.isPending} error={stats.error} retry={() => { void stats.refetch() }} />
+          <MediaStatus error={stats.error} retry={() => { void stats.refetch() }} />
           {(metadata.description || metadata.desc) && <p className="whitespace-pre-wrap text-sm text-muted-foreground [overflow-wrap:anywhere]">{metadata.description || metadata.desc}</p>}
           {!!tags.length && <div className="flex flex-wrap gap-2">{tags.map((tag) => (
             <Badge className="max-w-full whitespace-normal [overflow-wrap:anywhere]" key={tag} variant="secondary">{tag}</Badge>
           ))}</div>}
         </CardContent>
       </Card>}
-      <CommentPanel id={id} type={commentsType} video showAvatars={coverVisible} />
+      <div hidden={detail.isPending || stats.isPending}>
+        <CommentPanel id={id} type={commentsType} video showAvatars={coverVisible} />
+      </div>
     </div>
   )
 }

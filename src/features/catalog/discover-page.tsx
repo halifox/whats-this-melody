@@ -63,16 +63,17 @@ type PlaylistCategory = { name: string; category?: number; hot?: boolean }
 type PlaylistCategoryGroup = { label: string; items: PlaylistCategory[] }
 type PlaylistCategories = { categories?: Record<string, string>; sub?: PlaylistCategory[]; tags?: PlaylistCategory[] }
 
-function PlaylistCategoryFilter({ groups, value, onChange }: {
+function PlaylistCategoryFilter({ groups, value, onChange, pending }: {
   groups: PlaylistCategoryGroup[]
   value: string
   onChange: (value: string) => void
+  pending: boolean
 }) {
   const selected = groups.flatMap(({ items }) => items).find(({ name }) => name === value)
   return (
     <Combobox items={groups} value={selected ?? null} itemToStringLabel={(item) => item.name}
       itemToStringValue={(item) => item.name} onValueChange={(next) => { if (next) onChange(next.name) }}>
-      <ComboboxInput className="w-40 min-w-0 max-w-full" aria-label="歌单分类" placeholder="歌单分类" />
+      <ComboboxInput className="w-40 min-w-0 max-w-full" aria-label="歌单分类" placeholder="歌单分类" aria-busy={pending} />
       <ComboboxContent>
         <ComboboxEmpty>没有匹配的选项</ComboboxEmpty>
         <ComboboxList>
@@ -143,11 +144,11 @@ function DiscoverPlaylists() {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <PlaylistCategoryFilter groups={groups} value={category} onChange={(value) => void setFilters({ cat: value, hq })} />
+        <PlaylistCategoryFilter groups={groups} value={category} pending={categories.isPending} onChange={(value) => void setFilters({ cat: value, hq })} />
         <Button variant={highQuality ? "default" : "outline"} aria-pressed={highQuality}
           onClick={() => void setFilters({ cat: "全部", hq: highQuality ? "false" : "true" })}>精品歌单</Button>
       </div>
-      <CatalogState pending={categories.isPending} error={categories.error} retry={categories.refetch}>{null}</CatalogState>
+      <CatalogState error={categories.error} retry={categories.refetch}>{null}</CatalogState>
       <CatalogState pending={lists.isPending} error={lists.isError && !entries.length ? lists.error : null} empty={!entries.length} retry={lists.refetch}>
         <CatalogGrid entries={entries} kind="playlist" hideCover={!coverVisible} />
         <LoadMore more={lists.hasNextPage} busy={lists.isFetchingNextPage} failed={lists.isFetchNextPageError} load={lists.fetchNextPage} />
@@ -304,7 +305,7 @@ function DiscoverNewMusic() {
 }
 
 function DiscoverRecommendations() {
-  return <div className="flex min-w-0 flex-col gap-7">{(["playlist", "radar", "album", "artist", "video", "radio"] as const).map((section) => <HomeRecommendations key={section} section={section} />)}</div>
+  return <HomeRecommendations sections={["playlist", "radar", "album", "artist", "video", "radio"]} />
 }
 
 const views = { recommendations: DiscoverRecommendations, playlists: DiscoverPlaylists, toplists: DiscoverToplists, artists: DiscoverArtists, new: DiscoverNewMusic }

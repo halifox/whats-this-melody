@@ -133,9 +133,9 @@ function AccountCommentPanel({ id, type, video = false, showAvatars = true }: Co
   const items = [...new Map((comments.data?.pages.flatMap((page) => page.comments ?? []) ?? []).map((item) => [item.commentId, item])).values()]
   const total = comments.data?.pages[0]?.totalCount
   return (
-    <Card>
-      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-        <CardTitle><h2 className="flex items-center gap-2">评论 {total !== undefined && <Badge variant="secondary">{total.toLocaleString("zh-CN")}</Badge>}</h2></CardTitle>
+    <Card className="@container/comments">
+      <CardHeader className="flex flex-col items-start gap-2 @min-[28rem]/comments:flex-row @min-[28rem]/comments:flex-wrap @min-[28rem]/comments:items-center @min-[28rem]/comments:justify-between">
+        <CardTitle><h2 className="flex min-h-5 items-center gap-2">评论 {total !== undefined && <Badge variant="secondary">{total.toLocaleString("zh-CN")}</Badge>}</h2></CardTitle>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <ToggleGroup aria-label="评论排序" size="sm" spacing={1} value={[String(sort)]} onValueChange={(values) => { if (values[0]) setSort(Number(values[0]) as CommentSort) }}>
             {!video && <ToggleGroupItem value="1">推荐</ToggleGroupItem>}
@@ -205,7 +205,9 @@ export function CommentPage() {
           {track.data && <CardAction><Button size="sm" onClick={() => track.data && player.play(track.data)}><Play data-icon="inline-start" />播放</Button></CardAction>}
         </CardHeader>
       </Card>
-      <CommentPanel key={`${type}:${id}`} id={id} type={type} />
+      <div hidden={track.isLoading}>
+        <CommentPanel key={`${type}:${id}`} id={id} type={type} />
+      </div>
     </div>
   )
 }

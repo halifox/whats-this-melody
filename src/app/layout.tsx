@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
+import { initialThemeScript } from '@/features/settings/preference-storage'
 import { appName } from '@/lib/page-titles'
 import MusicApp from './music-app'
 import '@/index.css'
@@ -10,7 +11,8 @@ export const metadata: Metadata = {
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="zh-CN">
+  return <html lang="zh-CN" suppressHydrationWarning>
+    <head><script dangerouslySetInnerHTML={{ __html: initialThemeScript }} /></head>
     <body><MusicApp>{children}</MusicApp></body>
   </html>
 }

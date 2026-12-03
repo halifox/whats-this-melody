@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { Progress, ProgressLabel } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
+import { CatalogState } from "@/features/catalog/catalog-content"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { usePlayer } from "@/features/player/player-context"
 import { neteaseAxios as axios } from "@/lib/browser-http"
@@ -145,6 +146,7 @@ export function CloudPage() {
   })
 
   return <LibraryAccess title={pageTitles.cloud}>
+    {cloud.isPending && <CatalogState pending>{null}</CatalogState>}
     {cloud.data && <Card className="gap-2">
       <CardHeader className="flex flex-wrap items-baseline justify-between gap-2">
         <CardTitle><h2>存储空间</h2></CardTitle>
@@ -156,8 +158,8 @@ export function CloudPage() {
         </Progress>
       </CardContent>
     </Card>}
-    <LibrarySongList tracks={cloud.data?.tracks} error={cloud.error} pending={cloud.isPending} refreshing={cloud.isFetching} retry={cloud.refetch}
-      showFileSize onMatch={setMatching} onRemove={(tracks) => { remove.reset(); setRemoving(tracks) }} />
+    {!cloud.isPending && <LibrarySongList tracks={cloud.data?.tracks} error={cloud.error} refreshing={cloud.isFetching} retry={cloud.refetch}
+      showFileSize onMatch={setMatching} onRemove={(tracks) => { remove.reset(); setRemoving(tracks) }} />}
     {matching && <CloudMatchDialog track={matching} close={() => setMatching(null)} onMatched={() => void cloud.refetch()} />}
     {removing && <AlertDialog open onOpenChange={(open) => { if (!open) setRemoving(null) }}><AlertDialogContent>
       <AlertDialogHeader>

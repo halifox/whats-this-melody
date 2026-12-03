@@ -294,7 +294,7 @@ export function CatalogTracks({
               {label(track.title) || "未知曲目"}
               {!hideBracketedContent && !!track.aliases?.length && <span className="ml-2 text-xs text-muted-foreground">({track.aliases.join(" / ")})</span>}
             </button>
-            <div className="flex max-w-[calc(100%-2rem)] shrink-0 flex-wrap items-center gap-1 py-0.5 empty:hidden max-sm:gap-x-0.5 max-sm:*:px-0.5">
+            <div className="flex max-w-[calc(100%-1.25rem)] shrink-0 flex-wrap items-center gap-1 py-0.5 empty:hidden max-sm:gap-x-0.5 max-sm:*:px-0.5 sm:max-w-[calc(100%-2rem)]">
               <CatalogTrackTags track={track} />
               {isMobile && qualityBadge}
             </div>

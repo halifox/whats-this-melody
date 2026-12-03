@@ -263,7 +263,7 @@ export function AppShell({ children, timer }: { children: ReactNode; timer: Reac
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         <Toolbar timer={timer} />
         <div id="main-content" ref={scroll} tabIndex={-1} onScroll={rememberScroll} onClickCapture={rememberScroll}
-          className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
           <div key={pathname} className="music-page mx-auto w-full max-w-screen-2xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8" data-motion={routeAnimation}>{children}</div>
         </div>
         <PlayerBar />
