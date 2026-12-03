@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from "@/features/shell/page-header"
 import { useCallback, useEffect, useRef, type ReactNode } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { AudioLines, LogIn, Pause, Play, Radio, RefreshCw, SkipForward, ThumbsDown } from "lucide-react"
@@ -111,7 +112,7 @@ export function PersonalFmPage() {
   const active = player.status === "playing" || player.status === "loading"
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6">
-      <h1 className="text-3xl font-semibold">私人 FM</h1>
+      <PageHeader title="私人 FM" />
       {fm.busy && <p role="status">正在更新私人 FM</p>}
       {isRestoring ? <MediaStatus pending /> : !canManageLibrary ? (
         <Empty>

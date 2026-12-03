@@ -53,7 +53,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setNoticeText(message)
     toast.add({ title: message, type, timeout: 4500 })
   }, [])
-  const [addTracks, setAddTracks] = useState<readonly PlayerTrack[] | null>(null)
+  const [addToPlaylist, setAddToPlaylist] = useState<{ tracks: readonly PlayerTrack[]; returnFocus?: HTMLElement | null } | null>(null)
   const pendingLikes = useRef(new Set<string>())
   const active = useRef(session)
   const pendingSession = useRef<AbortController | null>(null)
@@ -72,7 +72,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setNeteaseCookie()
     setRestoring(true)
     setLoginMode(null)
-    setAddTracks(null)
+    setAddToPlaylist(null)
     await queryClient.cancelQueries({ predicate: isAccountQuery })
     if (turn !== revision.current) return false
     queryClient.removeQueries({ predicate: isAccountQuery })
@@ -246,17 +246,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     <LibraryContext value={{
       profile: session?.profile ?? null, mode: session?.mode ?? null, canManageLibrary, isRestoring,
       accounts, likedSongIds, notice, requireAccount, getActiveAccount, logout, switchAccount, removeAccount, toggleSongLike,
-      openAddToPlaylist: (tracks) => {
+      openAddToPlaylist: (tracks, returnFocus) => {
         if (!requireAccount()) return
         const supported = tracks.filter((track) => track.source === "netease")
         if (!supported.length) showNotice("请选择网易云音乐歌曲", "info")
-        else setAddTracks(supported)
+        else setAddToPlaylist({ tracks: supported, returnFocus })
       },
       openLogin: (add = false) => setLoginMode(add ? "add" : "login"), showNotice,
     }}>
       <Fragment key={session ? `${session.mode}:${session.profile.id}` : "anonymous"}>{children}</Fragment>
       {loginMode && <LoginDialog adding={loginMode === "add"} onClose={() => setLoginMode(null)} onLogin={activate} />}
-      {addTracks && <AddToPlaylistDialog tracks={addTracks} close={() => setAddTracks(null)} />}
+      {addToPlaylist && <AddToPlaylistDialog {...addToPlaylist} close={() => setAddToPlaylist(null)} />}
     </LibraryContext>
   )
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryState, useQueryStates } from "nuqs"
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
@@ -100,7 +101,7 @@ export function RadioHotPage() {
   )
   return (
     <div className="grid min-w-0 grid-cols-1 gap-7">
-      <h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">播客</h1>
+      <PageHeader title="播客" />
       <Tabs value={activeTab} onValueChange={(value) => { void setTab(String(value)) }}>
         <TabsList variant="line" aria-label="播客内容"><TabsTrigger value="recommended">推荐</TabsTrigger><TabsTrigger value="categories">分类</TabsTrigger><TabsTrigger value="subscriptions">我的订阅</TabsTrigger></TabsList>
         <TabsContent value="recommended" className="flex min-w-0 flex-col gap-6">
@@ -145,7 +146,7 @@ export function RadioTypePage() {
   return (
     <div className="grid min-w-0 grid-cols-1 gap-5">
       <Link className={buttonVariants({ variant: "ghost", className: "w-fit" })} href="/radio-hot"><ArrowLeft data-icon="inline-start" />全部分类</Link>
-      <h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">{name}</h1>
+      <PageHeader title={name} />
       <Tabs className="min-w-0" defaultValue="hot">
           <TabsList variant="line" aria-label="播客内容">
             <TabsTrigger value="hot">热门</TabsTrigger>
@@ -242,7 +243,7 @@ function RadioDetail({ id }: { id: string }) {
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6">
       <Link className={buttonVariants({ variant: "ghost", className: "w-fit" })} href="/radio-hot"><ArrowLeft data-icon="inline-start" />播客</Link>
-      {!station && <h1 className="text-2xl font-semibold">播客详情</h1>}
+      {!station && <PageHeader title="播客详情" />}
       <MediaStatus pending={detail.isPending} error={detail.error} retry={() => { void detail.refetch() }} />
       {station && (
         <Card>

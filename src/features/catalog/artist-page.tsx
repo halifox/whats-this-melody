@@ -1,4 +1,5 @@
 'use client'
+import { PageHeader } from "@/features/shell/page-header"
 import Link from "next/link"
 import { parseAsString, useQueryState } from "nuqs"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
@@ -79,7 +80,7 @@ export function ArtistPage({ section = "songs" }: { section?: ArtistTab }) {
   if (!id) return <CatalogState empty>{null}</CatalogState>
   return (
     <section className="flex flex-col gap-5">
-      {!info && <h1 className="text-3xl font-semibold tracking-tight">歌手</h1>}
+      {!info && <PageHeader title="歌手" />}
       <CatalogState pending={artist.isPending} error={artist.error} empty={!info} retry={artist.refetch}>
         {info && <ResourceHeader name={info.name} cover={catalogCover(info)} showCover={showCover} artist
           description={info.description || info.briefDesc}

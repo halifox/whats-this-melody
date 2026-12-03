@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from "@/features/shell/page-header"
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
 import { useQueryClient } from '@tanstack/react-query'
@@ -479,10 +480,7 @@ export function SettingsPage({ section = 'general' }: { section?: SettingsSectio
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="font-heading text-3xl font-semibold tracking-tight">设置</h1>
-        <SettingsSearch />
-      </header>
+      <PageHeader title="设置" actions={<SettingsSearch />} />
       <CategoryNavigation label="设置分类" sections={settingTabs.map(([value, label]) => ({
         label, href: `/settings/${value}`, active: section === value,
       }))} />

@@ -20,7 +20,9 @@ for (const width of [320, 1024, 1280]) {
     }))
     await page.goto('/')
     const bar = page.getByRole('contentinfo', { name: '播放器' })
-    const quality = bar.getByRole('combobox', { name: '播放音质' })
+    if (width === 320) await bar.getByRole('button', { name: '音量与音质' }).click()
+    const sound = width === 320 ? page.getByRole('dialog', { name: '音量与音质' }) : bar
+    const quality = sound.getByRole('combobox', { name: '播放音质' })
     const label = quality.locator('[data-slot="select-value"]')
     await expect(label).toHaveText(width === 320 ? '无损音质 SQ' : '高解析度无损 Hi-Res')
     expect(await label.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)

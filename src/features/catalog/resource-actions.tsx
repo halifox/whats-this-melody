@@ -4,7 +4,7 @@ import Link from "next/link"
 import { Copy, ExternalLink, Eye, Link2, MoreHorizontal } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -49,13 +49,20 @@ export function ResourceActions({
     kind === "video" && /^[A-Za-z\d_-]{4,64}$/.test(String(id)))
   const share = () => void copyResource(resourceShareUrl(kind, id, shareUrlFormat), "已复制分享链接")
   if (inline) {
-    return canShare && (
-      <>
-        <Button variant="outline" size="sm" onClick={share}><Link2 data-icon="inline-start" />复制分享链接</Button>
-        <a href={resourceShareUrl(kind, id, "web")} target="_blank" rel="noreferrer"
-          className={buttonVariants({ variant: "outline", size: "sm" })}><ExternalLink data-icon="inline-start" />在网易云音乐打开</a>
-      </>
-    )
+    if (!canShare) return null
+    return <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" />}>
+        <MoreHorizontal data-icon="inline-start" />更多操作
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={share}><Link2 />复制分享链接</DropdownMenuItem>
+          <DropdownMenuItem render={<a href={resourceShareUrl(kind, id, "web")} target="_blank" rel="noreferrer" />}>
+            <ExternalLink />在网易云音乐打开
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   }
 
   return (

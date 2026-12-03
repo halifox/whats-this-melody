@@ -121,7 +121,7 @@ test("浏览 Navidrome 曲库并播放筛选后的流媒体歌单", async ({ pag
   await page.getByRole("searchbox", { name: "筛选当前列表" }).fill("山间")
   await expect(page.getByRole("button", { name: `播放 ${tracks[1].title}`, exact: true })).toHaveCount(0)
   await page.getByRole("searchbox", { name: "筛选当前列表" }).fill("没有这首歌曲")
-  await expect(page.getByRole("button", { name: "播放全部", exact: true })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "播放当前列表", exact: true })).toBeDisabled()
   await expect(page.getByText("没有匹配的歌曲", { exact: true })).toBeVisible()
   await page.getByRole("searchbox", { name: "筛选当前列表" }).fill("山间")
   const playback = page.waitForResponse((response) => new URL(response.url()).pathname === "/rest/stream")

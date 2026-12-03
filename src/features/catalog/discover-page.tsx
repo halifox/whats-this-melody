@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from "@/features/shell/page-header"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { Flame } from "lucide-react"
 import Link from "next/link"
@@ -324,10 +325,8 @@ export function DiscoverPage({ section = "playlists" }: { section?: keyof typeof
 
   return (
     <section className="flex flex-col gap-5">
-      <header className="flex flex-col gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight">发现音乐</h1>
-        <CatalogNavigation root="/discover" tabs={tabs} />
-      </header>
+      <PageHeader title="发现音乐" />
+      <CatalogNavigation root="/discover" tabs={tabs} />
       <View />
     </section>
   )

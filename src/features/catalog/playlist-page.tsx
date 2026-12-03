@@ -1,4 +1,5 @@
 'use client'
+import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryState } from "nuqs"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -61,7 +62,7 @@ function OnlinePlaylistPage({ id }: { id: string }) {
   const canEdit = canManageLibrary && owner != null && String(owner) === profile?.id
   const isPrivate = info?.privacy === 10
   const songList = <CatalogState pending={songs.isPending} error={songs.error} retry={songs.refetch}>
-    <CatalogTracks tracks={tracks} filterable onRemoveFromPlaylist={canEdit ? removeTracks : undefined} />
+    <CatalogTracks tracks={tracks} playAllInHeader filterable onRemoveFromPlaylist={canEdit ? removeTracks : undefined} />
   </CatalogState>
 
   async function removeTracks(selection: readonly PlayerTrack[]) {
@@ -73,7 +74,7 @@ function OnlinePlaylistPage({ id }: { id: string }) {
 
   return (
     <section className="flex flex-col gap-5">
-      {!info && <h1 className="text-3xl font-semibold tracking-tight">歌单</h1>}
+      {!info && <PageHeader title="歌单" />}
       <CatalogState pending={playlist.isPending} error={info ? undefined : playlist.error} empty={!info} retry={playlist.refetch}>
         {info && playlist.error && <Alert variant="destructive"><AlertDescription>{playlist.error.message}</AlertDescription></Alert>}
         {info && <ResourceHeader
@@ -87,11 +88,12 @@ function OnlinePlaylistPage({ id }: { id: string }) {
             <span>{info.trackCount ?? tracks.length} 首</span>
             {playlistPageElements.tags && info.tags && <ResourceTags tags={info.tags} />}
           </>}
+          tracks={tracks}
           actions={<>
+            <EnqueuePlaylistButton tracks={tracks} />
             <PlaylistLibraryActions playlistId={id} ownerId={owner == null ? undefined : String(owner)} subscribed={info.subscribed}
               name={info.name} description={info.description} tags={info.tags} privacy={info.privacy} />
             {canEdit && tracks.length > 1 && <PlaylistSortButton playlistId={id} tracks={tracks} />}
-            <EnqueuePlaylistButton tracks={tracks} />
             <RefreshResourceButton refreshing={playlist.isFetching || songs.isFetching} refresh={playlist.refetch} />
             <ResourceActions kind="playlist" id={id} name={info.name} inline />
           </>}

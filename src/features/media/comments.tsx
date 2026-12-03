@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryStates, createParser } from "nuqs"
 import { useMemo, useState } from "react"
 import { redirect } from "next/navigation"
@@ -8,7 +9,7 @@ import { HeartHandshake, ListFilter, Play, ThumbsUp, UserRound } from "lucide-re
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Button } from "@/components/ui/button"
@@ -198,8 +199,8 @@ export function CommentPage() {
         <CardHeader className="flex flex-wrap items-center gap-4">
           {track.data?.cover && <img width={80} height={80} className="size-20 shrink-0 object-cover" alt="" src={track.data.cover} />}
           <div className="grid min-w-0 grid-cols-1 flex-1 basis-40 gap-1">
-            <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{track.data?.title || `${resourceTitles[type]}评论`}</h1>
-            {track.data && <CardDescription className="[overflow-wrap:anywhere]">{track.data.artists.map((artist) => artist.name).join(" / ")}</CardDescription>}
+            <PageHeader title={track.data?.title || `${resourceTitles[type]}评论`}
+              description={track.data?.artists.map((artist) => artist.name).join(" / ")} />
           </div>
           {track.data && <CardAction><Button size="sm" onClick={() => track.data && player.play(track.data)}><Play data-icon="inline-start" />播放</Button></CardAction>}
         </CardHeader>

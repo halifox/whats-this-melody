@@ -129,6 +129,7 @@ function Navigation() {
       </SidebarGroup>
       <Separator />
       <SidebarGroup>
+        <SidebarGroupLabel>音乐库</SidebarGroupLabel>
         <SidebarGroupContent><SidebarMenu>{links(collection)}</SidebarMenu></SidebarGroupContent>
       </SidebarGroup>
       {!collapsed && !(preferences.sidebarHidden.includes("user-playlists") && preferences.sidebarHidden.includes("liked-playlists")) && <Separator />}
@@ -159,6 +160,7 @@ function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
         )}
       </SidebarHeader>
       <SidebarContent><Navigation /></SidebarContent>
+      <Separator />
       <SidebarFooter aria-label="账号与设置">
         <SidebarMenu>
           <SidebarMenuItem><NavigationLink item={{ label: "设置", path: "/settings", icon: Settings2 }} /></SidebarMenuItem>
@@ -210,10 +212,10 @@ function Toolbar({ timer }: { timer: ReactNode }) {
   }, [historyUrl])
   const toggleLabel = open ? "收起侧边栏" : "展开侧边栏"
   return (
-    <header className="flex shrink-0 items-center justify-between gap-2 border-b bg-background px-3 py-3 sm:gap-4 sm:px-6">
+    <header className="flex shrink-0 items-center justify-between gap-2 border-b bg-background px-3 py-2 sm:gap-4 sm:px-6 lg:px-8">
       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         <Sheet open={openMobile} onOpenChange={setOpenMobile}>
-          <SheetTrigger render={<Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="打开导航" />}>
+          <SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" aria-label="打开导航" />}>
             <Menu aria-hidden="true" />
           </SheetTrigger>
           <SheetContent side="left" className="gap-0" showCloseButton={false}>
@@ -261,7 +263,7 @@ export function AppShell({ children, timer }: { children: ReactNode; timer: Reac
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         <Toolbar timer={timer} />
         <div id="main-content" ref={scroll} tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
-          <div key={pathname} className="music-page mx-auto w-full max-w-screen-2xl px-4 py-6 lg:px-10 lg:py-8" data-motion={routeAnimation}>{children}</div>
+          <div key={pathname} className="music-page mx-auto w-full max-w-screen-2xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8" data-motion={routeAnimation}>{children}</div>
         </div>
         <PlayerBar />
       </SidebarInset>

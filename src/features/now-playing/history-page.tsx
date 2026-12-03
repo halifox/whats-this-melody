@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { ItemGroup } from "@/components/ui/item";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { PageHeader } from "@/features/shell/page-header";
 import { usePlayer } from "@/features/player/player-context";
 import { TrackListItem } from "./track-display";
 import { trackRowKeys } from "./track-row-keys";
@@ -15,12 +16,7 @@ export function PlaybackHistory() {
   const keys = trackRowKeys(history);
   const [confirmClear, setConfirmClear] = useState(false);
   return <section className="flex flex-col gap-5 pb-8">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <h1 className="text-3xl font-semibold tracking-tight">最近播放</h1>
-        <span className="text-sm text-muted-foreground">共 {history.length} 首</span>
-      </div>
-      <div className="flex flex-wrap gap-2">
+    <PageHeader title="最近播放" description={`共 ${history.length} 首`} actions={<>
         <Button disabled={!history.length} onClick={() => {
           const first = history[0];
           if (first) void play(first, history);
@@ -38,8 +34,7 @@ export function PlaybackHistory() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-      </div>
-    </header>
+    </>} />
     {history.length ? <ItemGroup className="gap-2">
       {history.map((track, index) => <TrackListItem key={keys[index]} track={track}
         onPlay={() => { void play(track, history); }}>

@@ -406,11 +406,13 @@ test("refreshes podcast details and its cached first page, and shares the offici
   await expect(page.getByRole("button", { name: "加载更多节目" })).toBeVisible()
   expect(requests.filter(({ path }) => path === "/xeapi/dj/program/byradio").map(({ data }) => data.offset)).toEqual(["0", "1", "0", "1", "0"])
 
-  await page.getByRole("button", { name: "复制分享链接" }).click()
+  await page.getByRole("button", { name: "更多操作", exact: true }).click()
+  await page.getByRole("menuitem", { name: "复制分享链接" }).click()
   await expect(page.getByText("已复制分享链接", { exact: true })).toBeVisible()
   expect(await page.evaluate(() => Reflect.get(window, "copiedPodcastUrl"))).toBe("https://y.music.163.com/m/djradio?id=202")
+  await page.getByRole("button", { name: "更多操作", exact: true }).click()
   const popupOpened = page.waitForEvent("popup")
-  await page.getByRole("link", { name: "在网易云音乐打开" }).click()
+  await page.getByRole("menuitem", { name: "在网易云音乐打开" }).click()
   const popup = await popupOpened
   await expect(popup).toHaveURL("https://music.163.com/#/djradio?id=202")
   await expect(popup.getByText("网易云播客源页面")).toBeVisible()

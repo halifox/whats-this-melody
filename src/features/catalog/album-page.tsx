@@ -1,4 +1,5 @@
 'use client'
+import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryState } from "nuqs"
 import { useQuery } from "@tanstack/react-query"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -56,7 +57,7 @@ export function AlbumPage() {
   if (!id) return <CatalogState empty>{null}</CatalogState>
   return (
     <section className="flex flex-col gap-5">
-      {!info && <h1 className="text-3xl font-semibold tracking-tight">专辑</h1>}
+      {!info && <PageHeader title="专辑" />}
       <CatalogState pending={album.isPending} error={info ? undefined : album.error} empty={!info} retry={album.refetch}>
         {info && album.error && <Alert variant="destructive"><AlertDescription>{album.error.message}</AlertDescription></Alert>}
         {info && <ResourceHeader
@@ -70,13 +71,14 @@ export function AlbumPage() {
             <span>{tracks.length} 首</span>
             {playlistPageElements.tags && tags && <ResourceTags tags={tags} />}
           </>}
+          tracks={tracks}
           actions={<>
             <LibraryResourceAction kind="albums" id={id} subscribed={dynamic.data?.isSub} />
             <RefreshResourceButton refreshing={album.isFetching || dynamic.isFetching} refresh={refresh} />
             <ResourceActions kind="album" id={id} name={info.name} inline />
           </>}
         />}
-        <ResourceSongTabs id={id} type={3}><CatalogTracks tracks={tracks} filterable /></ResourceSongTabs>
+        <ResourceSongTabs id={id} type={3}><CatalogTracks tracks={tracks} playAllInHeader filterable /></ResourceSongTabs>
       </CatalogState>
     </section>
   )

@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryStates, parseAsStringLiteral } from "nuqs"
 import { useCallback, useRef, useState } from "react"
 import Link from "next/link"
@@ -7,7 +8,7 @@ import { redirect } from "next/navigation"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { AlertCircle, MessageCircle } from "lucide-react"
 import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card"
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -141,18 +142,17 @@ function VideoDetail({ id, type }: { id: string; type: "video" | "mv" }) {
   const date = metadata?.publishTime || metadata?.updateTime || metadata?.createTime
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6">
-      {!metadata && <h1 className="text-3xl font-semibold">{name}</h1>}
+      {!metadata && <PageHeader title={name} />}
       <MediaStatus pending={detail.isPending} error={detail.error} retry={() => { void detail.refetch() }} />
       {metadata && <Card>
         <CardHeader>
-          <h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">{name}</h1>
-          <CardDescription className="flex min-w-0 flex-wrap gap-x-4 gap-y-2 [overflow-wrap:anywhere]">
+          <PageHeader title={name} description={<>
             {metadata.artists?.length
               ? metadata.artists.map((artist) => <Link key={artist.id} className="hover:text-foreground hover:underline" href={`/artist?id=${artist.id}`}>{artist.name}</Link>)
               : (metadata.artistName || creator?.nickname || creator?.name || creator?.userName)}
             {date && <time>{typeof date === "number" ? new Date(date).toLocaleDateString("zh-CN") : date}</time>}
             {numbers.map(([value, label]) => typeof value === "number" && <span key={label}>{value.toLocaleString("zh-CN")} {label}</span>)}
-          </CardDescription>
+          </>} />
         </CardHeader>
         <CardContent className="grid min-w-0 grid-cols-1 gap-3" aria-label="视频播放" aria-busy={stream.isFetching}>
           {currentUrl && (

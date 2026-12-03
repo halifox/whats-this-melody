@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryState } from "nuqs"
 import { useQuery } from "@tanstack/react-query"
 import { ChevronDownIcon, PlayIcon } from "lucide-react"
@@ -178,7 +179,7 @@ export function SongWikiPage() {
   if (!id) return <CatalogState empty>{null}</CatalogState>
   return (
     <section className="flex flex-col gap-6">
-      {!track && <h1 className="text-3xl font-semibold tracking-tight">歌曲百科</h1>}
+      {!track && <PageHeader title="歌曲百科" />}
       <CatalogState pending={details.isPending} error={details.error} empty={!track} retry={details.refetch}>
         {track && <ResourceHeader
           name={track.title}

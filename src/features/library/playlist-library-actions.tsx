@@ -4,11 +4,12 @@ import { neteaseAxios as axios } from "@/lib/browser-http"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { Heart, Pencil, Plus, Trash2 } from "lucide-react"
+import { Heart, Ellipsis, Pencil, Plus, Trash2 } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { libraryLabels, useLibraryCollection, type LibraryKind } from "./library-queries"
 import { useLibrary } from "./library-context"
 import { PlaylistForm } from "./playlist-dialogs"
@@ -100,8 +101,18 @@ export function PlaylistLibraryActions({ playlistId, ownerId, subscribed, name, 
   }
 
   return <>
-    <Button variant="outline" onClick={() => setDialog("edit")}><Pencil data-icon="inline-start" />编辑歌单</Button>
-    {!liked && <Button variant="outline" onClick={() => setDialog("delete")}><Trash2 data-icon="inline-start" />删除歌单</Button>}
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" />}><Ellipsis data-icon="inline-start" />管理歌单</DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuGroup><DropdownMenuItem onClick={() => setDialog("edit")}><Pencil />编辑歌单</DropdownMenuItem></DropdownMenuGroup>
+        {!liked && <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}><Trash2 />删除歌单</DropdownMenuItem>
+          </DropdownMenuGroup>
+        </>}
+      </DropdownMenuContent>
+    </DropdownMenu>
     {dialog === "edit" && <Dialog open onOpenChange={(open) => { if (!open) setDialog(null) }}>
       <DialogContent>
         <PlaylistForm playlist={{ id, name: name ?? item?.name, description: description ?? item?.description, tags: tags ?? item?.tags, privacy: privacy ?? item?.privacy, nameLocked: liked }} close={() => setDialog(null)} />

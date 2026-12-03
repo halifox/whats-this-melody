@@ -136,14 +136,14 @@ export function Progress({ className = "", allowSnap = true }: { className?: str
   );
 }
 
-export function Volume() {
+export function Volume({ className }: { className?: string }) {
   const { volume, muted, setVolume, setMuted } = usePlayer();
   return (
-    <div className="flex items-center gap-2">
+    <div className={cn("flex w-26 items-center gap-1", className)}>
       <Button size="icon" variant="ghost" aria-label={muted ? "取消静音" : "静音"} title={muted ? "取消静音" : "静音"} onClick={() => setMuted(!muted)}>
         {muted || volume === 0 ? <VolumeX /> : <Volume2 />}
       </Button>
-      <div className="w-16"><ControlSlider label="音量" value={muted ? 0 : volume} max={1} step={0.01}
+      <div className="min-w-0 flex-1"><ControlSlider label="音量" value={muted ? 0 : volume} max={1} step={0.01}
         format={{ style: "percent" }}
         onChange={(value) => { setVolume(value); if (muted) setMuted(false); }} /></div>
     </div>

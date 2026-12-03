@@ -230,13 +230,13 @@ test('queue sheet locates a distant current song and preserves the underlying vi
   await expect(sheet.getByRole('listitem').nth(113)).toContainText('驻留队列歌曲 114')
 
   const rows = sheet.getByRole('listitem')
-  const handle = await sheet.getByRole('button', { name: '拖动 驻留队列歌曲 114', exact: true }).boundingBox()
-  const target = await rows.nth(111).boundingBox()
-  if (!handle || !target) throw new Error('Queue sheet drag rows must be visible')
-  const x = handle.x + handle.width / 2
-  const startY = handle.y + handle.height / 2
-  const endY = target.y + target.height / 2
   async function dragCurrent() {
+    const handle = await sheet.getByRole('button', { name: '拖动 驻留队列歌曲 114', exact: true }).boundingBox()
+    const target = await rows.nth(111).boundingBox()
+    if (!handle || !target) throw new Error('Queue sheet drag rows must be visible')
+    const x = handle.x + handle.width / 2
+    const startY = handle.y + handle.height / 2
+    const endY = target.y + target.height / 2
     await page.mouse.move(x, startY)
     await page.mouse.down()
     await page.mouse.move(x, endY, { steps: 8 })

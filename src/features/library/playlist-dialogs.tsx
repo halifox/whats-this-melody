@@ -180,7 +180,11 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
   )
 }
 
-export function AddToPlaylistDialog({ tracks, close }: { tracks: readonly PlayerTrack[]; close: () => void }) {
+export function AddToPlaylistDialog({ tracks, close, returnFocus }: {
+  tracks: readonly PlayerTrack[]
+  close: () => void
+  returnFocus?: HTMLElement | null
+}) {
   const { profile, showNotice, getActiveAccount } = useLibrary()
   const queryClient = useQueryClient()
   const collection = useLibraryCollection("playlists")
@@ -213,7 +217,7 @@ export function AddToPlaylistDialog({ tracks, close }: { tracks: readonly Player
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close() }}>
-      <DialogContent>
+      <DialogContent finalFocus={returnFocus ? () => returnFocus : undefined}>
         {creating ? <>
           <Button variant="outline" onClick={() => setCreating(false)}>返回选择歌单</Button>
           <PlaylistForm close={close} afterCreate={add} />

@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from "@/features/shell/page-header"
 import { type ReactNode } from "react"
 import { ListMusic } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -12,7 +13,7 @@ export function LibraryAccess({ title, publicOnly, children }: { title: string; 
   const { profile, mode, isRestoring, openLogin } = useLibrary()
 
   return <section className="flex flex-col gap-6">
-    <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+    <PageHeader title={title} />
     {isRestoring ? <CatalogState pending>{null}</CatalogState> : profile && (publicOnly || mode !== "uid") ? children : (
       <Card>
         <CardContent>

@@ -39,9 +39,10 @@ async function serveAudio(route: Route) {
   })
 }
 
-async function prepare(page: Page, song = track) {
+async function prepare(page: Page, song = track, respond?: Parameters<typeof mountNeteaseFixture>[1]) {
   await page.route(`**${audioPath}`, serveAudio)
-  await mountNeteaseFixture(page, ({ path, data }) => {
+  await mountNeteaseFixture(page, (request) => {
+    const { path, data } = request
     if (path === '/xeapi/cloudsearch/pc' && data.s === keyword) {
       const result = Number(data.type) === 1
         ? { songs: [song], songCount: 1 }
@@ -51,7 +52,7 @@ async function prepare(page: Page, song = track) {
     if (path === '/xeapi/song/enhance/player/url/v1' && data.ids === '[100]') {
       return { code: 200, data: [{ id: track.id, url: audioPath }] }
     }
-    return { code: 200 }
+    return respond?.(request) ?? { code: 200 }
   })
 }
 
@@ -110,6 +111,46 @@ test('plays a searched track and keeps the same audio running after navigation',
   await expect(player.getByRole('button', { name: '暂停', exact: true })).toBeVisible()
   await expect.poll(() => elapsedTime(page, true)).toBeGreaterThan(beforeNavigation + 0.25)
 })
+
+for (const width of [390, 1440]) {
+  test(`search, playback, add to playlist and queue share the same flow at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.addInitScript(() => localStorage.setItem('music.library.active', JSON.stringify({
+      mode: 'cookie', profile: { id: '5', name: '验收账号' },
+      cookie: 'MUSIC_U=playlist-ui-fixture;', refreshedAt: Date.now(),
+    })))
+    const additions: Record<string, string>[] = []
+    await prepare(page, track, ({ path, data }) => {
+      if (path.endsWith('/w/nuser/account/get')) return { code: 200, profile: { userId: 5, nickname: '验收账号' } }
+      if (path.endsWith('/user/playlist')) return { code: 200, playlist: [{ id: 50, name: '验收歌单', creator: { userId: 5 } }] }
+      if (path.endsWith('/playlist/manipulate/tracks')) additions.push(data)
+      return { code: 200, ids: [] }
+    })
+    await observeAudio(page)
+    await page.goto('/')
+    await searchForTrack(page)
+    await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
+    await expect.poll(() => elapsedTime(page)).toBeGreaterThan(0.25)
+
+    const songMenu = page.getByRole('button', { name: `${track.name} 的操作`, exact: true })
+    await songMenu.click()
+    await page.getByRole('menuitem', { name: '添加到歌单', exact: true }).click()
+    const add = page.getByRole('dialog', { name: '添加到歌单', exact: true })
+    await add.getByRole('button', { name: '添加到「验收歌单」' }).click()
+    await expect(add).toBeHidden()
+    await expect(songMenu).toBeFocused()
+    expect(additions).toEqual([expect.objectContaining({ op: 'add', pid: '50', trackIds: JSON.stringify(['100']) })])
+
+    const queueTrigger = page.getByRole('contentinfo', { name: '播放器' }).getByRole('button', { name: '播放队列' })
+    await queueTrigger.click()
+    const queue = page.getByRole('dialog', { name: '播放队列', exact: true })
+    await expect(queue).toHaveAttribute('data-side', width < 768 ? 'bottom' : 'right')
+    await expect(queue.getByRole('button', { name: `${track.name} 验收歌手`, exact: true })).toBeVisible()
+    await queue.getByRole('button', { name: '关闭播放队列' }).click()
+    await expect(queueTrigger).toBeFocused()
+    await expect.poll(() => elapsedTime(page, true)).toBeGreaterThan(0.25)
+  })
+}
 
 test('distinguishes cancelling from clearing playback history', async ({ page }) => {
   await prepare(page)
@@ -240,7 +281,11 @@ test('fits the search results and player into a mobile viewport', async ({ page 
   )
   expect(overflow).toBeLessThanOrEqual(1)
 
-  await expect(player.getByRole('slider', { name: '音量' })).toBeVisible()
+  await player.getByRole('button', { name: '音量与音质' }).click()
+  const sound = page.getByRole('dialog', { name: '音量与音质' })
+  await expect(sound.getByRole('slider', { name: '音量' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sound).toBeHidden()
   const bounds = await player.boundingBox()
   if (!bounds) throw new Error('The player has no visible bounding box')
   expect(bounds.x).toBeGreaterThanOrEqual(0)
@@ -277,15 +322,18 @@ test('legacy playback rows keep keyboard focus and instance identity when reorde
 
 
 for (const width of [320, 1024, 1280]) {
-  test(`player transport stays beside a usable seek bar without overflow at ${width}px`, async ({ page }) => {
+  test(`player keeps transport, seek and sound settings usable without overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 })
     await prepare(page)
     await page.goto('/')
     await searchForTrack(page)
     await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
     const bar = page.getByRole('contentinfo', { name: '播放器' })
-    await expect(bar.getByRole('slider', { name: '音量' })).toBeVisible()
-    await expect(bar.getByRole('combobox', { name: '播放音质' })).toBeVisible()
+    if (width === 320) await bar.getByRole('button', { name: '音量与音质' }).click()
+    const sound = width === 320 ? page.getByRole('dialog', { name: '音量与音质' }) : bar
+    await expect(sound.getByRole('slider', { name: '音量' })).toBeVisible()
+    await expect(sound.getByRole('combobox', { name: '播放音质' })).toBeVisible()
+    if (width === 320) await page.keyboard.press('Escape')
     await expect(bar.getByRole('slider', { name: '播放进度' })).toBeVisible()
     await expect(bar.getByRole('button', { name: '播放队列' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
@@ -297,32 +345,23 @@ for (const width of [320, 1024, 1280]) {
     const next = await bar.getByRole('button', { name: '下一首', exact: true }).boundingBox()
     const seek = await bar.getByRole('group', { name: '播放进度' }).locator('[data-slot="slider-track"]').boundingBox()
     if (!play || !previous || !next || !seek) throw new Error('Playback controls must have visible bounds')
-    expect(Math.abs(play.y + play.height / 2 - seek.y - seek.height / 2)).toBeLessThanOrEqual(2)
-    expect(Math.abs(previous.y + previous.height / 2 - seek.y - seek.height / 2)).toBeLessThanOrEqual(2)
-    expect(Math.abs(next.y + next.height / 2 - seek.y - seek.height / 2)).toBeLessThanOrEqual(2)
-    expect(seek.x).toBeGreaterThanOrEqual(next.x + next.width)
-    expect(seek.width).toBeGreaterThanOrEqual(width === 320 ? 64 : 120)
-    const zones = await bar.locator('[data-player-zone]').evaluateAll((elements) => elements.map((element) => {
-      const { x, y, width, height } = element.getBoundingClientRect()
-      return { x, y, width, height }
-    }))
-    const [trackZone, transportZone, optionsZone] = zones
-    for (let index = 1; index < zones.length; index++) {
-      const prior = zones[index - 1]
-      const zone = zones[index]
-      const sameRow = Math.abs(prior.y + prior.height / 2 - zone.y - zone.height / 2) < 2
-      if (sameRow) expect(zone.x).toBeGreaterThanOrEqual(prior.x + prior.width)
-      else expect(zone.y).toBeGreaterThanOrEqual(prior.y + prior.height)
-    }
+    expect(Math.abs(previous.y - next.y)).toBeLessThanOrEqual(2)
+    expect(Math.abs(play.y + play.height / 2 - next.y - next.height / 2)).toBeLessThanOrEqual(2)
+    expect(seek.width).toBeGreaterThanOrEqual(120)
     if (width === 1280) {
+      expect(Math.abs(play.y + play.height / 2 - seek.y - seek.height / 2)).toBeLessThanOrEqual(2)
+      expect(seek.x).toBeGreaterThanOrEqual(next.x + next.width)
       const barBounds = await bar.boundingBox()
-      if (!barBounds) throw new Error('The player bar must have visible bounds')
-      expect(Math.abs(trackZone.width - optionsZone.width)).toBeLessThanOrEqual(1)
-      expect(Math.abs(transportZone.x + transportZone.width / 2 - barBounds.x - barBounds.width / 2)).toBeLessThanOrEqual(1)
-      expect(Math.abs(transportZone.x - trackZone.x - trackZone.width - (optionsZone.x - transportZone.x - transportZone.width))).toBeLessThanOrEqual(1)
+      const transport = await bar.locator('[data-player-zone="transport"]').boundingBox()
+      if (!barBounds || !transport) throw new Error('The player bar must have visible bounds')
+      expect(Math.abs(transport.x + transport.width / 2 - barBounds.x - barBounds.width / 2)).toBeLessThanOrEqual(1)
+    } else {
+      expect(seek.y).toBeGreaterThanOrEqual(play.y + play.height)
     }
-    await bar.getByRole('button', { name: '播放队列' }).focus()
-    await page.keyboard.press('Tab')
+    await bar.getByRole('button', { name: '打开正在播放' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog', { name: '正在播放' })).toBeVisible()
+    await page.keyboard.press('Escape')
     await expect(bar.getByRole('button', { name: '打开正在播放' })).toBeFocused()
     await bar.getByRole('slider', { name: '播放进度' }).focus()
     const before = Number(await bar.getByRole('slider', { name: '播放进度' }).getAttribute('aria-valuenow'))

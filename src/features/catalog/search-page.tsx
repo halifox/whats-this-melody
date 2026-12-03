@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from "@/features/shell/page-header"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { ChevronRightIcon } from "lucide-react"
 import { useContext } from "react"
@@ -7,7 +8,6 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { parseAsString, useQueryState } from "nuqs"
 
-import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { cn } from "cn"
@@ -92,10 +92,7 @@ export function SearchPage({ section = "songs" }: { section?: Category }) {
 
   return (
     <section className="flex flex-col gap-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="min-w-0 [overflow-wrap:anywhere] font-heading text-3xl font-semibold tracking-tight">搜索「{keyword}」</h1>
-        {typeof total === "number" && <Badge variant="secondary">共 {total.toLocaleString()} 个结果</Badge>}
-      </header>
+      <PageHeader title={`搜索「${keyword}」`} description={typeof total === "number" ? `共 ${total.toLocaleString()} 个结果` : undefined} />
       <CatalogNavigation root="/search" tabs={tabs} query={searchParams} />
       <div className={cn("grid items-start gap-5", related.length > 0 && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
 

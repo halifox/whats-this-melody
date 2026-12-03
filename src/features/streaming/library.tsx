@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryState } from "nuqs"
 import { useEffect, useMemo, useState } from "react"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -42,9 +43,9 @@ function QueueActions({ track }: { track: PlayerTrack }) {
   </DropdownMenu>
 }
 
-function Tracks({ tracks, loading }: { tracks: PlayerTrack[]; loading: boolean }) {
+function Tracks({ tracks, loading, playAllInHeader }: { tracks: PlayerTrack[]; loading: boolean; playAllInHeader?: boolean }) {
   if (loading && !tracks.length) return <LoadingRows />
-  return <CatalogTracks tracks={tracks} filterable trackActions={(track) => <QueueActions track={track} />} />
+  return <CatalogTracks tracks={tracks} playAllInHeader={playAllInHeader} filterable trackActions={(track) => <QueueActions track={track} />} />
 }
 
 function LoadingRows() {
@@ -193,7 +194,7 @@ export function StreamingLibrary({ section }: { section: Section }) {
 
   return (
     <section aria-labelledby="streaming-title" className="flex min-w-0 flex-col gap-5">
-      <header><h1 id="streaming-title" className="text-2xl font-semibold">流媒体</h1></header>
+      <PageHeader id="streaming-title" title="流媒体" />
       <CategoryNavigation label="流媒体分类" sections={Object.entries(sections).map(([key, label]) => ({ label, href: `/streaming/${key}`, active: section === key }))} />
       <Card>
         <CardHeader>
@@ -254,12 +255,12 @@ function PlaylistDetail({ server, id }: { server: ActiveServer; id: string }) {
   })
   const tracks = query.data ?? emptyTracks
   return <>
-    <ResourceHeader name={list?.name ?? "流媒体歌单"} cover={resolveStreamingCollectionArtwork(server.id, list?.artwork)}
+    <ResourceHeader name={list?.name ?? "流媒体歌单"} tracks={query.data} cover={resolveStreamingCollectionArtwork(server.id, list?.artwork)}
       description={list?.description} details={<><span className="wrap-anywhere">{server.name}</span>{query.data && <span>{tracks.length} 首歌曲</span>}</>}
       actions={<Button variant="outline" disabled={query.isFetching || playlists.isFetching} onClick={() => { void query.refetch(); void playlists.refetch() }}><RefreshCw data-icon="inline-start" />刷新歌单</Button>} />
     {playlists.error && <div className="flex flex-col items-start gap-2"><ServerError error={playlists.error} /><Button variant="outline" onClick={() => void playlists.refetch()}>重试读取歌单信息</Button></div>}
     {query.error && <div className="flex flex-col items-start gap-2"><ServerError error={query.error} />{query.data && <p role="status">刷新失败，正在显示已读取的歌曲。</p>}<Button variant="outline" onClick={() => void query.refetch()}>重试读取歌曲</Button></div>}
-    {(query.data || !query.isError) && <Tracks tracks={tracks} loading={query.isPending} />}
+    {(query.data || !query.isError) && <Tracks tracks={tracks} loading={query.isPending} playAllInHeader />}
   </>
 }
 
@@ -274,7 +275,7 @@ export function StreamingPlaylist() {
     <section className="flex min-w-0 flex-col gap-5">
       <Link className={buttonVariants({ variant: "ghost", className: "self-start" })} href="/streaming/playlists"><ArrowLeft data-icon="inline-start" />流媒体歌单</Link>
       {connected && id ? <PlaylistDetail key={`${server.id}:${server.revision}:${id}`} server={server} id={id} /> : <>
-        <h1 className="text-2xl font-semibold">流媒体歌单</h1>
+        <PageHeader title="流媒体歌单" />
         <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia>
           <EmptyTitle>{!id ? "缺少歌单 ID。" : requestedServer && !server ? "此歌单的服务器已不可用。" : "请先连接此歌单的流媒体服务器。"}</EmptyTitle>
         </EmptyHeader><EmptyContent>

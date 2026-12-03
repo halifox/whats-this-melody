@@ -26,7 +26,6 @@ import { resolveStreamingArtwork } from "@/features/streaming/servers"
 import { formatTime } from "@/features/now-playing/track-text"
 import { trackKey } from "@/features/song-actions/song-action-data"
 import { useSongActionPreferences } from "@/features/song-actions/song-action-preferences"
-import { trackRowKeys } from "@/features/now-playing/track-row-keys"
 import { catalogCover, catalogHref, type CatalogEntry, type CatalogKind } from "./catalog-model"
 import {
   availableTrackSortFields, createTrackSearch, filterCatalogTracks, formatTrackFileSize,
@@ -215,6 +214,7 @@ function CatalogTrackTags({ track }: { track: PlayerTrack }) {
 export function CatalogTracks({
   tracks,
   showPlayAll = true,
+  playAllInHeader = false,
   onRemoveFromPlaylist,
   trackActions,
   songActionOptions,
@@ -225,6 +225,7 @@ export function CatalogTracks({
 }: {
   tracks: PlayerTrack[]
   showPlayAll?: boolean
+  playAllInHeader?: boolean
   onRemoveFromPlaylist?: TrackCallback
   trackActions?: (track: PlayerTrack, onPlay: () => void) => ReactNode
   songActionOptions?: (track: PlayerTrack) => SongActionOptions
@@ -251,7 +252,6 @@ export function CatalogTracks({
   const visible = useMemo(() => searchIndex ? filterCatalogTracks(sorted, searchIndex, keyword) : sorted,
     [searchIndex, sorted, keyword])
   const displayed = visible.slice(0, displayedCount)
-  const rowKeys = trackRowKeys(displayed)
   const first = visible[0]
   const currentKey = current && trackKey(current)
   const findCurrent = (rows: PlayerTrack[]) => rows.findIndex((track) => trackKey(track) === currentKey)
@@ -293,7 +293,12 @@ export function CatalogTracks({
       : name
   }
 
+  const rowOccurrences = new Map<string, number>()
   const rows = displayed.map((track, index) => {
+    const identity = trackKey(track)
+    const occurrence = rowOccurrences.get(identity) ?? 0
+    rowOccurrences.set(identity, occurrence + 1)
+    const key = `${identity}:${occurrence}`
     const isCurrent = index === currentIndex
     const quality = disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality
     const qualityBadge = showSongQuality && quality && <Badge variant="secondary">{songLevels.find(({ value }) => value === quality)?.label ?? quality}</Badge>
@@ -334,7 +339,7 @@ export function CatalogTracks({
     const fileSize = track.fileSize !== undefined && formatTrackFileSize(track.fileSize)
     const rowClassName = isCurrent ? "bg-muted/50" : undefined
     const row = isMobile ? (
-      <li key={rowKeys[index]} className={cn("flex min-w-0 items-center gap-2 py-3", rowClassName)}>
+      <li key={key} className={cn("flex min-w-0 items-center gap-2 px-2 py-2", rowClassName)}>
         <div className="min-w-0 flex-1">{trackName}</div>
         {(showSongDuration || showFileSize) && <div className="text-right text-xs text-muted-foreground tabular-nums">
           {showSongDuration && <div>{duration}</div>}
@@ -343,7 +348,7 @@ export function CatalogTracks({
         {operations && <div className="flex shrink-0 items-center gap-1">{operations}</div>}
       </li>
     ) : (
-      <TableRow key={rowKeys[index]} className={rowClassName}>
+      <TableRow key={key} className={rowClassName}>
         <TableCell className="text-center tabular-nums">{index + 1}</TableCell>
         <TableCell>{trackName}</TableCell>
         {showSongAlbum && <TableCell className="hidden truncate md:table-cell">{renderAlbum(track)}</TableCell>}
@@ -354,7 +359,7 @@ export function CatalogTracks({
       </TableRow>
     )
     return showSongOperations
-      ? <SongContextMenu key={rowKeys[index]} trigger={row}>
+      ? <SongContextMenu key={key} trigger={row}>
         <SongActions track={track} {...options} onPlay={onPlay} contextMenu />
       </SongContextMenu>
       : row
@@ -362,41 +367,48 @@ export function CatalogTracks({
 
   return (
     <div ref={listRef} className="flex flex-col gap-3">
-      <div ref={toolbarRef} tabIndex={-1} role="toolbar" aria-label="歌曲列表操作" className="flex flex-wrap items-center gap-2">
-        {showPlayAll && <Button disabled={!first} onClick={() => { if (first) void play(first, visible) }}><PlayIcon data-icon="inline-start" />播放全部</Button>}
-        {first && showSongOperations && first.source !== "streaming" && <BatchSongActions tracks={visible} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
-        {tracks.length > 1 && <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" />}>
-            <ArrowDownUpIcon data-icon="inline-start" />排序{activeField !== "default" && `：${trackSortFields[activeField]}`}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuRadioGroup aria-label="排序字段" value={activeField} onValueChange={(value) => {
-              setSortField(value as TrackSortField)
-              setDisplayedCount(pageSize)
-            }}>
-              {sortFields.map((field) => <DropdownMenuRadioItem key={field} value={field} closeOnClick>{trackSortFields[field]}</DropdownMenuRadioItem>)}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuRadioGroup aria-label="排序方向" value={sortOrder} onValueChange={(value) => {
-              setSortOrder(value as TrackSortOrder)
-              setDisplayedCount(pageSize)
-            }}>
-              <DropdownMenuRadioItem value="asc" closeOnClick>升序</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="desc" closeOnClick>降序</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>}
-        {canLocate && <Button variant="outline" onClick={locateCurrent}><LocateFixedIcon data-icon="inline-start" />定位当前歌曲</Button>}
-        {filterable && (
-          <InputGroup className="w-full sm:ml-auto sm:w-56">
-            <InputGroupAddon><SearchIcon /></InputGroupAddon>
-            <InputGroupInput type="search" aria-label="筛选当前列表"
-              placeholder="筛选当前列表" value={search} onChange={(event) => updateSearch(event.currentTarget.value)} />
-          </InputGroup>
-        )}
+      <div ref={toolbarRef} tabIndex={-1} role="toolbar" aria-label="歌曲列表操作" className="flex flex-wrap items-center justify-between gap-2 py-1">
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          {showPlayAll && (!playAllInHeader || keyword || activeField !== "default") &&
+            <Button disabled={!first} onClick={() => { if (first) void play(first, visible) }}>
+              <PlayIcon data-icon="inline-start" />{playAllInHeader ? "播放当前列表" : "播放全部"}
+            </Button>}
+          {first && showSongOperations && first.source !== "streaming" && <BatchSongActions tracks={visible} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 empty:hidden sm:ml-auto sm:w-auto">
+          {filterable && (
+            <InputGroup className="min-w-36 flex-1 sm:w-48">
+              <InputGroupAddon><SearchIcon /></InputGroupAddon>
+              <InputGroupInput type="search" aria-label="筛选当前列表"
+                placeholder="筛选当前列表" value={search} onChange={(event) => updateSearch(event.currentTarget.value)} />
+            </InputGroup>
+          )}
+          {tracks.length > 1 && <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" />}>
+              <ArrowDownUpIcon data-icon="inline-start" />排序{activeField !== "default" && `：${trackSortFields[activeField]}`}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup aria-label="排序字段" value={activeField} onValueChange={(value) => {
+                setSortField(value as TrackSortField)
+                setDisplayedCount(pageSize)
+              }}>
+                {sortFields.map((field) => <DropdownMenuRadioItem key={field} value={field} closeOnClick>{trackSortFields[field]}</DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuRadioGroup aria-label="排序方向" value={sortOrder} onValueChange={(value) => {
+                setSortOrder(value as TrackSortOrder)
+                setDisplayedCount(pageSize)
+              }}>
+                <DropdownMenuRadioItem value="asc" closeOnClick>升序</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="desc" closeOnClick>降序</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>}
+          {canLocate && <Button variant="outline" size="icon" aria-label="定位当前歌曲" title="定位当前歌曲" onClick={locateCurrent}><LocateFixedIcon /></Button>}
+        </div>
       </div>
       {!first ? <Empty><EmptyHeader><EmptyTitle>{keyword ? "没有匹配的歌曲" : "暂无歌曲"}</EmptyTitle></EmptyHeader>{keyword && <EmptyContent><Button variant="outline" onClick={() => updateSearch("")}>清除筛选</Button></EmptyContent>}</Empty> : (
-        isMobile ? <ul aria-label="歌曲" className="flex flex-col divide-y">{rows}</ul> : (
+        isMobile ? <ul aria-label="歌曲" className="flex flex-col divide-y overflow-hidden rounded-lg border">{rows}</ul> : (
           <Table className="table-fixed" aria-label="歌曲">
             <TableHeader>
               <TableRow>

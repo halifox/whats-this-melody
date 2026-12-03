@@ -1,57 +1,60 @@
 "use client"
 
 import Link from "next/link"
-import { ListPlusIcon, RefreshCwIcon } from "lucide-react"
+import { ListPlusIcon, PlayIcon, RefreshCwIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { ReactNode } from "react"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardFooter } from "@/components/ui/card"
+import { PageHeader } from "@/features/shell/page-header"
 import { useLibrary } from "@/features/library/library-context"
 import { CommentPanel } from "@/features/media/comments"
 import { usePlayer, type PlayerTrack } from "@/features/player/player-context"
-import { cn } from "@/lib/utils"
 import { ArtistAvatar, Cover } from "./catalog-content"
 
 export function ResourceHeader({
-  name, cover, description, details, actions, artist, showCover = true,
+  name, cover, description, details, actions, tracks, artist, showCover = true,
 }: {
   name: string
   cover?: string
   description?: string
   details?: ReactNode
   actions?: ReactNode
+  tracks?: PlayerTrack[]
   artist?: boolean
   showCover?: boolean
 }) {
   return (
-    <header className="min-w-0">
-      <Card>
-        <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4", showCover && "sm:grid-cols-[auto_minmax(0,1fr)]")}>
-          {showCover && <CardContent>
-            {artist
-              ? <ArtistAvatar url={cover} className="size-28 sm:size-40" />
-              : <Cover url={cover} className="size-28 rounded-lg sm:size-40" />}
-          </CardContent>}
-          <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
-            <CardHeader className="min-w-0">
-              <CardTitle><h1 className="[overflow-wrap:anywhere] text-3xl font-semibold tracking-tight sm:text-4xl">{name}</h1></CardTitle>
-              {details && <CardDescription className="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere] *:min-w-0 *:max-w-full *:whitespace-normal">{details}</CardDescription>}
-            </CardHeader>
-            {description && (
-              <CardContent>
-                <div role="region" aria-label={`${name}简介`} tabIndex={0} className="max-h-28 overflow-y-auto">
-                  <p className="whitespace-pre-line [overflow-wrap:anywhere] pr-3 text-sm text-muted-foreground">{description}</p>
-                </div>
-              </CardContent>
-            )}
-          </div>
+    <Card className="min-w-0">
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+          {showCover && (artist
+            ? <ArtistAvatar url={cover} className="size-20 shrink-0 sm:size-36" />
+            : <Cover url={cover} className="size-20 shrink-0 rounded-lg sm:size-36" />)}
+          <PageHeader title={name} description={details} />
         </div>
-        {actions && <CardFooter className="flex-wrap gap-2">{actions}</CardFooter>}
-      </Card>
-    </header>
+        {description && (
+          <div role="region" aria-label={`${name}简介`} tabIndex={0} className="max-h-28 overflow-y-auto">
+            <p className="wrap-anywhere whitespace-pre-line pr-3 text-sm text-muted-foreground">{description}</p>
+          </div>
+        )}
+      </CardContent>
+      {(tracks || actions) && <CardFooter className="flex-wrap gap-2">
+        {tracks && <PlayAllButton tracks={tracks} />}
+        {actions}
+      </CardFooter>}
+    </Card>
   )
+}
+
+function PlayAllButton({ tracks }: { tracks: PlayerTrack[] }) {
+  const { play } = usePlayer()
+  const first = tracks[0]
+  return <Button disabled={!first} onClick={() => { if (first) void play(first, tracks) }}>
+    <PlayIcon data-icon="inline-start" />播放全部
+  </Button>
 }
 
 export function ResourceTags({ tags }: { tags: string[] }) {

@@ -1,7 +1,7 @@
 "use client"
 
 import type { PlayerTrack } from "@/features/player/engine/player"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CloudUpload, Ellipsis, Heart, ListPlus, Trash2 } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
@@ -15,6 +15,7 @@ export function SongLibraryActions({ track, playlistId, removable, showLike = tr
   track: PlayerTrack; playlistId?: string | number; removable?: boolean; showLike?: boolean; showAddToPlaylist?: boolean
 }) {
   const { likedSongIds, toggleSongLike, openAddToPlaylist, requireAccount, getActiveAccount, showNotice } = useLibrary()
+  const menuTrigger = useRef<HTMLButtonElement>(null)
   const queryClient = useQueryClient()
   const [confirm, setConfirm] = useState(false)
   const [pending, setPending] = useState(false)
@@ -54,10 +55,10 @@ export function SongLibraryActions({ track, playlistId, removable, showLike = tr
       <Heart className={liked ? "fill-current text-primary" : ""} />
     </Button>}
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="歌曲操作" onClick={(event) => event.stopPropagation()} />}><Ellipsis /></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" ref={menuTrigger} aria-label="歌曲操作" onClick={(event) => event.stopPropagation()} />}><Ellipsis /></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuGroup>
-          {showAddToPlaylist && <DropdownMenuItem onClick={(event) => { event.stopPropagation(); openAddToPlaylist([track]) }}><ListPlus />添加到歌单</DropdownMenuItem>}
+          {showAddToPlaylist && <DropdownMenuItem onClick={(event) => { event.stopPropagation(); openAddToPlaylist([track], menuTrigger.current) }}><ListPlus />添加到歌单</DropdownMenuItem>}
           <DropdownMenuItem disabled={pending} onClick={(event) => { event.stopPropagation(); void mutate("cloud") }}><CloudUpload />导入云盘</DropdownMenuItem>
         </DropdownMenuGroup>
         {removable && playlistId != null && <>

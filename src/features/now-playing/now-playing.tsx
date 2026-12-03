@@ -4,7 +4,6 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, useSyncExternalStor
 import { AudioLines, CircleAlert, Clipboard, Download, Focus, ListMusic, Maximize, MessageCircle, Minimize, SlidersHorizontal, ChevronDown, Ellipsis } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle } from "@/components/ui/field";
@@ -384,7 +383,7 @@ export function NowPlaying() {
         <img src={cover} referrerPolicy="no-referrer" alt="" className={cn("size-full object-cover", playerType !== "fullscreen" && "scale-110 opacity-20 blur-3xl")}
           style={playerType === "fullscreen" ? { opacity: appearance.fullscreenGradient / 100, maskImage: "linear-gradient(black, transparent 95%)" } : undefined} />
       </div>}
-      <header data-player-controls className={cn("mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-8", controlsClass)}>
+      <header data-player-controls className={cn("mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-2 sm:px-8 sm:py-3", controlsClass)}>
         <DialogClose data-player-close aria-label="关闭正在播放" render={<Button variant="ghost" />}><ChevronDown data-icon="inline-start" />收起</DialogClose>
         <p className="font-heading text-sm font-medium">正在播放</p>
         <div className="flex items-center gap-1">
@@ -406,7 +405,7 @@ export function NowPlaying() {
       <Separator />
       {canSwipe && <ToggleGroup aria-label="正在播放内容" value={[mobilePage]} onValueChange={([page]) => {
         if (page === "track" || page === "lyrics") setMobilePage(page);
-      }} variant="outline" className="mx-auto mt-4">
+      }} variant="outline" className="mx-auto mt-3">
         <ToggleGroupItem value="track">歌曲信息</ToggleGroupItem>
         <ToggleGroupItem value="lyrics">歌词</ToggleGroupItem>
       </ToggleGroup>}
@@ -419,21 +418,21 @@ export function NowPlaying() {
           event.stopPropagation();
           swipeTime.current = 0;
         }}>
-        {showTrack && <Card className="w-full min-w-0" aria-label="歌曲信息">
-          {coverVisible && playerType !== "fullscreen" && <CardContent>
-            <div className={cn("mx-auto w-full max-w-52 lg:max-w-none", playerType === "record" && "rounded-full bg-foreground p-4 sm:p-8")}>
+        {showTrack && <section className="flex min-w-0 flex-col items-center gap-4 lg:gap-6" aria-label="歌曲信息">
+          {coverVisible && playerType !== "fullscreen" && (
+            <div className={cn("w-full max-w-56 lg:max-w-md", playerType === "record" && "rounded-full bg-foreground p-4 sm:p-8")}>
               <Artwork track={current} motion={dynamicCover && playerType === "cover"} className={cn("size-full h-auto", playerType === "record" && "rounded-full")} />
             </div>
-          </CardContent>}
-          <CardHeader>
-            <CardTitle><h1 className="wrap-anywhere">{current.title}</h1></CardTitle>
-            <CardDescription className="truncate">{artistNames(current)}{current.album?.name && ` · ${current.album.name}`}</CardDescription>
-          </CardHeader>
-          <CardFooter data-player-controls className={cn("flex-wrap gap-2", controlsClass)}>
+          )}
+          <div className="flex w-full min-w-0 flex-col gap-1 text-center">
+            <h1 className="wrap-anywhere font-heading text-2xl font-semibold tracking-tight sm:text-3xl">{current.title}</h1>
+            <p className="wrap-anywhere text-sm text-muted-foreground">{artistNames(current)}{current.album?.name && ` · ${current.album.name}`}</p>
+          </div>
+          <div data-player-controls className={cn("flex flex-wrap justify-center gap-2 empty:hidden", controlsClass)}>
             {online && current.source !== "radio" && <SongLibraryActions track={current} showLike={appearance.showLike} showAddToPlaylist={appearance.showAddToPlaylist} />}
             {appearance.showDownload && <DownloadTracksButton tracks={[current]} compact />}
-          </CardFooter>
-        </Card>}
+          </div>
+        </section>}
         {showComments && <section id={commentsId} aria-label="歌曲评论" data-comment-layout={commentMode}
           className={cn("min-w-0", commentMode === "fullscreen" && "lg:col-span-2", commentMode === "right" && "lg:col-start-2")}>
           <PlayerScrollArea label="评论列表" className="h-[52dvh] lg:h-[65dvh]">
@@ -453,9 +452,9 @@ export function NowPlaying() {
       <LyricOptions settings={settings} lines={lines} yrc={lyrics.data?.yrc ?? ""} ttml={lyrics.data?.ttml ?? ""} track={current} open={lyricOpen} onOpenChange={setLyricOpen} />
       <footer data-player-controls className={cn("sticky bottom-0 mt-auto bg-background", controlsClass)}>
         <Separator />
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 sm:px-8">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8">
           {error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
-          <div className="grid items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="grid items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
             <div className="flex min-w-0 flex-col gap-2" aria-label="播放控制与进度">
               <Transport expanded />
               <Progress />

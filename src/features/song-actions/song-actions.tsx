@@ -3,7 +3,7 @@ import { Children, useContext, useRef, useState, type ReactElement, type ReactNo
 import { createPortal } from "react-dom"
 import { ContextMenu } from "@base-ui/react/context-menu"
 import { useSongActionPreferences } from "./song-action-preferences"
-import { Album, AudioLines, Clipboard, CloudUpload, Download, Heart, Info, Link2, ListEnd, ListPlus, ListStart, MessageCircle, MoreHorizontal, Play, Search, ThumbsDown, Trash2, User, Video } from "lucide-react"
+import { Album, AudioLines, Clipboard, CloudUpload, Download, Heart, Info, Link2, ListEnd, ListPlus, ListStart, MessageCircle, Ellipsis, Play, Search, ThumbsDown, Trash2, User, Video } from "lucide-react"
 import Link from "next/link"
 import { RemovalConfirmation } from "./removal-confirmation"
 
@@ -74,7 +74,7 @@ export function SongActions({
   const [feedback, setFeedback] = useState("")
   const catalogTrack = isCatalogTrack(track)
   const song = catalogTrack && track.commentType !== 4
-  const addToPlaylist = onAddToPlaylist ?? (song ? library?.openAddToPlaylist : undefined)
+  const canAddToPlaylist = Boolean(onAddToPlaylist || (song && library))
   const artists = song ? track.artists.flatMap(({ id, name }) => id ? [{ id, name }] : []) : []
   const albumId = song ? track.album?.id : undefined
   const mvId = song ? track.mvId : undefined
@@ -105,20 +105,24 @@ export function SongActions({
 
   const groups = [
     [
-      visible("play") && <DropdownMenuItem onClick={onPlay ?? (() => { void player.play(track) })}><Play />播放</DropdownMenuItem>,
-      visible("playNext") && <DropdownMenuItem onClick={() => { player.playNext(track); updateFeedback("已安排为下一首") }}><ListStart />下一首播放</DropdownMenuItem>,
-      visible("enqueue") && <DropdownMenuItem onClick={() => { player.enqueue(track); updateFeedback("已加入播放队列") }}><ListEnd />加入播放队列</DropdownMenuItem>,
+      visible("play") && <DropdownMenuItem key="play" onClick={onPlay ?? (() => { void player.play(track) })}><Play />播放</DropdownMenuItem>,
+      visible("playNext") && <DropdownMenuItem key="playNext" onClick={() => { player.playNext(track); updateFeedback("已安排为下一首") }}><ListStart />下一首播放</DropdownMenuItem>,
+      visible("enqueue") && <DropdownMenuItem key="enqueue" onClick={() => { player.enqueue(track); updateFeedback("已加入播放队列") }}><ListEnd />加入播放队列</DropdownMenuItem>,
     ],
     [
-      visible("like") && song && library && <DropdownMenuItem onClick={() => { void run(() => library.toggleSongLike(track.id)) }}><Heart />{library.likedSongIds.has(track.id) ? "取消喜欢" : "喜欢歌曲"}</DropdownMenuItem>,
-      visible("addToPlaylist") && addToPlaylist && <DropdownMenuItem onClick={() => { void run(() => addToPlaylist([track])) }}><ListPlus />添加到歌单</DropdownMenuItem>,
-      visible("remove") && onRemoveFromPlaylist && <DropdownMenuItem variant="destructive" onClick={() => setRemoveOpen(true)}><Trash2 />从当前列表移除</DropdownMenuItem>,
-      visible("dislike") && onDislike && <DropdownMenuItem onClick={() => { void run(() => onDislike(track)) }}><ThumbsDown />不感兴趣</DropdownMenuItem>,
+      visible("like") && song && library && <DropdownMenuItem key="like" onClick={() => { void run(() => library.toggleSongLike(track.id)) }}><Heart />{library.likedSongIds.has(track.id) ? "取消喜欢" : "喜欢歌曲"}</DropdownMenuItem>,
+      visible("addToPlaylist") && canAddToPlaylist && (
+        <DropdownMenuItem key="addToPlaylist" onClick={() => {
+          const origin = triggerRef.current
+          void run(() => onAddToPlaylist ? onAddToPlaylist([track]) : library?.openAddToPlaylist([track], origin))
+        }}><ListPlus />添加到歌单</DropdownMenuItem>
+      ),
+      visible("dislike") && onDislike && <DropdownMenuItem key="dislike" onClick={() => { void run(() => onDislike(track)) }}><ThumbsDown />不感兴趣</DropdownMenuItem>,
     ],
     [
-      visible("artist") && artists.length === 1 && <DropdownMenuItem render={<Link href={catalogLink("/artist/songs", { id: artists[0].id })} />}><User />查看歌手</DropdownMenuItem>,
+      visible("artist") && artists.length === 1 && <DropdownMenuItem key="artist" render={<Link href={catalogLink("/artist/songs", { id: artists[0].id })} />}><User />查看歌手</DropdownMenuItem>,
       visible("artist") && artists.length > 1 && (
-        <DropdownMenuSub>
+        <DropdownMenuSub key="artists">
           <DropdownMenuSubTrigger><User />查看歌手</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuGroup>
@@ -127,22 +131,25 @@ export function SongActions({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       ),
-      visible("album") && albumId && <DropdownMenuItem render={<Link href={catalogLink("/album", { id: albumId })} />}><Album />查看专辑</DropdownMenuItem>,
-      visible("mv") && mvId && <DropdownMenuItem render={<Link href={catalogLink("/video", { id: mvId, type: "mv" })} />}><Video />观看 MV</DropdownMenuItem>,
-      visible("wiki") && song && <DropdownMenuItem render={<Link href={catalogLink("/song/wiki", { id: track.id })} />}><Info />音乐百科</DropdownMenuItem>,
-      visible("comment") && commentId && <DropdownMenuItem render={<Link href={catalogLink("/comment", { id: commentId, type: String(track.commentType ?? 0) })} />}><MessageCircle />查看评论</DropdownMenuItem>,
-      visible("search") && <DropdownMenuItem render={<Link href={catalogLink("/search/songs", { keyword: track.title })} />}><Search />搜索同名歌曲</DropdownMenuItem>,
+      visible("album") && albumId && <DropdownMenuItem key="album" render={<Link href={catalogLink("/album", { id: albumId })} />}><Album />查看专辑</DropdownMenuItem>,
+      visible("mv") && mvId && <DropdownMenuItem key="mv" render={<Link href={catalogLink("/video", { id: mvId, type: "mv" })} />}><Video />观看 MV</DropdownMenuItem>,
+      visible("wiki") && song && <DropdownMenuItem key="wiki" render={<Link href={catalogLink("/song/wiki", { id: track.id })} />}><Info />音乐百科</DropdownMenuItem>,
+      visible("comment") && commentId && <DropdownMenuItem key="comment" render={<Link href={catalogLink("/comment", { id: commentId, type: String(track.commentType ?? 0) })} />}><MessageCircle />查看评论</DropdownMenuItem>,
+      visible("search") && <DropdownMenuItem key="search" render={<Link href={catalogLink("/search/songs", { keyword: track.title })} />}><Search />搜索同名歌曲</DropdownMenuItem>,
     ],
     [
-      visible("copyTitle") && <DropdownMenuItem onClick={() => { void copy(track.title, "已复制歌曲名称") }}><Clipboard />复制歌曲名称</DropdownMenuItem>,
-      visible("copyId") && <DropdownMenuItem onClick={() => { void copy(track.id, "已复制歌曲 ID") }}><Clipboard />复制歌曲 ID</DropdownMenuItem>,
-      visible("copyInfo") && <DropdownMenuItem onClick={() => { void copy(trackInfo(track), "已复制歌曲信息") }}><Clipboard />复制歌曲信息</DropdownMenuItem>,
-      visible("copyLink") && catalogTrack && <DropdownMenuItem onClick={() => { void copy(trackShareUrl(track, getPreferences().shareUrlFormat), "已复制分享链接") }}><Link2 />复制分享链接</DropdownMenuItem>,
-      visible("download") && (catalogTrack || track.url) && <DropdownMenuItem onClick={() => setDownloadOpen(true)}><Download />下载歌曲</DropdownMenuItem>,
+      visible("copyTitle") && <DropdownMenuItem key="copyTitle" onClick={() => { void copy(track.title, "已复制歌曲名称") }}><Clipboard />复制歌曲名称</DropdownMenuItem>,
+      visible("copyId") && <DropdownMenuItem key="copyId" onClick={() => { void copy(track.id, "已复制歌曲 ID") }}><Clipboard />复制歌曲 ID</DropdownMenuItem>,
+      visible("copyInfo") && <DropdownMenuItem key="copyInfo" onClick={() => { void copy(trackInfo(track), "已复制歌曲信息") }}><Clipboard />复制歌曲信息</DropdownMenuItem>,
+      visible("copyLink") && catalogTrack && <DropdownMenuItem key="copyLink" onClick={() => { void copy(trackShareUrl(track, getPreferences().shareUrlFormat), "已复制分享链接") }}><Link2 />复制分享链接</DropdownMenuItem>,
+      visible("download") && (catalogTrack || track.url) && <DropdownMenuItem key="download" onClick={() => setDownloadOpen(true)}><Download />下载歌曲</DropdownMenuItem>,
       visible("cloudImport") && song && !onMatchCloudTrack && (onImportToCloud
-        ? <DropdownMenuItem onClick={() => { void run(() => onImportToCloud(track)) }}><CloudUpload />导入至云盘</DropdownMenuItem>
-        : library?.canManageLibrary && <CloudImportMenuItem track={track} />),
-      visible("cloudMatch") && onMatchCloudTrack && <DropdownMenuItem onClick={() => { void run(() => onMatchCloudTrack(track)) }}><AudioLines />纠正云盘歌曲</DropdownMenuItem>,
+        ? <DropdownMenuItem key="cloudImport" onClick={() => { void run(() => onImportToCloud(track)) }}><CloudUpload />导入至云盘</DropdownMenuItem>
+        : library?.canManageLibrary && <CloudImportMenuItem key="cloudImport" track={track} />),
+      visible("cloudMatch") && onMatchCloudTrack && <DropdownMenuItem key="cloudMatch" onClick={() => { void run(() => onMatchCloudTrack(track)) }}><AudioLines />纠正云盘歌曲</DropdownMenuItem>,
+    ],
+    [
+      visible("remove") && onRemoveFromPlaylist && <DropdownMenuItem key="remove" variant="destructive" onClick={() => setRemoveOpen(true)}><Trash2 />从当前列表移除</DropdownMenuItem>,
     ],
   ]
   if (!contextMenu && !groups.some((group) => group.some(Boolean))) return null
@@ -169,8 +176,8 @@ export function SongActions({
           </ContextMenu.Popup>
         </ContextMenu.Positioner>
       </ContextMenu.Portal> : <DropdownMenu>
-        <DropdownMenuTrigger render={<Button ref={(node) => { triggerRef.current = node }} variant="ghost" size="icon-sm" />} aria-label={`${track.title} 的操作`}>
-          <MoreHorizontal />
+        <DropdownMenuTrigger render={<Button ref={(node) => { triggerRef.current = node }} variant="ghost" size="icon" />} aria-label={`${track.title} 的操作`}>
+          <Ellipsis />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">{menu}</DropdownMenuContent>
       </DropdownMenu>}

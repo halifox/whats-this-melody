@@ -1,5 +1,6 @@
 'use client'
 
+import { PageHeader } from "@/features/shell/page-header"
 import { useQuery } from "@tanstack/react-query"
 import { CalendarDaysIcon, ChevronRightIcon, HeartIcon, RadioIcon } from "lucide-react"
 import Link from "next/link"
@@ -110,9 +111,7 @@ export function HomePage() {
     <div className="flex flex-col gap-6">
       {!showHomeGreeting && <h1 className="sr-only">为我推荐</h1>}
       {showHomeGreeting && (
-        <header>
-          <h1 className="[overflow-wrap:anywhere] text-3xl font-semibold tracking-tight sm:text-4xl">{greeting}{profile ? `，${profile.name}` : ""}</h1>
-        </header>
+        <PageHeader title={greeting + (profile ? `，${profile.name}` : "")} />
       )}
       <div className={cn("grid gap-6", profile && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
         {profile && (

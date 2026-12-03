@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type MouseEvent, type PointerEvent 
 import { flushSync } from "react-dom";
 import { ArrowDown, ArrowUp, LocateFixed, GripVertical, ListMusic, X } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { PageHeader } from "@/features/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia } from "@/components/ui/item";
@@ -116,26 +117,26 @@ export function QueuePage({ inSheet = false }: { inSheet?: boolean }) {
     trackButton?.focus({ preventScroll: true });
   }
 
-  return <section aria-labelledby={inSheet ? undefined : titleId} className={cn("flex min-w-0 flex-col gap-5 pb-8", inSheet && "min-h-0 flex-1 gap-3 pb-0")}>
-    <header className={cn("flex flex-wrap items-center justify-between gap-3", inSheet && "px-4")}>
-      <div className="flex flex-col gap-1">
-        {!inSheet && <h1 id={titleId} className="text-3xl font-semibold tracking-tight">播放队列</h1>}
-        <p className="text-sm text-muted-foreground">{queue.length} 首歌曲</p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={index < 0} onClick={locateCurrent}><LocateFixed data-icon="inline-start" />定位当前歌曲</Button>
-        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-          <AlertDialogTrigger disabled={!queue.length} render={<Button variant="outline" size="sm" />}>清空队列</AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader><AlertDialogTitle>清空播放队列？</AlertDialogTitle><AlertDialogDescription>将移除队列中的全部歌曲并停止播放。</AlertDialogDescription></AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>取消</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={() => { clearQueue(); setConfirmOpen(false); }}>确认清空</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </div>
-    </header>
+  const actions = <>
+    <Button variant="outline" size="sm" disabled={index < 0} onClick={locateCurrent}><LocateFixed data-icon="inline-start" />定位当前歌曲</Button>
+    <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <AlertDialogTrigger disabled={!queue.length} render={<Button variant="outline" size="sm" />}>清空队列</AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader><AlertDialogTitle>清空播放队列？</AlertDialogTitle><AlertDialogDescription>将移除队列中的全部歌曲并停止播放。</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => { clearQueue(); setConfirmOpen(false); }}>确认清空</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </>;
+  const count = `${queue.length} 首歌曲`;
+
+  return <section aria-labelledby={inSheet ? undefined : titleId} className={cn("flex min-w-0 flex-col gap-5 pb-8", inSheet && "min-h-0 flex-1 gap-1 pb-0")}>
+    {inSheet ? <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+      <p className="text-sm text-muted-foreground">{count}</p>
+      <div className="flex flex-wrap gap-2">{actions}</div>
+    </div> : <PageHeader id={titleId} title="播放队列" description={count} actions={actions} />}
     <p id={instructionsId} className="sr-only">拖动手柄调整顺序，按 Escape 取消；也可使用上移和下移按钮。</p>
     <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
     <div ref={inSheet ? viewport : undefined} className={cn(inSheet && "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4")}>
