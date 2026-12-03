@@ -173,9 +173,9 @@ function DiscoverToplists() {
   return (
     <CatalogState pending={top.isPending} error={top.error} empty={!entries.length} retry={top.refetch}>
       {official.length > 0 && (
-        <section className="flex flex-col gap-3">
+        <section className="@container flex flex-col gap-3">
           <h2 className="text-xl font-semibold">官方榜</h2>
-          <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-5">
             {official.map((entry) => (
               <li key={entry.id} className="min-w-0">
                 <Link href={catalogHref("playlist", entry.id)} className="block h-full">
