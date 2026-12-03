@@ -1,20 +1,13 @@
 import { expect, test } from "@playwright/test"
 import { mountNeteaseFixture } from "./netease-fixture"
 
-test("asks for agreement once in a fresh browser", async ({ page }) => {
+test("opens mobile navigation on first use", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await mountNeteaseFixture(page, undefined, { fresh: true })
+  await mountNeteaseFixture(page)
   await page.goto("/")
 
   await expect(page.locator("#main-content")).toBeVisible()
-  const agreement = page.getByRole("alertdialog", { name: "首次使用说明" })
-  await expect(agreement).toHaveAccessibleDescription("使用协议 v2.0")
-  await expect(agreement.getByRole("button", { name: "同意并继续" })).toBeFocused()
-  await page.keyboard.press("Enter")
-  await expect(agreement).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("music.agreement.version"))).toBe("v2.0")
-  await page.reload()
-  await expect(agreement).toHaveCount(0)
+  await expect(page.getByRole("alertdialog", { name: "首次使用说明" })).toHaveCount(0)
   await page.getByRole("button", { name: "打开导航" }).click()
   const drawer = page.getByRole("dialog", { name: "音乐导航" })
   await expect(drawer.getByRole("link", { name: "SPlayer", exact: true })).toBeVisible()
@@ -64,20 +57,15 @@ test("loads all home recommendations and opens their detail pages", async ({ pag
   }
 })
 
-test("existing preferences require acknowledgment once and survive resetting settings", async ({ page }) => {
-  await mountNeteaseFixture(page, undefined, { fresh: true })
+test("loads existing preferences and clears them when resetting settings", async ({ page }) => {
+  await mountNeteaseFixture(page)
   await page.addInitScript(() => {
-    if (localStorage.getItem("music.agreement.version") === null) {
-      localStorage.setItem("music.preferences", JSON.stringify({ theme: "dark" }))
-    }
+    if (sessionStorage.getItem("seeded-preferences")) return
+    localStorage.setItem("music.preferences", JSON.stringify({ theme: "dark" }))
+    sessionStorage.setItem("seeded-preferences", "true")
   })
   await page.goto("/settings")
-  const agreement = page.getByRole("alertdialog", { name: "首次使用说明" })
-  await expect(agreement).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-music-theme', 'dark')
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("music.agreement.version"))).toBeNull()
-  await agreement.getByRole("button", { name: "同意并继续" }).click()
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("music.agreement.version"))).toBe("v2.0")
   await page.getByRole("button", { name: "重置设置", exact: true }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "重置设置", exact: true }).click()
   await expect.poll(() => page.evaluate(() => localStorage.getItem("music.preferences"))).toBeNull()
