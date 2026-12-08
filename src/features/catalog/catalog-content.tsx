@@ -1,6 +1,8 @@
 import { AlertCircleIcon, ArrowDownUpIcon, AudioLinesIcon, Disc3Icon, LocateFixedIcon, PlayIcon, SearchIcon } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { isQqPath, wyyHref } from "@/lib/music-platform"
 import { cn } from "cn"
 import { useIsMobile } from "@/hooks/use-mobile"
 
@@ -12,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import { SkeletonLine } from "@/components/ui/skeleton-line"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { PlayerTrack } from "@/features/player/engine/player"
@@ -61,6 +64,28 @@ export function catalogGridClass(kind: CatalogKind) {
   )
 }
 
+const cardMetadataRows: Record<CatalogKind, number> = { playlist: 2, album: 2, artist: 0, video: 2, radio: 2 }
+
+function CatalogCardLayout({ cover, title, metadata, metadataRows, children }: {
+  cover?: ReactNode
+  title: ReactNode
+  metadata?: ReactNode
+  metadataRows: number
+  children?: ReactNode
+}) {
+  return <Card size="sm" className="h-full">
+    {cover && <CardContent>{cover}</CardContent>}
+    <CardHeader>
+      <CardTitle className="h-[2lh] line-clamp-2 wrap-anywhere group-hover/card-link:underline">{title}</CardTitle>
+      {(metadataRows > 0 || metadata) && <div className="flex flex-col gap-1"
+        style={metadataRows > 0 ? { minHeight: `calc(${metadataRows} * 1.25rem + ${metadataRows - 1} * 0.25rem)` } : undefined}>
+        {metadata}
+      </div>}
+    </CardHeader>
+    {children && <CardContent>{children}</CardContent>}
+  </Card>
+}
+
 export function CatalogCard({
   entry, kind, coverVisible = true, coverUrl = catalogCover(entry), detailHref = catalogHref(kind, entry.id), children,
 }: {
@@ -71,6 +96,8 @@ export function CatalogCard({
   detailHref?: string
   children?: ReactNode
 }) {
+  const pathname = usePathname() ?? "/"
+  detailHref = wyyHref(detailHref, pathname)
   const byline = entry.artistName || entry.artists?.map(({ name }) => name).filter(Boolean).join(" / ") || entry.artist?.name ||
     entry.creator?.nickname || entry.creator?.name || entry.creator?.userName || entry.dj?.nickname
   const description = entry.description || entry.desc
@@ -78,6 +105,18 @@ export function CatalogCard({
   const trackCount = entry.trackCount ?? entry.size
   const timestamp = kind === "album" && (entry.publishTime || entry.createTime)
   const albumDate = timestamp && Number.isFinite(new Date(timestamp).getTime()) ? dateFormat.format(timestamp) : undefined
+  const metadata = [
+    byline && <CardDescription key="byline" className="truncate">{byline}</CardDescription>,
+    (kind === "album" || kind === "playlist") && (trackCount !== undefined || albumDate) &&
+      <CardDescription key="tracks" className="truncate">
+        {trackCount !== undefined && <span>{trackCount} 首</span>}
+        {albumDate && <span className={trackCount !== undefined ? "ml-2" : undefined}>{albumDate}</span>}
+      </CardDescription>,
+    kind === "radio" && entry.programCount !== undefined && <CardDescription key="programs">{entry.programCount} 期</CardDescription>,
+    videoDuration !== undefined && <CardDescription key="duration">时长 {formatTime(videoDuration / 1000)}</CardDescription>,
+    entry.updateFrequency && <CardDescription key="frequency" className="truncate">{entry.updateFrequency}</CardDescription>,
+    description && <CardDescription key="description" className="line-clamp-1" title={description}>{description}</CardDescription>,
+  ].filter(Boolean)
   let target = detailHref
   if (kind === "video") {
     const url = new URL(detailHref, "https://music.local")
@@ -86,69 +125,77 @@ export function CatalogCard({
   }
   return (
     <Link href={target} className="group/card-link block h-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={entry.name}>
-      <Card size="sm" className="h-full">
-        {coverVisible && <CardContent>
-          {kind === "artist"
-            ? <ArtistAvatar url={coverUrl} className="aspect-square size-full h-auto rounded-md" />
-            : <Cover url={coverUrl} className={kind === "video" ? "aspect-video" : "aspect-square"} />}
-        </CardContent>}
-        <CardHeader>
-          <CardTitle className="line-clamp-2 wrap-anywhere group-hover/card-link:underline">
-            <span title={entry.name}>{entry.name}</span>
-          </CardTitle>
-          {byline && <CardDescription className="truncate">{byline}</CardDescription>}
-          {(kind === "album" || kind === "playlist") && (trackCount !== undefined || albumDate) &&
-            <CardDescription className="flex flex-wrap gap-x-2">
-              {trackCount !== undefined && <span>{trackCount} 首</span>}
-              {albumDate && <span>{albumDate}</span>}
-            </CardDescription>}
-          {kind === "radio" && entry.programCount !== undefined && <CardDescription>{entry.programCount} 期</CardDescription>}
-          {videoDuration !== undefined && <CardDescription>时长 {formatTime(videoDuration / 1000)}</CardDescription>}
-          {entry.updateFrequency && <CardDescription className="truncate">{entry.updateFrequency}</CardDescription>}
-          {description && <CardDescription className="line-clamp-1" title={description}>{description}</CardDescription>}
-        </CardHeader>
-        {children && <CardContent>{children}</CardContent>}
-      </Card>
+      <CatalogCardLayout metadataRows={cardMetadataRows[kind]} metadata={metadata.length > 0 ? metadata : undefined}
+        title={<span title={entry.name}>{entry.name}</span>}
+        cover={coverVisible ? kind === "artist"
+          ? <ArtistAvatar url={coverUrl} className="aspect-square size-full h-auto rounded-md" />
+          : <Cover url={coverUrl} className={kind === "video" ? "aspect-video" : "aspect-square"} />
+          : undefined}>
+        {children}
+      </CatalogCardLayout>
     </Link>
   )
 }
 
+export function CatalogCardSkeleton({ kind, coverVisible = true, children }: {
+  kind: CatalogKind
+  coverVisible?: boolean
+  children?: ReactNode
+}) {
+  return <CatalogCardLayout metadataRows={cardMetadataRows[kind]}
+    cover={coverVisible && <Skeleton className={kind === "video" ? "aspect-video" : "aspect-square"} />}
+    title={<SkeletonLine className="w-4/5" />}
+    metadata={Array.from({ length: cardMetadataRows[kind] }, (_, index) =>
+      <CardDescription key={index}><SkeletonLine className={index === 0 ? "w-3/5" : "w-2/5"} /></CardDescription>)}>
+    {children}
+  </CatalogCardLayout>
+}
+
 export function CatalogGrid<Entry extends CatalogEntry>({
-  entries, kind, coverSection = kind, href, hideCover, id,
+  entries = [], kind, coverSection = kind, href, hideCover, id, loadingCount = 0,
 }: {
-  entries: Entry[]
+  entries?: Entry[]
   kind: CatalogKind
   coverSection?: CoverSection
   href?: (entry: Entry) => string
   hideCover?: boolean
   id?: string
+  loadingCount?: number
 }) {
   const preferredCover = useCoverVisible(coverSection)
   const coverVisible = !(hideCover ?? !preferredCover)
   return (
-    <ul id={id} className={catalogGridClass(kind)}>
-      {entries.map((entry) => (
-        <li key={entry.id} className="min-w-0">
-          <CatalogCard entry={entry} kind={kind} detailHref={href?.(entry)} coverVisible={coverVisible} />
-        </li>
-      ))}
-    </ul>
+    <>
+      {loadingCount > 0 && <span className="sr-only" role="status">正在加载</span>}
+      <ul id={id} className={catalogGridClass(kind)} aria-hidden={loadingCount > 0 || undefined}>
+        {loadingCount > 0 ? Array.from({ length: loadingCount }, (_, index) => (
+          <li key={index} className="min-w-0"><CatalogCardSkeleton kind={kind} coverVisible={coverVisible} /></li>
+        )) : entries.map((entry) => (
+          <li key={entry.id} className="min-w-0">
+            <CatalogCard entry={entry} kind={kind} detailHref={href?.(entry)} coverVisible={coverVisible} />
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
 export function CatalogState({
   pending,
+  fallback,
   error,
   empty,
   retry,
   children,
 }: {
-  pending?: boolean
   error?: Error | null
   empty?: boolean
   retry?: () => unknown
   children: ReactNode
+  pending?: boolean
+  fallback?: ReactNode
 }) {
+  if (pending && fallback !== undefined) return fallback
   if (pending) {
     return (
       <div role="status" aria-label="正在加载" className="flex flex-col gap-3">
@@ -189,12 +236,16 @@ function CatalogTrackTags({ track }: { track: PlayerTrack }) {
     {tags.privilege !== false && track.fee === 4 && <Badge variant="outline">EP</Badge>}
     {tags.privilege !== false && track.cloud && <Badge variant="outline">云盘</Badge>}
     {tags.explicit !== false && track.explicit && <Badge variant="outline" title="显式内容">E</Badge>}
-    {track.mvId && <Badge variant="outline" render={<Link href={catalogHref("video", track.mvId)} aria-label={`观看 ${track.title} 的 MV`} />}>MV</Badge>}
+    {track.mvId && <Badge variant="outline" render={<Link href={catalogHref("video", track.mvId, track.source)} aria-label={`观看 ${track.title} 的 MV`} />}>MV</Badge>}
   </>
 }
 
+const emptyCatalogTracks: PlayerTrack[] = []
+
 export function CatalogTracks({
-  tracks,
+  tracks = emptyCatalogTracks,
+  loading = false,
+  streaming = false,
   showPlayAll = true,
   playAllInHeader = false,
   onRemoveFromPlaylist,
@@ -205,7 +256,9 @@ export function CatalogTracks({
   coverScope = "list",
   pageSize = 120,
 }: {
-  tracks: PlayerTrack[]
+  tracks?: PlayerTrack[]
+  loading?: boolean
+  streaming?: boolean
   showPlayAll?: boolean
   playAllInHeader?: boolean
   onRemoveFromPlaylist?: TrackCallback
@@ -217,6 +270,7 @@ export function CatalogTracks({
   pageSize?: number
 }) {
   const { current, play } = usePlayer()
+  const pathname = usePathname() ?? "/"
   const isMobile = useIsMobile()
   const { showSongAlbum, showSongArtist, showSongDuration, showSongOperations, showSongQuality, hideBracketedContent, disableAiAudio, hiddenCovers } = usePreferences()
   const [search, setSearch] = useState("")
@@ -239,6 +293,7 @@ export function CatalogTracks({
   const currentIndex = findCurrent(visible)
   const canLocate = currentIndex !== -1 || (Boolean(keyword) && findCurrent(sorted) !== -1)
   const showCover = !hiddenCovers?.includes("list") && !hiddenCovers?.includes(coverScope)
+  const showQuality = showSongQuality && !streaming && !isQqPath(pathname)
   const label = (value: string) => trackListLabel(value, hideBracketedContent)
 
   useEffect(() => {
@@ -265,77 +320,103 @@ export function CatalogTracks({
     if (!track.album) return null
     const name = label(track.album.name) || "未知专辑"
     return track.album.id && track.source !== "streaming"
-      ? <Link href={catalogHref("album", track.album.id)} className="hover:underline">{name}</Link>
+      ? <Link href={wyyHref(catalogHref("album", track.album.id, track.source), pathname)} className="hover:underline">{name}</Link>
       : name
   }
 
-  const rowOccurrences = new Map<string, number>()
-  const rows = displayed.map((track, index) => {
-    const identity = trackKey(track)
-    const occurrence = rowOccurrences.get(identity) ?? 0
-    rowOccurrences.set(identity, occurrence + 1)
-    const key = `${identity}:${occurrence}`
-    const isCurrent = index === currentIndex
-    const quality = disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality
-    const qualityBadge = showSongQuality && quality && <Badge variant="secondary">{songLevels.find(({ value }) => value === quality)?.label ?? quality}</Badge>
-    const onPlay = () => { void play(track, visible) }
-    const options = { onRemoveFromPlaylist, ...songActionOptions?.(track) }
-    const operations = showSongOperations && (trackActions
-      ? trackActions(track, onPlay)
-      : <SongActions track={track} {...options} onPlay={onPlay} />)
-    const trackName = (
-      <div className="flex min-w-0 items-center gap-2">
-        {showCover && <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className="size-9 sm:size-10" />}
-        <div className="grid min-w-0 flex-1 gap-0.5">
-          <div className="flex min-w-0 items-start gap-1">
-            <button type="button" aria-label={`播放 ${track.title}`} aria-current={isCurrent || undefined}
-              className="min-h-6 min-w-0 truncate rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-              onClick={onPlay}>
-              {label(track.title) || "未知曲目"}
-              {!hideBracketedContent && !!track.aliases?.length && <span className="ml-2 text-xs text-muted-foreground">({track.aliases.join(" / ")})</span>}
-            </button>
-            <div className="flex max-w-[calc(100%-1.25rem)] shrink-0 flex-wrap items-center gap-1 py-0.5 empty:hidden max-sm:gap-x-0.5 max-sm:*:px-0.5 sm:max-w-[calc(100%-2rem)]">
-              <CatalogTrackTags track={track} />
-              {isMobile && qualityBadge}
-            </div>
-          </div>
-          {showSongArtist && !!track.artists.length && <div className="truncate text-xs text-muted-foreground">
-            {track.artists.map((artist, artistIndex) => (
-              <span key={`${artist.id ?? artist.name}-${artistIndex}`}>
-                {artistIndex > 0 && " / "}
-                {artist.id && track.source !== "streaming"
-                  ? <Link href={catalogHref("artist", artist.id)} className="hover:underline">{label(artist.name)}</Link>
-                  : label(artist.name)}
-              </span>
-            ))}
-          </div>}
-          {isMobile && showSongAlbum && track.album && <p className="truncate text-xs text-muted-foreground">{renderAlbum(track)}</p>}
-        </div>
-      </div>
-    )
-    const duration = track.duration !== undefined && formatTime(track.duration)
-    const fileSize = track.fileSize !== undefined && formatTrackFileSize(track.fileSize)
-    const rowClassName = isCurrent ? "bg-muted/50" : undefined
-    const row = isMobile ? (
-      <li key={key} className={cn("flex min-w-0 items-center gap-2 px-2 py-2", rowClassName)}>
-        <div className="min-w-0 flex-1">{trackName}</div>
-        {(showSongDuration || showFileSize) && <div className="text-right text-xs text-muted-foreground tabular-nums">
+  function nameCell(text: ReactNode, track?: PlayerTrack) {
+    const coverClass = "size-9 sm:size-10"
+    return <div className="flex min-w-0 items-center gap-2">
+      {showCover && (track
+        ? <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className={coverClass} />
+        : <Skeleton className={cn("shrink-0", coverClass)} />)}
+      <div className="grid min-w-0 flex-1 gap-0.5">{text}</div>
+    </div>
+  }
+
+  function renderRow(key: string, index: ReactNode, name: ReactNode, { album, quality, duration, fileSize, operations }: {
+    album?: ReactNode; quality?: ReactNode; duration?: ReactNode; fileSize?: ReactNode; operations?: ReactNode
+  }, className?: string) {
+    return isMobile ? (
+      <li key={key} className={cn("flex min-w-0 items-center gap-2 px-2 py-2", className)}>
+        <div className="min-w-0 flex-1">{name}</div>
+        {(showSongDuration || showFileSize) && <div className="min-w-8 text-right text-xs text-muted-foreground tabular-nums">
           {showSongDuration && <div>{duration}</div>}
           {showFileSize && <div>{fileSize}</div>}
         </div>}
         {operations && <div className="flex shrink-0 items-center gap-1">{operations}</div>}
       </li>
     ) : (
-      <TableRow key={key} className={rowClassName}>
-        <TableCell className="text-center tabular-nums">{index + 1}</TableCell>
-        <TableCell>{trackName}</TableCell>
-        {showSongAlbum && <TableCell className="hidden truncate md:table-cell">{renderAlbum(track)}</TableCell>}
-        {showSongQuality && <TableCell className="hidden lg:table-cell">{qualityBadge}</TableCell>}
+      <TableRow key={key} className={className}>
+        <TableCell className="text-center tabular-nums">{index}</TableCell>
+        <TableCell>{name}</TableCell>
+        {showSongAlbum && <TableCell className="hidden truncate md:table-cell">{album}</TableCell>}
+        {showQuality && <TableCell className="hidden lg:table-cell">{quality}</TableCell>}
         {showFileSize && <TableCell className="text-right text-muted-foreground tabular-nums">{fileSize}</TableCell>}
         {showSongDuration && <TableCell className="hidden text-right text-muted-foreground tabular-nums sm:table-cell">{duration}</TableCell>}
         {showSongOperations && <TableCell><div className="flex items-center justify-end gap-1">{operations}</div></TableCell>}
       </TableRow>
     )
+  }
+
+  const rowOccurrences = new Map<string, number>()
+  const rows = loading ? Array.from({ length: 6 }, (_, index) => renderRow(
+    String(index), <SkeletonLine className="mx-auto w-2" />, nameCell(<>
+      <div className="text-base"><SkeletonLine className="w-3/5 max-w-48" /></div>
+      {showSongArtist && <div className="text-xs"><SkeletonLine className="w-2/5 max-w-32" /></div>}
+      {isMobile && showSongAlbum && <div className="text-xs"><SkeletonLine className="w-1/3 max-w-24" /></div>}
+    </>), {
+      album: <SkeletonLine className="w-3/5" />, quality: <SkeletonLine className="w-8" />,
+      duration: <SkeletonLine className="ml-auto w-8" />, fileSize: <SkeletonLine className="ml-auto w-8" />,
+      operations: showSongOperations && <Skeleton className={cn("h-7 shrink-0", trackActions && !streaming ? "w-14" : "w-7")} />,
+    },
+  )) : displayed.map((track, index) => {
+    const identity = trackKey(track)
+    const occurrence = rowOccurrences.get(identity) ?? 0
+    rowOccurrences.set(identity, occurrence + 1)
+    const key = `${identity}:${occurrence}`
+    const isCurrent = index === currentIndex
+    const quality = disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality
+    const qualityBadge = showQuality && quality && (
+      <Badge variant="secondary" className="h-auto min-h-5 max-w-full whitespace-normal wrap-anywhere text-balance text-center">
+        {songLevels.find(({ value }) => value === quality)?.label ?? quality}
+      </Badge>
+    )
+    const onPlay = () => { void play(track, visible) }
+    const options = { onRemoveFromPlaylist, ...songActionOptions?.(track) }
+    const operations = showSongOperations && (trackActions
+      ? trackActions(track, onPlay)
+      : <SongActions track={track} {...options} onPlay={onPlay} />)
+    const trackName = nameCell(<>
+      <div className="flex min-w-0 items-start gap-1">
+        <button type="button" aria-label={`播放 ${track.title}`} aria-current={isCurrent || undefined}
+          className="min-h-6 min-w-0 truncate rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          onClick={onPlay}>
+          {label(track.title) || "未知曲目"}
+          {!hideBracketedContent && !!track.aliases?.length && <span className="ml-2 text-xs text-muted-foreground">({track.aliases.join(" / ")})</span>}
+        </button>
+        <div className="flex max-w-[calc(100%-1.25rem)] shrink-0 flex-wrap items-center gap-1 py-0.5 empty:hidden max-sm:gap-x-0.5 max-sm:*:px-0.5 sm:max-w-[calc(100%-2rem)]">
+          <CatalogTrackTags track={track} />
+        </div>
+      </div>
+      {showSongArtist && <div className="min-h-4 truncate text-xs text-muted-foreground">
+        {track.artists.map((artist, artistIndex) => (
+          <span key={`${artist.id ?? artist.name}-${artistIndex}`}>
+            {artistIndex > 0 && " / "}
+            {artist.id && track.source !== "streaming"
+              ? <Link href={wyyHref(catalogHref("artist", artist.id, track.source), pathname)} className="hover:underline">{label(artist.name)}</Link>
+              : label(artist.name)}
+          </span>
+        ))}
+      </div>}
+      {isMobile && showSongAlbum && <p className="min-h-4 truncate text-xs text-muted-foreground">{renderAlbum(track)}</p>}
+      {isMobile && qualityBadge}
+    </>, track)
+    const duration = track.duration !== undefined && formatTime(track.duration)
+    const fileSize = track.fileSize !== undefined && formatTrackFileSize(track.fileSize)
+    const row = renderRow(key, index + 1, trackName, {
+      album: renderAlbum(track), quality: qualityBadge, duration, fileSize, operations,
+    }, isCurrent ? "bg-muted/50" : undefined)
     return showSongOperations
       ? <SongContextMenu key={key} trigger={row}>
         <SongActions track={track} {...options} onPlay={onPlay} contextMenu />
@@ -344,14 +425,15 @@ export function CatalogTracks({
   })
 
   return (
-    <div ref={listRef} className="flex min-w-0 flex-col gap-3">
+    <div ref={listRef} className="flex min-w-0 flex-col gap-3" aria-busy={loading || undefined}>
+      {loading && <span role="status" className="sr-only">正在加载歌曲</span>}
       <div role="toolbar" aria-label="歌曲列表操作" className="flex min-w-0 flex-wrap items-center gap-2 py-1">
         <div className="flex flex-wrap items-center gap-2 empty:hidden">
           {showPlayAll && (!playAllInHeader || keyword || activeField !== "default") &&
             <Button disabled={!first} onClick={() => { if (first) void play(first, visible) }}>
               <PlayIcon data-icon="inline-start" />{playAllInHeader ? "播放当前列表" : "播放全部"}
             </Button>}
-          {first && showSongOperations && first.source !== "streaming" && <BatchSongActions tracks={visible} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
+          {(loading ? !streaming : first && first.source !== "streaming") && showSongOperations && <BatchSongActions tracks={visible} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
         </div>
         <div className={cn("ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden",
           filterable && "flex-1 basis-52 sm:flex-none")}>
@@ -359,11 +441,11 @@ export function CatalogTracks({
             <InputGroup className="min-w-24 flex-1 sm:w-48">
               <InputGroupAddon><SearchIcon /></InputGroupAddon>
               <InputGroupInput type="search" aria-label="筛选当前列表"
-                placeholder="筛选当前列表" value={search} onChange={(event) => updateSearch(event.currentTarget.value)} />
+                placeholder="筛选当前列表" disabled={loading} value={search} onChange={(event) => updateSearch(event.currentTarget.value)} />
             </InputGroup>
           )}
-          {tracks.length > 1 && <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" />}>
+          {(loading || tracks.length > 1) && <DropdownMenu>
+            <DropdownMenuTrigger disabled={loading} render={<Button variant="outline" />}>
               <ArrowDownUpIcon data-icon="inline-start" />排序{activeField !== "default" && `：${trackSortFields[activeField]}`}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -386,15 +468,15 @@ export function CatalogTracks({
           {canLocate && <Button variant="outline" size="icon" aria-label="定位当前歌曲" title="定位当前歌曲" onClick={locateCurrent}><LocateFixedIcon /></Button>}
         </div>
       </div>
-      {!first ? <Empty><EmptyHeader><EmptyTitle>{keyword ? "没有匹配的歌曲" : "暂无歌曲"}</EmptyTitle></EmptyHeader>{keyword && <EmptyContent><Button variant="outline" onClick={() => updateSearch("")}>清除筛选</Button></EmptyContent>}</Empty> : (
-        isMobile ? <ul aria-label="歌曲" className="flex flex-col divide-y overflow-hidden rounded-lg border">{rows}</ul> : (
-          <Table className="table-fixed" aria-label="歌曲">
+      {!first && !loading ? <Empty><EmptyHeader><EmptyTitle>{keyword ? "没有匹配的歌曲" : "暂无歌曲"}</EmptyTitle></EmptyHeader>{keyword && <EmptyContent><Button variant="outline" onClick={() => updateSearch("")}>清除筛选</Button></EmptyContent>}</Empty> : (
+        isMobile ? <ul aria-label="歌曲" aria-hidden={loading || undefined} className="flex flex-col divide-y overflow-hidden rounded-lg border">{rows}</ul> : (
+          <Table className="table-fixed" aria-label="歌曲" aria-hidden={loading || undefined}>
             <TableHeader>
               <TableRow>
                 <TableHead scope="col" className="w-10 text-center"><span aria-label="序号">#</span></TableHead>
                 <TableHead scope="col">歌曲</TableHead>
                 {showSongAlbum && <TableHead scope="col" className="hidden w-1/4 md:table-cell">专辑</TableHead>}
-                {showSongQuality && <TableHead scope="col" className="hidden w-20 lg:table-cell">音质</TableHead>}
+                {showQuality && <TableHead scope="col" className="hidden w-40 lg:table-cell">音质</TableHead>}
                 {showFileSize && <TableHead scope="col" className="w-24 text-right">大小</TableHead>}
                 {showSongDuration && <TableHead scope="col" className="hidden w-16 text-right sm:table-cell">时长</TableHead>}
                 {showSongOperations && <TableHead scope="col" className={cn("text-right", trackActions ? "w-24" : "w-14")}>操作</TableHead>}

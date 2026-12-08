@@ -368,6 +368,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     recovery = false,
     retainSession = false,
     fallback = false,
+    resolvedUrl,
   }: {
     queue?: readonly PlayerTrack[];
     autoplay?: boolean;
@@ -375,6 +376,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     recovery?: boolean;
     retainSession?: boolean;
     fallback?: boolean;
+    resolvedUrl?: string;
   } = {}): Promise<void> {
     if (!queue[index]) return;
     if (!retainSession && !recovery && shouldSkip(queue[index])) {
@@ -407,7 +409,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     try {
       const cached = pending ? await pending : undefined;
       if (token !== request) return;
-      const url = directURL(current) || cached || await resolveURL(current, { signal: controller.signal });
+      const url = resolvedUrl || directURL(current) || cached || await resolveURL(current, { signal: controller.signal });
       if (token !== request) return;
       if (!url) throw new Error("没有可用的播放地址");
       const useFFmpeg = preferences().audioEngine === "ffmpeg";
@@ -923,9 +925,9 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     removeAt,
     removeTracks,
     move,
-    reload() {
+    reload(resolvedUrl?: string) {
       discardPrefetch();
-      return select(getState().index, { autoplay: shouldPlay, start: getState().position, retainSession: true });
+      return select(getState().index, { autoplay: shouldPlay, start: getState().position, retainSession: true, resolvedUrl });
     },
   };
 }

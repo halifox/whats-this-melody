@@ -38,3 +38,42 @@ for (const width of [320, 1440]) {
     await expect(page.getByRole('contentinfo', { name: '播放器' })).toBeInViewport()
   })
 }
+
+test('the queue and recent history show the same artist line as the player for incomplete credits', async ({ page }) => {
+  await mountNeteaseFixture(page)
+  const tracks = [
+    { id: '00130QSx4Vttvz', source: 'qq', title: '合作歌曲', artists: [{ name: ' 第一位歌手 ' }, { name: '' }, { name: '第二位歌手' }] },
+    { id: '10', source: 'netease', title: '暂无歌手资料', artists: [{ name: '  ' }] },
+  ]
+  await page.addInitScript((queue) => localStorage.setItem('music.playback.v1', JSON.stringify({
+    queue, history: queue, index: 0, position: 0,
+  })), tracks)
+
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 780 })
+    for (const path of ['/queue', '/history', '/qq/history']) {
+      await page.goto(path)
+      const main = page.locator('#main-content')
+      const first = main.getByRole('button', { name: '合作歌曲 第一位歌手 / 第二位歌手', exact: true })
+      const second = main.getByRole('button', { name: '暂无歌手资料 未知歌手', exact: true })
+      await expect(first.locator(':scope > span')).toHaveText(['合作歌曲', '第一位歌手 / 第二位歌手'])
+      await expect(second.locator(':scope > span')).toHaveText(['暂无歌手资料', '未知歌手'])
+      const bar = page.getByRole('contentinfo', { name: '播放器' })
+      const trackInfo = bar.getByRole('button', { name: '打开正在播放', exact: true })
+      await expect(trackInfo.locator('span.truncate')).toHaveText(['合作歌曲', '第一位歌手 / 第二位歌手'])
+    }
+
+    for (const [platform, sidebar] of [['qq', 'QQ 音乐导航'], ['wyy', '音乐导航']]) {
+      if (platform === 'wyy') await page.goto('/wyy/history')
+      const bar = page.getByRole('contentinfo', { name: '播放器' })
+      await bar.getByRole('link', { name: '播放队列', exact: true }).click()
+      await expect(page).toHaveURL(`/${platform}/queue`)
+      await expect(page.getByRole('dialog', { name: '播放队列', exact: true })).toHaveCount(0)
+      const queue = page.getByRole('main')
+      const first = queue.getByRole('button', { name: '合作歌曲 第一位歌手 / 第二位歌手', exact: true })
+      await expect(first.locator(':scope > span')).toHaveText(['合作歌曲', '第一位歌手 / 第二位歌手'])
+      await expect(queue.getByText('未知歌手', { exact: true })).toBeVisible()
+      if (width === 1440) await expect(page.getByRole('navigation', { name: sidebar, exact: true })).toBeVisible()
+    }
+  }
+})

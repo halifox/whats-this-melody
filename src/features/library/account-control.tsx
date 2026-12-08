@@ -68,12 +68,8 @@ export function AccountControl({ sidebar = false, onNavigate }: { sidebar?: bool
   const trigger = sidebar
     ? <SidebarMenuButton size={profile ? "lg" : "default"} className="group-data-[collapsible=icon]:justify-center" aria-label={profile ? "账号菜单" : loginLabel} tooltip={profile ? profile.name : loginLabel} />
     : <Button variant="outline" className="max-w-48" aria-label={profile ? "账号菜单" : loginLabel} />
-  if (!profile && !accounts.length) return sidebar ? <SidebarMenuButton className="group-data-[collapsible=icon]:justify-center" aria-label={loginLabel} tooltip={loginLabel} onClick={() => { onNavigate?.(); openLogin() }} disabled={isRestoring}>
-    {isRestoring ? <Spinner /> : <UserRound />}<span className="group-data-[collapsible=icon]:hidden">{loginLabel}</span>
-  </SidebarMenuButton> : <Button variant="outline" onClick={() => { onNavigate?.(); openLogin() }} disabled={isRestoring}>
-    {isRestoring ? <Spinner data-icon="inline-start" /> : <UserRound data-icon="inline-start" />}
-    {isRestoring ? "正在恢复账号…" : "登录"}
-  </Button>
+  if (!profile && !accounts.length) return <AccountLoginButton sidebar={sidebar} isRestoring={isRestoring}
+    onClick={() => { onNavigate?.(); openLogin() }} />
   if (!profile) return <DropdownMenu>
     <DropdownMenuTrigger render={trigger} disabled={isRestoring}><UserRound data-icon="inline-start" /><span className={sidebar ? "group-data-[collapsible=icon]:hidden" : undefined}>登录</span>{!sidebar && <ChevronDown data-icon="inline-end" />}</DropdownMenuTrigger>
     <DropdownMenuContent side={menuSide} align="end" className="w-56">
@@ -89,15 +85,7 @@ export function AccountControl({ sidebar = false, onNavigate }: { sidebar?: bool
     <>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger render={trigger}>
-          <Avatar size={sidebar ? "default" : "sm"}>
-            <AvatarImage src={profile.avatar} alt="" />
-            <AvatarFallback>{Array.from(profile.name)[0]}</AvatarFallback>
-          </Avatar>
-          {sidebar ? <div className="grid min-w-0 flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="truncate font-medium">{profile.name}</span>
-            <span className="truncate text-xs text-muted-foreground">{mode === "uid" ? "UID 登录 · " : "UID "}{profile.id}</span>
-          </div> : <span className="hidden truncate sm:inline">{profile.name}</span>}
-          {sidebar ? <EllipsisVertical className="ml-auto group-data-[collapsible=icon]:hidden" aria-hidden="true" /> : <ChevronDown data-icon="inline-end" />}
+          <AccountTriggerIdentity sidebar={sidebar} profile={profile} uidOnly={mode === "uid"} />
         </DropdownMenuTrigger>
         <DropdownMenuContent side={menuSide} align="end" className="w-60">
           <DropdownMenuGroup>
@@ -148,4 +136,28 @@ export function AccountControl({ sidebar = false, onNavigate }: { sidebar?: bool
       </AlertDialog>}
     </>
   )
+}
+
+export function AccountLoginButton({ sidebar = false, isRestoring, onClick }: { sidebar?: boolean; isRestoring: boolean; onClick: () => void }) {
+  const loginLabel = isRestoring ? "正在恢复账号…" : "登录"
+  return sidebar ? <SidebarMenuButton className="group-data-[collapsible=icon]:justify-center" aria-label={loginLabel} tooltip={loginLabel} onClick={onClick} disabled={isRestoring}>
+    {isRestoring ? <Spinner /> : <UserRound />}<span className="group-data-[collapsible=icon]:hidden">{loginLabel}</span>
+  </SidebarMenuButton> : <Button variant="outline" onClick={onClick} disabled={isRestoring}>
+    {isRestoring ? <Spinner data-icon="inline-start" /> : <UserRound data-icon="inline-start" />}
+    {isRestoring ? "正在恢复账号…" : "登录"}
+  </Button>
+}
+
+export function AccountTriggerIdentity({ sidebar, profile, uidOnly }: { sidebar?: boolean; profile: { avatar?: string; id: string; name: string }; uidOnly?: boolean }) {
+  return <>
+          <Avatar size={sidebar ? "default" : "sm"}>
+            <AvatarImage src={profile.avatar} alt="" />
+            <AvatarFallback>{Array.from(profile.name)[0]}</AvatarFallback>
+          </Avatar>
+          {sidebar ? <div className="grid min-w-0 flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
+            <span className="truncate font-medium">{profile.name}</span>
+            <span className="truncate text-xs text-muted-foreground">{uidOnly ? "UID 登录 · " : "UID "}{profile.id}</span>
+          </div> : <span className="hidden truncate sm:inline">{profile.name}</span>}
+          {sidebar ? <EllipsisVertical className="ml-auto group-data-[collapsible=icon]:hidden" aria-hidden="true" /> : <ChevronDown data-icon="inline-end" />}
+  </>
 }

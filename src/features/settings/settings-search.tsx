@@ -7,7 +7,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { usePreferences } from './preferences'
 import { settingFields, settingParents, settingTabs, settingTitle } from './settings-tabs'
 
-export function SettingsSearch() {
+export function SettingsSearch({ settingsPath }: { settingsPath: string }) {
   const [search, setSearch] = useState('')
   const [repeat, setRepeat] = useState(0)
   const [notice, setNotice] = useState('')
@@ -113,7 +113,7 @@ export function SettingsSearch() {
         const unavailable = requirement(id)
         return <div key={id} className="flex flex-col">
           <Link className={buttonVariants({ variant: 'ghost', className: 'h-auto justify-start whitespace-normal' })}
-            href={`/settings/${section}?${new URLSearchParams({ focus: id })}`} scroll={false}
+            href={`${settingsPath}/${section}?${new URLSearchParams({ focus: id })}`} scroll={false}
             onNavigate={() => { setSearch(''); setNotice(unavailable ?? ''); setRepeat((value) => value + 1) }}>
             {title} · {settingTabs.find(([key]) => key === section)?.[1]}
           </Link>

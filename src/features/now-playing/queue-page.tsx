@@ -16,11 +16,10 @@ import { trackRowKeys } from "./track-row-keys";
 
 type Drag = { pointer: number; from: number; to: number; startY: number; y: number; active: boolean; queue: ReturnType<typeof usePlayer>["queue"] };
 
-export function QueuePage({ inSheet = false }: { inSheet?: boolean }) {
+export function QueuePage() {
   const { queue, index, playAt, removeAt, clearQueue, move } = usePlayer();
   const titleId = useId();
   const instructionsId = useId();
-  const viewport = useRef<HTMLDivElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const keys = trackRowKeys(queue);
   const list = useRef<HTMLDivElement>(null);
@@ -62,7 +61,7 @@ export function QueuePage({ inSheet = false }: { inSheet?: boolean }) {
     let frame = 0;
     const tick = () => {
       const current = drag.current;
-      const scroll = viewport.current ?? document.getElementById("main-content");
+      const scroll = document.getElementById("main-content");
       if (current?.active && scroll) {
         const bounds = scroll.getBoundingClientRect();
         const edge = 48;
@@ -132,12 +131,10 @@ export function QueuePage({ inSheet = false }: { inSheet?: boolean }) {
   </>;
   const count = `${queue.length} 首歌曲`;
 
-  return <section aria-labelledby={inSheet ? undefined : titleId} className={cn("flex min-w-0 flex-col gap-5 pb-8", inSheet && "min-h-0 flex-1 gap-1 pb-0")}>
-    {inSheet ? <div className="flex flex-wrap items-center gap-2 px-4 py-2">{actions}</div>
-      : <PageHeader id={titleId} title="播放队列" description={count} actions={actions} />}
+  return <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-5 pb-8">
+    <PageHeader id={titleId} title="播放队列" description={count} actions={actions} />
     <p id={instructionsId} className="sr-only">拖动手柄调整顺序，按 Escape 取消；也可使用上移和下移按钮。</p>
     <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
-    <div ref={inSheet ? viewport : undefined} className={cn(inSheet && "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4")}>
     {queue.length ? <ItemGroup ref={list} aria-label="队列歌曲" className="gap-2">
       {queue.map((track, itemIndex) => <Item key={keys[itemIndex]} role="listitem" data-queue-row={keys[itemIndex]}
         data-queue-current={itemIndex === index ? "" : undefined} data-queue-dragging={preview?.from === itemIndex} data-queue-drop-target={preview?.to === itemIndex}
@@ -159,6 +156,5 @@ export function QueuePage({ inSheet = false }: { inSheet?: boolean }) {
         </ItemActions>
       </Item>)}
     </ItemGroup> : <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>队列为空</EmptyTitle><EmptyDescription>从歌曲列表添加音乐，或播放一张歌单。</EmptyDescription></EmptyHeader></Empty>}
-    </div>
   </section>;
 }

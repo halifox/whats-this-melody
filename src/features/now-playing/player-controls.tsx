@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useId, useState, useSyncExternalStore } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CircleAlert, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, ThumbsDown, LogOut, RefreshCw, Volume2, VolumeX } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Slider } from "@/components/ui/slider";
@@ -7,12 +7,14 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/lib/netease-quality";
 import { neteaseAxios as axios } from "@/lib/browser-http";
 import { usePersonalFm } from "@/features/media/personal-fm-context";
 import { usePlayer } from "@/features/player/player-context";
 import { songLevels, updatePreferences, usePreferences, type SongLevel } from "@/features/settings/preferences";
+import { getQqPlaybackFormat, getQqQuality, qqQualities, resolveQqPlayback, setQqPlaybackFormat, setQqQuality, subscribeQqQuality, type QqQuality } from "@/features/qq/qq-api";
 import { formatTime } from "./track-text";
 import { findLyricIndex } from "./lyrics";
 import { useLyricPreferences } from "./lyric-preferences";
@@ -156,6 +158,41 @@ const qualityKeys: Record<SongLevel, string> = {
   vivid: "vivid", dolby: "db",
 };
 
+const qualityTriggerClass = "min-w-0 max-w-full min-h-7 py-1 data-[size=sm]:h-auto";
+const qualityMenuClass = "min-w-0 w-max max-w-(--available-width)";
+
+function QqQualitySelector() {
+  const { current, status, getSnapshot, reload } = usePlayer();
+  const value = useSyncExternalStore(subscribeQqQuality, getQqQuality, () => "128" as QqQuality);
+  const switchQuality = useMutation({
+    mutationFn: async (next: QqQuality) => {
+      const { current: track, playbackId } = getSnapshot();
+      if (track?.source !== "qq") return;
+      const { url, format } = await resolveQqPlayback(track, next);
+      const latest = getSnapshot();
+      if (latest.current !== track || latest.playbackId !== playbackId || getQqQuality() !== value) return;
+      setQqPlaybackFormat(track.id, format);
+      setQqQuality(next);
+      await reload(url);
+    },
+    onError: (error) => toast.add({ title: error.message, type: "error" }),
+  });
+  const format = status === "playing" || status === "paused" ? getQqPlaybackFormat(current?.id) : undefined;
+  const choices = qqQualities.map(({ id, label }) => ({ value: id, label }));
+  return <div className="flex min-w-0 max-w-full flex-col items-start gap-1"><Select value={value} items={choices} disabled={switchQuality.isPending} onValueChange={(next: QqQuality | null) => {
+    if (!next || next === value) return;
+    switchQuality.mutate(next);
+  }}>
+    <SelectTrigger className={qualityTriggerClass} size="sm" aria-label="QQ 音乐播放音质">
+      <SelectValue className="min-w-0"><span className="min-w-0 whitespace-normal wrap-anywhere">{choices.find((choice) => choice.value === value)?.label}</span></SelectValue>
+    </SelectTrigger>
+    <SelectContent align="end" className={qualityMenuClass} alignItemWithTrigger={false}>
+      <SelectGroup>{choices.map(({ value, label }) => <SelectItem key={value} value={value} label={label}
+        className="[&>span:first-child]:min-w-0 [&>span:first-child]:shrink"><span className="min-w-0 whitespace-normal wrap-anywhere">{label}</span></SelectItem>)}</SelectGroup>
+    </SelectContent>
+  </Select>{format && <span className="text-xs text-muted-foreground" aria-label="实际音源格式">实际音源 {format}</span>}</div>;
+}
+
 export function QualitySelector() {
   const { current, reload } = usePlayer();
   const { songLevel, showPlayerQuality, disableAiAudio } = usePreferences();
@@ -171,7 +208,9 @@ export function QualitySelector() {
     retry: false,
     staleTime: 10 * 60 * 1000,
   });
-  if (!supported || !showPlayerQuality) return null;
+  if (!showPlayerQuality) return null;
+  if (current?.source === "qq") return <QqQualitySelector />;
+  if (!supported) return null;
   const available = songLevels.filter(({ value }) => quality.data?.data?.[qualityKeys[value]]);
   const supportedChoices = available.length > 0 ? available : songLevels;
   const choices = disableAiAudio ? supportedChoices.filter(({ value }) => !isAiEnhancedQuality(value)) : supportedChoices;
@@ -183,14 +222,14 @@ export function QualitySelector() {
       void reload();
     }}>
       <SelectTrigger
-        className="min-w-0 min-h-7 py-1 data-[size=sm]:h-auto"
+        className={qualityTriggerClass}
         size="sm"
         aria-label="播放音质"
         title="播放音质"
       >
-        <SelectValue className="min-w-0 whitespace-normal wrap-break-word" />
+        <SelectValue className="min-w-0"><span className="min-w-0 whitespace-normal wrap-anywhere">{songLevels.find(({ value }) => value === configuredQuality)?.label}</span></SelectValue>
       </SelectTrigger>
-      <SelectContent align="end" className="w-max max-w-(--available-width)" alignItemWithTrigger={false}>
+      <SelectContent align="end" className={qualityMenuClass} alignItemWithTrigger={false}>
         <SelectGroup>{choices.map(({ value, label }) => {
           const size = quality.data?.data?.[qualityKeys[value]]?.size;
           return (
@@ -200,8 +239,10 @@ export function QualitySelector() {
               label={label}
               className="[&>span:first-child]:min-w-0 [&>span:first-child]:shrink"
             >
-              <span className="min-w-0 whitespace-normal wrap-break-word">{label}</span>
-              {size ? <span className="ml-auto shrink-0 pl-1 text-xs text-muted-foreground tabular-nums">{(size / 1048576).toFixed(1)} MB</span> : null}
+              <span className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+                <span className="min-w-0 whitespace-normal wrap-anywhere">{label}</span>
+                {size ? <span className="whitespace-nowrap text-right text-xs text-muted-foreground tabular-nums">{(size / 1048576).toFixed(1)} MB</span> : null}
+              </span>
             </SelectItem>
           );
         })}</SelectGroup>

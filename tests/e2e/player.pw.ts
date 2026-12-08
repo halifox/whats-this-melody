@@ -127,7 +127,7 @@ for (const width of [390, 1440]) {
       return { code: 200, ids: [] }
     })
     await observeAudio(page)
-    await page.goto('/')
+    await page.goto('/wyy')
     await searchForTrack(page)
     await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
     await expect.poll(() => elapsedTime(page)).toBeGreaterThan(0.25)
@@ -141,14 +141,33 @@ for (const width of [390, 1440]) {
     await expect(songMenu).toBeFocused()
     expect(additions).toEqual([expect.objectContaining({ op: 'add', pid: '50', trackIds: JSON.stringify(['100']) })])
 
-    const queueTrigger = page.getByRole('contentinfo', { name: '播放器' }).getByRole('button', { name: '播放队列' })
-    await queueTrigger.click()
-    const queue = page.getByRole('dialog', { name: '播放队列', exact: true })
-    await expect(queue).toHaveAttribute('data-side', width < 768 ? 'bottom' : 'right')
+    const playerBar = page.getByRole('contentinfo', { name: '播放器' })
+    const queueTrigger = playerBar.getByRole('link', { name: '播放队列' })
+    const notice = page.locator('[data-slot="toast"][data-type="success"]').first()
+    await expect(notice).toBeVisible()
+    const playerTop = (await playerBar.boundingBox())!.y
+    await expect.poll(async () => {
+      const bounds = (await notice.boundingBox())!
+      return bounds.y + bounds.height
+    }, { timeout: 2000 }).toBeLessThanOrEqual(playerTop)
+    const searchURL = page.url()
+    const beforeQueue = await elapsedTime(page, true)
+    await playerBar.getByRole('button', { name: '打开正在播放' }).click()
+    const player = page.getByRole('dialog', { name: '正在播放', exact: true })
+    await player.getByRole('link', { name: '播放队列', exact: true }).click()
+    await expect(page).toHaveURL('/wyy/queue')
+    await expect(player).toHaveCount(0)
+    const queue = page.getByRole('main')
+    await expect(queue.getByRole('heading', { name: '播放队列', exact: true })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: '播放队列', exact: true })).toHaveCount(0)
     await expect(queue.getByRole('button', { name: `${track.name} 验收歌手`, exact: true })).toBeVisible()
-    await queue.getByRole('button', { name: '关闭播放队列' }).click()
-    await expect(queueTrigger).toBeFocused()
-    await expect.poll(() => elapsedTime(page, true)).toBeGreaterThan(0.25)
+    await expect.poll(() => elapsedTime(page, true)).toBeGreaterThan(beforeQueue)
+    await page.goBack()
+    await expect(page).toHaveURL(searchURL)
+    await expect(player).toHaveCount(0)
+    await queueTrigger.focus()
+    await page.keyboard.press('l')
+    await expect(page).toHaveURL('/wyy/queue')
   })
 }
 
@@ -160,12 +179,12 @@ test('distinguishes cancelling from clearing playback history', async ({ page })
   const bar = page.getByRole('contentinfo', { name: '播放器' })
   await expect(bar.getByRole('button', { name: '暂停', exact: true })).toBeVisible()
   const sourceURL = page.url()
-  await bar.getByRole('button', { name: '播放队列' }).click()
-  const queue = page.getByRole('dialog', { name: '播放队列' })
+  await bar.getByRole('link', { name: '播放队列' }).click()
+  const queue = page.getByRole('main')
   await queue.getByRole('button', { name: `移除 ${track.name}` }).click()
   await expect(queue.getByText('队列为空')).toBeVisible()
+  await page.goBack()
   await expect(page).toHaveURL(sourceURL)
-  await queue.getByRole('button', { name: '关闭播放队列' }).click()
   await page.getByRole('link', { name: '最近播放' }).click()
 
   const row = page.getByRole('main').getByRole('listitem').filter({ hasText: track.name })
@@ -302,8 +321,8 @@ test('legacy playback rows keep keyboard focus and instance identity when reorde
   })
   await page.goto('/history')
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3)
-  await page.getByRole('contentinfo', { name: '播放器' }).getByRole('button', { name: '播放队列' }).click()
-  const queue = page.getByRole('dialog', { name: '播放队列' })
+  await page.getByRole('contentinfo', { name: '播放器' }).getByRole('link', { name: '播放队列' }).click()
+  const queue = page.getByRole('main')
   const up = queue.getByRole('button', { name: '上移 第二首' })
   const down = queue.getByRole('button', { name: '下移 第二首' })
   await down.evaluate((button) => Reflect.set(button, 'rowIdentityMarker', 'preserved'))
@@ -321,6 +340,55 @@ test('legacy playback rows keep keyboard focus and instance identity when reorde
 })
 
 
+test('the player heart fills on like and clears on unlike in the bottom bar', async ({ page }) => {
+  let liked = false
+  await page.addInitScript(() => {
+    localStorage.setItem('music.library.active', JSON.stringify({
+      mode: 'cookie', profile: { id: '5', name: '红心验收账号' },
+      cookie: 'MUSIC_U=heart-ui-fixture;', refreshedAt: Date.now(),
+    }))
+    localStorage.setItem('music.playback.v1', JSON.stringify({
+      queue: [{ id: '100', title: '红心验收歌曲', artists: [], source: 'netease' }], history: [], index: 0,
+    }))
+  })
+  await mountNeteaseFixture(page, ({ path, data }) => {
+    if (path.endsWith('/w/nuser/account/get')) return { code: 200, profile: { userId: 5, nickname: '红心验收账号' } }
+    if (path === '/xeapi/song/like/get') return { code: 200, ids: liked ? [100] : [] }
+    if (path === '/xeapi/radio/like') liked = data.like === 'true'
+    return { code: 200 }
+  })
+  await page.goto('/history')
+  await expect(page.getByRole('button', { name: '账号菜单' })).toBeVisible()
+  const bar = page.getByRole('contentinfo', { name: '播放器' })
+  const like = bar.getByRole('button', { name: '喜欢', exact: true })
+  await expect(like.locator('svg')).toHaveCSS('fill', 'none')
+  await like.click()
+  const unlike = bar.getByRole('button', { name: '取消喜欢', exact: true })
+  await expect(unlike).toHaveAttribute('aria-pressed', 'true')
+  await expect(unlike.locator('svg')).not.toHaveCSS('fill', 'none')
+  await unlike.click()
+  await expect(like.locator('svg')).toHaveCSS('fill', 'none')
+})
+
+test('a playback error stays inside the bottom bar without covering page content', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 670 })
+  await page.addInitScript(() => localStorage.setItem('music.playback.v1', JSON.stringify({
+    queue: [{ id: 'error-track', title: '不可用音轨', artists: [], url: '/fixtures/unavailable-audio.wav' }], history: [], index: 0,
+  })))
+  await mountNeteaseFixture(page)
+  await page.route('**/fixtures/unavailable-audio.wav', (route) => route.fulfill({ status: 404 }))
+  await page.goto('/history')
+  const bar = page.getByRole('contentinfo', { name: '播放器' })
+  await bar.getByRole('button', { name: '播放', exact: true }).click()
+  const error = bar.getByRole('alert')
+  await expect(error).toBeVisible()
+  const location = await error.evaluate((element) => ({
+    errorTop: element.getBoundingClientRect().top,
+    contentBottom: document.getElementById('main-content')!.getBoundingClientRect().bottom,
+  }))
+  expect(location.errorTop).toBeGreaterThanOrEqual(location.contentBottom - 1)
+})
+
 for (const width of [320, 1024, 1280]) {
   test(`player keeps transport, seek and sound settings usable without overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 })
@@ -335,7 +403,7 @@ for (const width of [320, 1024, 1280]) {
     await expect(sound.getByRole('combobox', { name: '播放音质' })).toBeVisible()
     if (width === 320) await page.keyboard.press('Escape')
     await expect(bar.getByRole('slider', { name: '播放进度' })).toBeVisible()
-    await expect(bar.getByRole('button', { name: '播放队列' })).toBeVisible()
+    await expect(bar.getByRole('link', { name: '播放队列' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
     await bar.getByRole('button', { name: '暂停', exact: true }).click()
     await expect(bar.getByRole('button', { name: '播放', exact: true })).toBeVisible()
@@ -388,13 +456,12 @@ for (const width of [320, 1440]) {
       al: { id: 300, name: '专辑名称连续长文本'.repeat(10) },
     }
     await page.setViewportSize({ width, height: 844 })
-    await page.addInitScript(() => localStorage.setItem('music.preferences', JSON.stringify({ barLyricShow: false })))
     await prepare(page, song)
     await page.goto('/')
     await searchForTrack(page, song)
     const content = page.locator('#main-content')
     const play = content.getByRole('button', { name: `播放 ${song.name}`, exact: true })
-    const metadata = play.locator('..')
+    const metadata = play.locator("xpath=../..")
     const row = width === 320 ? content.getByRole('list', { name: '歌曲', exact: true }).getByRole('listitem')
       : content.getByRole('table', { name: '歌曲', exact: true }).getByRole('row').filter({ has: page.getByRole('button', { name: `播放 ${song.name}`, exact: true }) })
     await play.focus()

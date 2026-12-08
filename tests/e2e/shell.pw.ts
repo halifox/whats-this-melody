@@ -270,7 +270,7 @@ test('validates network settings and keeps Last.fm credentials across authorizat
   await expect(page.getByLabel('API Key')).toHaveValue('test-key')
   await expect(page.getByLabel('API Secret')).toHaveValue('test-secret')
   await page.getByRole('button', { name: '准备授权' }).click()
-  const authorize = page.getByRole('button', { name: '在 Last.fm 授权' })
+  const authorize = page.getByRole('link', { name: '在 Last.fm 授权' })
   await expect(authorize).toHaveAttribute('href', /token=fixture-token/)
   await page.getByRole('button', { name: '授权完成，连接账号' }).click()
   await expect(page.getByRole('status').filter({ hasText: '已连接 fixture-account' })).toBeVisible()

@@ -47,7 +47,8 @@ test.describe('mobile fullscreen player', () => {
 
   test('horizontal touch gestures switch pages, vertical lyrics scroll and controls remain available', async ({ page }) => {
     const player = await preparePlayer(page)
-    await expect(player.getByRole('heading', { name: trackTitle })).toBeVisible()
+    const trackHeading = player.getByRole('heading', { name: trackTitle })
+    await expect(trackHeading).toBeInViewport({ ratio: 1 })
     const client = await page.context().newCDPSession(page)
     async function swipe(from: { x: number; y: number }, to: { x: number; y: number }) {
       await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
@@ -57,7 +58,7 @@ test.describe('mobile fullscreen player', () => {
       }
       await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     }
-    const song = await player.getByRole('heading', { name: trackTitle }).boundingBox()
+    const song = await trackHeading.boundingBox()
     if (!song) throw new Error('Track heading must be visible before the gesture')
     await swipe({ x: 298, y: song.y + 6 }, { x: 64, y: song.y + 6 })
     const lyrics = player.getByLabel('同步歌词', { exact: true })
@@ -225,17 +226,18 @@ test('cross-origin audio without CORS keeps playing normally with background pul
   expect(audioRequests.lastIndexOf('native')).toBeGreaterThan(audioRequests.indexOf('cors'))
 })
 
-test('native fullscreen keeps queue portals usable and exits when collapsing the player', async ({ page }) => {
+test('opening the queue page exits native fullscreen and collapses the player', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const player = await preparePlayer(page)
   await player.getByRole('button', { name: '更多播放选项' }).click()
   await page.getByRole('menuitem', { name: '全屏', exact: true }).click()
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true)
-  await player.getByRole('button', { name: '播放队列', exact: true }).click()
-  const queue = page.getByRole('dialog', { name: '播放队列' })
+  await player.getByRole('link', { name: '播放队列', exact: true }).click()
+  await expect(page).toHaveURL('/queue')
+  await expect(player).toHaveCount(0)
+  const queue = page.getByRole('main')
   await expect(queue.getByRole('button', { name: `${trackTitle} 验收歌手`, exact: true })).toBeVisible()
-  await queue.getByRole('button', { name: '关闭播放队列' }).click()
-  await player.getByRole('button', { name: '关闭正在播放' }).click()
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false)
+  await page.goBack()
   await expect(page).toHaveURL('/history?from=player-layout')
 })

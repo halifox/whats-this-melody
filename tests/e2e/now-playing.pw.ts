@@ -10,7 +10,7 @@ const track = { id, name: title, ar: [{ id: 511, name: '验收歌手' }], dt: to
 async function openLyricFixture(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => {
-    localStorage.setItem('music.preferences', JSON.stringify({ disableAiAudio: true, accent: '#ffffff', playerFollowCoverColor: true }))
+    localStorage.setItem('music.preferences', JSON.stringify({ disableAiAudio: true, accent: '#ffffff', playerFollowCoverColor: true, barLyricShow: true }))
     localStorage.setItem('music.lyrics', JSON.stringify({ traditional: 'traditional' }))
     const observedAudio: HTMLAudioElement[] = []
     Reflect.set(window, 'nowPlayingAudio', observedAudio)
@@ -86,15 +86,17 @@ test('mobile now playing opens the queue and seeks via converted and translated 
     return audio.find((element) => element.currentSrc.endsWith(url))?.currentTime
   }, audioPath)).toBeCloseTo(8, 1)
 
-  await nowPlaying.getByRole('button', { name: '播放队列', exact: true }).focus()
+  await nowPlaying.getByRole('link', { name: '播放队列', exact: true }).focus()
   await page.keyboard.press('l')
-  await expect(page).toHaveURL('/search/songs?keyword=同步歌词验收')
-  const queue = page.getByRole('dialog', { name: '播放队列' })
+  await expect(page).toHaveURL('/queue')
+  await expect(nowPlaying).toHaveCount(0)
+  const queue = page.getByRole('main')
   await expect(queue.getByRole('button', { name: /同步歌词验收 验收歌手/ })).toHaveAttribute('aria-current', 'true')
   await expect(queue.getByText('1 首歌曲')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(queue).toHaveCount(0)
-  await expect(nowPlaying.getByRole('button', { name: '播放队列', exact: true })).toBeFocused()
+  await page.goBack()
+  await expect(page).toHaveURL('/search/songs?keyword=同步歌词验收')
+  await expect(nowPlaying).toHaveCount(0)
+  await bar.getByRole('button', { name: '打开正在播放' }).click()
 
   await nowPlaying.getByRole('combobox', { name: '播放音质' }).click()
   await expect(page.getByRole('option', { name: '杜比全景声' })).toBeVisible()
@@ -120,7 +122,10 @@ test('mobile now playing opens the queue and seeks via converted and translated 
   await expect(nowPlaying).toBeVisible()
   await nowPlaying.getByRole('button', { name: '关闭正在播放' }).click()
   await expect(nowPlaying).toHaveCount(0)
-  await expect(bar.getByRole('button', { name: '打开正在播放' })).toBeFocused()
+  const trackInfo = bar.getByRole('button', { name: '打开正在播放' })
+  await expect(trackInfo).toBeFocused()
+  await expect(trackInfo.getByText('验收歌手', { exact: true })).toBeVisible()
+  await expect(trackInfo.getByText(/第二句/)).toHaveCount(0)
   await expect(page).toHaveURL('/search/songs?keyword=同步歌词验收')
 })
 

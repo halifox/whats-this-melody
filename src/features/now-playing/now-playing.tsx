@@ -260,7 +260,7 @@ function subscribeToPlayerWidth(notify: () => void) {
   return () => query.removeEventListener("change", notify);
 }
 
-export function NowPlaying() {
+export function NowPlaying({ onClose }: { onClose: () => void }) {
   const { current, mode, position, seek, error, outputLatency, status, getLowFrequencyLevel } = usePlayer();
   const [playbackOpen, setPlaybackOpen] = useState(false);
   const [lyricOpen, setLyricOpen] = useState(false);
@@ -358,7 +358,7 @@ export function NowPlaying() {
     <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>尚未播放</EmptyTitle></EmptyHeader></Empty>
     <div className="flex items-center gap-2">
       <DialogClose data-player-close render={<Button variant="outline" />}>关闭播放器</DialogClose>
-      {mode === "normal" && <QueueLink />}
+      {mode === "normal" && <QueueLink onNavigate={onClose} />}
     </div>
   </div>;
 
@@ -462,7 +462,7 @@ export function NowPlaying() {
             <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
               <QualitySelector />
               <Volume />
-              {mode === "normal" && <QueueLink />}
+              {mode === "normal" && <QueueLink onNavigate={onClose} />}
             </div>
           </div>
         </div>

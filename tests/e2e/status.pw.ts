@@ -15,6 +15,16 @@ for (const path of ['/404', '/this-page-does-not-exist', '/settings/not-real', '
   })
 }
 
+for (const platform of ['qq', 'wyy']) {
+  test(`invalid ${platform} addresses return 404 and offer the platform home`, async ({ page }) => {
+    const response = await page.goto(`/${platform}/does-not-exist`)
+    expect(response?.status()).toBe(404)
+    await expect(page.getByRole('heading', { level: 1, name: '找不到此页面' })).toBeVisible()
+    await page.getByRole('link', { name: '返回首页', exact: true }).click()
+    await expect(page).toHaveURL(`/${platform}`)
+  })
+}
+
 test('retains the missing-parameter alias with specific feedback', async ({ page }) => {
   await page.goto('/album?id=%20%20')
   await expect(page).toHaveURL(/\/403$/)

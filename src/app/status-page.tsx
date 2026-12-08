@@ -1,10 +1,16 @@
+'use client'
+
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader } from '@/components/ui/empty'
+import { isQqPath, wyyHref } from '@/lib/music-platform'
 
 export function StatusPage({ status, children }: { status: 403 | 404 | 500; children?: ReactNode }) {
+  const pathname = usePathname() ?? '/'
+  const home = isQqPath(pathname) ? '/qq' : wyyHref('/', pathname)
   const titles = { 403: '无法打开此页面', 404: '找不到此页面', 500: '页面加载失败' }
   const descriptions = {
     403: '链接缺少必需参数或参数无效，请检查链接后重试。',
@@ -17,6 +23,6 @@ export function StatusPage({ status, children }: { status: 403 | 404 | 500; chil
       <h1 className="text-3xl font-semibold tracking-tight">{titles[status]}</h1>
       <EmptyDescription>{descriptions[status]}</EmptyDescription>
     </EmptyHeader>
-    <EmptyContent>{children}<Link href="/" className={buttonVariants()}>返回首页</Link></EmptyContent>
+    <EmptyContent>{children}<Link href={home} className={buttonVariants()}>返回首页</Link></EmptyContent>
   </Empty>
 }

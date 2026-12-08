@@ -8,7 +8,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, RotateCcw, Trash2 } from 'lucide-react'
 import { Children, cloneElement, isValidElement, useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useSearchParams } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -34,6 +34,7 @@ import { usePlayer } from '@/features/player/player-context'
 import { StreamingServerSettings } from '@/features/streaming/server-settings'
 import { ipAddressSchema } from '@/lib/ip-address'
 import { isAiEnhancedQuality } from '@/lib/netease-quality'
+import { settingsRoot } from '@/lib/music-platform'
 import { AudioEngineSettings } from './audio-engine-settings'
 import { backgroundFileError, useBackgroundMedia, writeBackgroundMedia } from './background-media'
 import { clearSettingsData } from './clear-data'
@@ -283,7 +284,6 @@ function AppearanceSettings() {
         <Switch id="dynamic-cover" title={canManageLibrary ? undefined : '请先正常登录'} disabled={!canManageLibrary} checked={canManageLibrary && preferences.dynamicCover}
           onCheckedChange={(dynamicCover) => updatePreferences({ dynamicCover })} />
       </Setting>
-      <Toggle title={settingTitle('appearance-bar-lyrics')} preference="barLyricShow" />
       <Toggle title={settingTitle('appearance-playlist-count')} preference="showPlaylistCount" />
       <Toggle title={settingTitle('appearance-quality-button')} preference="showPlayerQuality" />
       <Toggle title={settingTitle('appearance-intro-countdown')} preference="countDownShow" />
@@ -469,6 +469,7 @@ function ShortcutSettings() {
 const navigationTabs = Object.fromEntries(settingTabs)
 
 export function SettingsPage({ section = 'general' }: { section?: SettingsSection }) {
+  const root = settingsRoot(usePathname())
   const focus = useSearchParams().get('focus')
   const focusTitle = settingFields.find((field) => field.id === focus)?.title ?? focus ?? undefined
   const sections: Record<SettingsSection, ReactNode> = {
@@ -484,8 +485,8 @@ export function SettingsPage({ section = 'general' }: { section?: SettingsSectio
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <div className="flex min-w-0 flex-col gap-3">
-        <PageHeader title={pageTitles.settings} actions={<SettingsSearch />} />
-        <CatalogNavigation root="/settings" tabs={navigationTabs} active={section} label="设置分类" />
+        <PageHeader title={pageTitles.settings} actions={<SettingsSearch settingsPath={root} />} />
+        <CatalogNavigation root={root} tabs={navigationTabs} active={section} label="设置分类" />
         <Separator />
       </div>
       <div className="flex flex-col gap-4">

@@ -73,11 +73,12 @@ export function SongActions({
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [feedback, setFeedback] = useState("")
   const catalogTrack = isCatalogTrack(track)
+  const qqSong = track.source === "qq"
   const song = catalogTrack && track.commentType !== 4
   const canAddToPlaylist = Boolean(onAddToPlaylist || (song && library))
-  const artists = song ? track.artists.flatMap(({ id, name }) => id ? [{ id, name }] : []) : []
-  const albumId = song ? track.album?.id : undefined
-  const mvId = song ? track.mvId : undefined
+  const artists = song || qqSong ? track.artists.flatMap(({ id, name }) => id ? [{ id, name }] : []) : []
+  const albumId = song || qqSong ? track.album?.id : undefined
+  const mvId = song || qqSong ? track.mvId : undefined
   const commentId = track.commentId ?? (song ? track.id : undefined)
 
   function updateFeedback(message: string, type: "success" | "error" = "success") {
@@ -120,28 +121,29 @@ export function SongActions({
       visible("dislike") && onDislike && <DropdownMenuItem key="dislike" onClick={() => { void run(() => onDislike(track)) }}><ThumbsDown />不感兴趣</DropdownMenuItem>,
     ],
     [
-      visible("artist") && artists.length === 1 && <DropdownMenuItem key="artist" render={<Link href={catalogLink("/artist/songs", { id: artists[0].id })} />}><User />查看歌手</DropdownMenuItem>,
+      visible("artist") && artists.length === 1 && <DropdownMenuItem key="artist" render={<Link href={catalogLink(qqSong ? "/qq/artist" : "/artist/songs", { id: artists[0].id })} />}><User />查看歌手</DropdownMenuItem>,
       visible("artist") && artists.length > 1 && (
         <DropdownMenuSub key="artists">
           <DropdownMenuSubTrigger><User />查看歌手</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuGroup>
-              {artists.map(({ id, name }) => <DropdownMenuItem key={id} render={<Link href={catalogLink("/artist/songs", { id })} />}>{name}</DropdownMenuItem>)}
+              {artists.map(({ id, name }) => <DropdownMenuItem key={id} render={<Link href={catalogLink(qqSong ? "/qq/artist" : "/artist/songs", { id })} />}>{name}</DropdownMenuItem>)}
             </DropdownMenuGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       ),
-      visible("album") && albumId && <DropdownMenuItem key="album" render={<Link href={catalogLink("/album", { id: albumId })} />}><Album />查看专辑</DropdownMenuItem>,
-      visible("mv") && mvId && <DropdownMenuItem key="mv" render={<Link href={catalogLink("/video", { id: mvId, type: "mv" })} />}><Video />观看 MV</DropdownMenuItem>,
+      visible("album") && albumId && <DropdownMenuItem key="album" render={<Link href={catalogLink(qqSong ? "/qq/album" : "/album", { id: albumId })} />}><Album />查看专辑</DropdownMenuItem>,
+      visible("mv") && mvId && <DropdownMenuItem key="mv" render={<Link href={catalogLink(qqSong ? "/qq/mv" : "/video", { id: mvId, type: "mv" })} />}><Video />观看 MV</DropdownMenuItem>,
       visible("wiki") && song && <DropdownMenuItem key="wiki" render={<Link href={catalogLink("/song/wiki", { id: track.id })} />}><Info />音乐百科</DropdownMenuItem>,
       visible("comment") && commentId && <DropdownMenuItem key="comment" render={<Link href={catalogLink("/comment", { id: commentId, type: String(track.commentType ?? 0) })} />}><MessageCircle />查看评论</DropdownMenuItem>,
-      visible("search") && <DropdownMenuItem key="search" render={<Link href={catalogLink("/search/songs", { keyword: track.title })} />}><Search />搜索同名歌曲</DropdownMenuItem>,
+      qqSong && <DropdownMenuItem key="qq-song" render={<Link href={catalogLink("/qq/song", { id: track.id })} />}><Info />歌曲详情与评论</DropdownMenuItem>,
+      visible("search") && <DropdownMenuItem key="search" render={<Link href={catalogLink(qqSong ? "/qq/search/songs" : "/search/songs", { keyword: track.title })} />}><Search />搜索同名歌曲</DropdownMenuItem>,
     ],
     [
       visible("copyTitle") && <DropdownMenuItem key="copyTitle" onClick={() => { void copy(track.title, "已复制歌曲名称") }}><Clipboard />复制歌曲名称</DropdownMenuItem>,
       visible("copyId") && <DropdownMenuItem key="copyId" onClick={() => { void copy(track.id, "已复制歌曲 ID") }}><Clipboard />复制歌曲 ID</DropdownMenuItem>,
       visible("copyInfo") && <DropdownMenuItem key="copyInfo" onClick={() => { void copy(trackInfo(track), "已复制歌曲信息") }}><Clipboard />复制歌曲信息</DropdownMenuItem>,
-      visible("copyLink") && catalogTrack && <DropdownMenuItem key="copyLink" onClick={() => { void copy(trackShareUrl(track, getPreferences().shareUrlFormat), "已复制分享链接") }}><Link2 />复制分享链接</DropdownMenuItem>,
+      visible("copyLink") && (catalogTrack || qqSong) && <DropdownMenuItem key="copyLink" onClick={() => { void copy(trackShareUrl(track, getPreferences().shareUrlFormat), "已复制分享链接") }}><Link2 />复制分享链接</DropdownMenuItem>,
       visible("download") && (catalogTrack || track.url) && <DropdownMenuItem key="download" onClick={() => setDownloadOpen(true)}><Download />下载歌曲</DropdownMenuItem>,
       visible("cloudImport") && song && !onMatchCloudTrack && (onImportToCloud
         ? <DropdownMenuItem key="cloudImport" onClick={() => { void run(() => onImportToCloud(track)) }}><CloudUpload />导入至云盘</DropdownMenuItem>

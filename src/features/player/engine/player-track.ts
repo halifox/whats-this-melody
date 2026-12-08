@@ -11,6 +11,8 @@ const trackSchema = z.object({
   cover: z.string().optional().catch(undefined),
   duration: z.number().optional().catch(undefined),
   source: z.string().optional().catch(undefined),
+  qqSongId: z.number().int().positive().optional().catch(undefined),
+  qqMediaId: z.string().regex(/^[a-z0-9]{14}$/i).optional().catch(undefined),
   url: z.string().optional().catch(undefined),
   catalogQuality: z.string().optional().catch(undefined),
   catalogNonAiQuality: z.string().optional().catch(undefined),

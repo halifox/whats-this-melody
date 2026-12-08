@@ -37,8 +37,8 @@ export function catalogCover(data: CatalogEntry) {
   )
 }
 
-export function catalogHref(kind: CatalogKind, id: number | string) {
+export function catalogHref(kind: CatalogKind, id: number | string, source?: string) {
   const query = new URLSearchParams({ id: String(id) })
   if (kind === "video") query.set("type", "mv")
-  return `/${kind}?${query}`
+  return source === "qq" ? `/qq/${kind === "video" ? "mv" : kind}?${query}` : `/${kind}?${query}`
 }

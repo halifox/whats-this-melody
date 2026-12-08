@@ -57,7 +57,6 @@ export const settingFields = [
   { id: 'appearance-background-fps', section: 'appearance', title: '帧率上限' },
   { id: 'appearance-background-speed', section: 'appearance', title: '流动速度' },
   { id: 'appearance-background-scale', section: 'appearance', title: '渲染比例 (%)' },
-  { id: 'appearance-bar-lyrics', section: 'appearance', title: '底栏显示歌词' },
   { id: 'appearance-playlist-count', section: 'appearance', title: '显示播放列表数量' },
   { id: 'appearance-quality-button', section: 'appearance', title: '显示音质切换按钮' },
   { id: 'appearance-intro-countdown', section: 'appearance', title: '显示前奏倒计时' },

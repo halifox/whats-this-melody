@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { usePreferences } from "@/features/settings/preferences";
 import { externalAxios, neteaseAxios } from "@/lib/browser-http";
 import type { PlayerTrack } from "@/features/player/engine/player";
+import { getQqLyrics } from "@/features/qq/qq-api";
 import { loadStreamingLyrics } from "@/features/streaming/servers";
 import { buildLyrics, matchesLyricFilter, parseTtml, type LyricResponse } from "./lyrics";
 import { uncensorLyricLine } from "./lyric-profanity";
@@ -18,6 +19,7 @@ export async function loadTrackLyrics(track: PlayerTrack, signal?: AbortSignal) 
     }
     return parsed;
   }
+  if (track.source === "qq") return buildLyrics(await getQqLyrics(track.id, signal));
   const { data } = await neteaseAxios.get<LyricResponse>("/lyric/new", { params: { id: track.id }, signal });
   return buildLyrics(data);
 }

@@ -86,7 +86,6 @@ const preferencesSchema = z.object({
   progressTooltipShow: z.boolean().catch(true),
   progressLyricShow: z.boolean().catch(true),
   progressAdjustLyric: z.boolean().catch(false),
-  barLyricShow: z.boolean().catch(true),
   showPlayerQuality: z.boolean().catch(true),
   showPlaylistCount: z.boolean().catch(true),
   countDownShow: z.boolean().catch(true),

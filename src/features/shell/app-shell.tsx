@@ -18,6 +18,9 @@ import { useLibraryCollection } from "@/features/library/library-queries"
 import { PlayerBar } from "@/features/now-playing/player-bar"
 import { updatePreferences, usePreferences, type SidebarItem } from "@/features/settings/preferences"
 import { useStreamingEnabled } from "@/features/streaming/servers"
+import { QqAccountControl } from "@/features/qq/qq-account"
+import { MusicPlatformSwitch, QqNavigation, QqSearchBox } from "@/features/qq/qq-navigation"
+import { isQqPath, settingsRoot, wyyHref } from "@/lib/music-platform"
 import { SiteSearch } from "./site-search"
 import { usePageScroll } from "./use-page-scroll"
 import "./shell.css"
@@ -29,16 +32,18 @@ function NavigationLink({ item, children }: { item: NavItem; children?: ReactNod
   const search = useSearchParams().toString()
   const { isMobile, state, setOpenMobile } = useSidebar()
   const target = new URL(item.path, "https://music.local")
+  const activePath = pathname.replace(/^\/(?:qq|wyy)(?=\/|$)/, "") || "/"
+  const href = item.path === "/settings" ? settingsRoot(pathname) : wyyHref(item.path, pathname)
   const isActive = target.search
-    ? pathname === target.pathname && new URLSearchParams(search).get("id") === target.searchParams.get("id")
+    ? activePath === target.pathname && new URLSearchParams(search).get("id") === target.searchParams.get("id")
     : item.path === "/radio-hot"
-      ? ["/radio-hot", "/radio-type", "/radio"].includes(pathname)
-      : pathname === item.path || (item.path !== "/" && pathname.startsWith(`${item.path}/`))
+      ? ["/radio-hot", "/radio-type", "/radio"].includes(activePath)
+      : activePath === item.path || (item.path !== "/" && activePath.startsWith(`${item.path}/`))
   const Icon = item.icon
 
   return (
     <SidebarMenuButton
-      render={<Link href={item.path} aria-label={item.label} aria-current={isActive ? "page" : undefined} onClick={() => setOpenMobile(false)} />}
+      render={<Link href={href} aria-label={item.label} aria-current={isActive ? "page" : undefined} onClick={() => setOpenMobile(false)} />}
       isActive={isActive}
       tooltip={!isMobile && state === "collapsed" ? item.label : undefined}
     >
@@ -143,18 +148,21 @@ function Navigation() {
 }
 
 function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
-  const { state, setOpenMobile } = useSidebar()
+  const { setOpenMobile, state } = useSidebar()
+  const compact = !mobile && state === "collapsed"
+  const pathname = usePathname()
+  const qq = isQqPath(pathname)
   return (
     <>
       <SidebarHeader className="flex-row items-center">
         <SidebarMenu className="min-w-0 flex-1">
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip={!mobile && state === "collapsed" ? appName : undefined}
-              render={<Link href="/" aria-label={appName} onClick={() => setOpenMobile(false)} />}>
-              <Music aria-hidden="true" />
-              <span>{appName}</span>
+            <SidebarMenuButton tooltip={compact ? appName : undefined}
+              render={<Link href={qq ? "/qq" : wyyHref("/", pathname)} aria-label={appName} onClick={() => setOpenMobile(false)} />}>
+              <Music aria-hidden="true" /><span>{appName}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <SidebarMenuItem><MusicPlatformSwitch compact={compact} /></SidebarMenuItem>
         </SidebarMenu>
         {mobile && (
           <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="关闭导航" />}>
@@ -162,12 +170,13 @@ function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
           </SheetClose>
         )}
       </SidebarHeader>
-      <SidebarContent><Navigation /></SidebarContent>
+      <SidebarContent>{qq ? <QqNavigation /> : <Navigation />}</SidebarContent>
       <Separator />
       <SidebarFooter aria-label="账号与设置">
         <SidebarMenu>
           <SidebarMenuItem><NavigationLink item={{ label: pageTitles.settings, path: "/settings", icon: Settings2 }} /></SidebarMenuItem>
-          <SidebarMenuItem><AccountControl sidebar onNavigate={() => setOpenMobile(false)} /></SidebarMenuItem>
+          {qq ? <SidebarMenuItem><QqAccountControl sidebar onNavigate={() => setOpenMobile(false)} /></SidebarMenuItem>
+            : <SidebarMenuItem><AccountControl sidebar onNavigate={() => setOpenMobile(false)} /></SidebarMenuItem>}
         </SidebarMenu>
       </SidebarFooter>
     </>
@@ -216,7 +225,8 @@ function ThemeMenu() {
 function Toolbar({ timer }: { timer: ReactNode }) {
   const router = useRouter()
   const { open, setOpen, openMobile, setOpenMobile } = useSidebar()
-  const historyUrl = `${usePathname()}?${useSearchParams().toString()}`
+  const pathname = usePathname()
+  const historyUrl = `${pathname}?${useSearchParams().toString()}`
   const knownHistory = useRef({ index: 0, last: 0 })
   const [historyDirections, setHistoryDirections] = useState({ back: false, forward: false })
   useEffect(() => {
@@ -267,7 +277,8 @@ function Toolbar({ timer }: { timer: ReactNode }) {
           <Button variant="ghost" size="icon-sm" title="返回" aria-label="返回" disabled={!historyDirections.back} onClick={() => router.back()}><ArrowLeft aria-hidden="true" /></Button>
           <Button variant="ghost" size="icon-sm" title="前进" aria-label="前进" disabled={!historyDirections.forward} onClick={() => router.forward()}><ArrowRight aria-hidden="true" /></Button>
         </div>
-        <SiteSearch />
+        <div className="shrink-0 md:hidden"><MusicPlatformSwitch compact /></div>
+        {isQqPath(pathname) ? <QqSearchBox /> : <SiteSearch />}
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         {timer}
@@ -283,7 +294,7 @@ export function AppShell({ children, timer }: { children: ReactNode; timer: Reac
   const search = useSearchParams().toString()
   const params = new URLSearchParams(search)
   // Filter, sort and settings-location changes retain the user's reading position.
-  const pageIdentity = `${pathname}:${params.get("id") ?? ""}:${pathname.startsWith("/search") ? params.get("keyword") ?? "" : ""}`
+  const pageIdentity = `${pathname}:${params.get("id") ?? ""}:${/\/(?:qq\/|wyy\/)?search(?:\/|$)/.test(pathname) ? params.get("keyword") ?? "" : ""}`
 
   const { scroll, rememberScroll } = usePageScroll(pathname, pageIdentity)
 

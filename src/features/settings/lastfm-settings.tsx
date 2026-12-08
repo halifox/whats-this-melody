@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
@@ -124,9 +124,9 @@ export function LastfmSettings() {
           </FieldGroup>
           <div className="flex flex-wrap items-center gap-2">
             {lastfm.sessionKey ? <><Badge variant="secondary">{lastfm.username}</Badge><Button type="button" variant="outline" onClick={() => { disconnectLastfm(); setFailed(false); setMessage('已断开连接') }}>断开连接</Button></> : <>
-              {token && <Button render={<a href={authorization.toString()} target="_blank" rel="noopener noreferrer" />} nativeButton={false}>在 Last.fm 授权</Button>}
+              {token && <a className={buttonVariants()} href={authorization.toString()} target="_blank" rel="noopener noreferrer">在 Last.fm 授权</a>}
               <Button type="submit" variant={token ? 'outline' : 'default'} disabled={pending || !lastfm.apiKey || !lastfm.apiSecret}>{pending && <Spinner data-icon="inline-start" />}{pending ? '正在连接…' : token ? '授权完成，连接账号' : '准备授权'}</Button>
-              {!token && <Button variant="link" nativeButton={false} render={<a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener noreferrer" />}>创建 Last.fm 应用</Button>}
+              {!token && <a className={buttonVariants({ variant: "link" })} href="https://www.last.fm/api/account/create" target="_blank" rel="noopener noreferrer">创建 Last.fm 应用</a>}
             </>}
           </div>
         </FieldGroup>

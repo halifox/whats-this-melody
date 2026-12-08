@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useForm } from "@tanstack/react-form"
 import { z } from "zod"
 import { useQuery } from "@tanstack/react-query"
@@ -107,30 +107,40 @@ function QRLogin({ onLogin }: { onLogin: SaveLogin }) {
     }
   }, [attempt])
 
-  return (
-    <Card>
-      <CardContent className="flex flex-col items-center gap-3 text-center">
-        {qr.key ? <QRCodeSVG className="rounded-md" value={`https://music.163.com/login?codekey=${qr.key}`} size={176} marginSize={4}
-          title="网易云音乐登录二维码" /> : !qr.error && <Skeleton className="size-44" />}
-        {qr.error ? <Alert variant="destructive">
-          <CircleAlert />
-          <AlertDescription>{qr.error}</AlertDescription>
-          <AlertAction><Button variant="outline" size="sm" onClick={() => {
-            setQR({ status: 801 })
-            setAttempt((previous) => previous + 1)
-          }}>重试</Button></AlertAction>
-        </Alert>
-          : <Alert role="status"><AlertDescription>{qr.key ? qrTips[qr.status] : "正在获取二维码…"}</AlertDescription></Alert>}
-        {qr.status === 802 && (qr.nickname || qr.avatarUrl) && <div className="flex items-center gap-2">
-          <Avatar>
-            {qr.avatarUrl && <AvatarImage src={qr.avatarUrl} alt="扫码账号头像" referrerPolicy="no-referrer" />}
-            <AvatarFallback aria-hidden>{qr.nickname?.slice(0, 1) || '♪'}</AvatarFallback>
-          </Avatar>
-          {qr.nickname && <p>{qr.nickname}</p>}
-        </div>}
-      </CardContent>
-    </Card>
-  )
+  return <QrLoginCard pending={!qr.key} status={qr.key ? qrTips[qr.status] : "正在获取二维码…"} error={qr.error}
+    retry={() => { setQR({ status: 801 }); setAttempt((previous) => previous + 1) }}
+    nickname={qr.status === 802 ? qr.nickname : undefined} avatarUrl={qr.status === 802 ? qr.avatarUrl : undefined}>
+    {qr.key && <QRCodeSVG className="block size-full rounded-md" value={`https://music.163.com/login?codekey=${qr.key}`} size={176} marginSize={4}
+      title="网易云音乐登录二维码" />}
+  </QrLoginCard>
+}
+
+export function QrLoginCard({ pending, status, error, retry, nickname, avatarUrl, children }: {
+  pending: boolean; status: string; error?: string; retry: () => void; nickname?: string; avatarUrl?: string; children?: ReactNode
+}) {
+  const avatar = secureAvatar(avatarUrl)
+  return <Card>
+    <CardContent className="flex flex-col items-center gap-3 text-center">
+      {(!error || children) && <div className="size-44">{pending ? <Skeleton className="size-full" /> : children}</div>}
+      {error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription>
+        <AlertAction><Button variant="outline" size="sm" onClick={retry}>重试</Button></AlertAction></Alert>
+        : <Alert role="status"><AlertDescription>{status}</AlertDescription></Alert>}
+      {(nickname || avatar) && <div className="flex items-center gap-2">
+        <Avatar>{avatar && <AvatarImage src={avatar} alt="扫码账号头像" referrerPolicy="no-referrer" />}
+          <AvatarFallback aria-hidden>{nickname?.slice(0, 1) || "♪"}</AvatarFallback></Avatar>
+        {nickname && <p>{nickname}</p>}
+      </div>}
+    </CardContent>
+  </Card>
+}
+
+export function AccountLoginDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>选择登录方式</DialogDescription></DialogHeader>
+      {children}
+    </DialogContent>
+  </Dialog>
 }
 
 interface CountryGroup {
@@ -342,12 +352,7 @@ function ManualLogin({ mode, onLogin }: { mode: "uid" | "cookie"; onLogin: SaveL
 export function LoginDialog({ adding, onClose, onLogin }: { adding: boolean; onClose: () => void; onLogin: SaveLogin }) {
   const [mode, setMode] = useState<LoginMode>("qr")
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{adding ? "添加账号" : "登录网易云音乐"}</DialogTitle>
-          <DialogDescription>选择登录方式</DialogDescription>
-        </DialogHeader>
+    <AccountLoginDialog title={adding ? "添加账号" : "登录网易云音乐"} onClose={onClose}>
         <Tabs value={mode} onValueChange={(value) => setMode(value as LoginMode)}>
           <TabsList aria-label="登录方式" className="w-full" variant="line">
             <TabsTrigger value="qr">扫码</TabsTrigger>
@@ -360,7 +365,6 @@ export function LoginDialog({ adding, onClose, onLogin }: { adding: boolean; onC
           {!adding && <TabsContent value="uid" keepMounted className="mt-3">{mode === "uid" && <ManualLogin mode="uid" onLogin={onLogin} />}</TabsContent>}
           <TabsContent value="cookie" keepMounted className="mt-3">{mode === "cookie" && <ManualLogin mode="cookie" onLogin={onLogin} />}</TabsContent>
         </Tabs>
-      </DialogContent>
-    </Dialog>
+    </AccountLoginDialog>
   )
 }

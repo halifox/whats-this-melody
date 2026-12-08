@@ -65,7 +65,8 @@ export function SiteSearch() {
   const search = useSearchParams().toString()
   const router = useRouter()
   const [committedKeyword] = useQueryState('keyword', keywordParser)
-  const keyword = pathname.startsWith('/search') ? committedKeyword : ''
+  const searchPath = pathname.replace(/^\/wyy(?=\/)/, '')
+  const keyword = searchPath.startsWith('/search') ? committedKeyword : ''
   const syncKey = preferences.searchInputBehavior === 'sync' ? `${pathname}?${search}` : null
   const [focused, setFocused] = useState(false)
   const [dismissed, setDismissed] = useState(false)
@@ -146,7 +147,7 @@ export function SiteSearch() {
     setFocused(false)
     field.current?.blur()
     setInput(preferences.searchInputBehavior === 'clear' ? '' : term)
-    router.push(serializeSearch('/search/songs', { keyword: term }))
+    router.push(serializeSearch(pathname.startsWith('/wyy') ? '/wyy/search/songs' : '/search/songs', { keyword: term }))
   }
 
   async function pasteClipboard(searchNow: boolean) {

@@ -9,6 +9,8 @@ import { LibraryProvider } from '@/features/library/library-provider'
 import { PersonalFmProvider } from '@/features/media/personal-fm'
 import { usePlayerAppearance } from '@/features/now-playing/player-appearance-preferences'
 import { NeteaseScrobblePlayback } from '@/features/netease-scrobble'
+import { QqLoginProvider } from "@/features/qq/qq-account"
+import { resolveQqUrl } from '@/features/qq/qq-api'
 import { PlayerProvider } from '@/features/player/player-context'
 import type { PlayerTrack } from '@/features/player/player-context'
 import { CustomBackground, ThemeAccentEffects } from '@/features/settings/appearance-effects'
@@ -30,6 +32,7 @@ async function resolveTrack(track: PlayerTrack, options?: { signal?: AbortSignal
     if (!url) throw new Error('流媒体服务器当前不可用')
     return url
   }
+  if (track.source === 'qq') return resolveQqUrl(track, options?.signal)
   if (track.url) return track.url
   const { songLevel, allowTrial } = getPreferences()
   return resolveNeteaseUrl(track, { level: songLevel, allowTrial, signal: options?.signal })
@@ -50,7 +53,7 @@ function PlaybackApp({ children }: { children: ReactNode }) {
         <StreamingServerPlaybackGuard />
         <LastfmPlayback />
         <NeteaseScrobblePlayback />
-        <AppShell timer={<SleepTimer />}>{children}</AppShell>
+        <QqLoginProvider><AppShell timer={<SleepTimer />}>{children}</AppShell></QqLoginProvider>
       </PersonalFmProvider>
     </LibraryProvider>
   </PlayerProvider>
@@ -71,7 +74,9 @@ export default function MusicApp({ children }: { children: ReactNode }) {
 
   return <QueryClientProvider client={queryClient}>
     <TooltipProvider>
-      <Toaster><NuqsAdapter><PlaybackApp>{children}</PlaybackApp></NuqsAdapter></Toaster>
+      <Toaster viewportClassName="bottom-[calc(var(--music-player-inset,0px)+1rem)] [clip-path:inset(-100vh_-1rem_-0.75rem)]">
+        <NuqsAdapter><PlaybackApp>{children}</PlaybackApp></NuqsAdapter>
+      </Toaster>
     </TooltipProvider>
   </QueryClientProvider>
 }
