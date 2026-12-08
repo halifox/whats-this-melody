@@ -102,6 +102,41 @@ test("QQ search shortcut and recent playback work inside the QQ sidebar", async 
   await expect(navigation).toBeVisible()
 })
 
+test("QQ and NetEase show up to twenty compact hot searches", async ({ page }) => {
+  const keywords = Array.from({ length: 30 }, (_, index) => `热搜词 ${index + 1}`)
+  await mountNeteaseFixture(page, ({ path }) => path.endsWith("/hotsearchlist/get")
+    ? { code: 200, data: keywords.map((searchWord) => ({ searchWord, score: 1234 })) }
+    : { code: 200, data: [] })
+  await mountQqProxy(page, (method) => method === "GetHotkeyForQQMusicMobile"
+    ? { vec_hotkey: keywords.map((query, index) => ({ query, description: index === 0 ? "新歌" : "正在热搜" })) }
+    : undefined)
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/wyy")
+  await page.getByRole("combobox", { name: "搜索音乐" }).click()
+  const list = page.getByRole("listbox", { name: "搜索建议" })
+  const options = list.getByRole("option")
+  await expect(options).toHaveCount(20)
+  const rowHeight = await options.first().evaluate((row) => row.getBoundingClientRect().height)
+
+  await page.goto("/qq")
+  const search = page.getByRole("combobox", { name: "搜索 QQ 音乐" })
+  await search.click()
+  await expect(options).toHaveCount(20)
+  await expect(list.getByText("正在热搜", { exact: true })).toHaveCount(0)
+  await expect(options.first().getByText("新歌", { exact: true })).toBeVisible()
+  await expect(options.first()).toHaveText("1热搜词 1新歌")
+  await expect(options.last()).toHaveText("20热搜词 20")
+  for (const option of [options.first(), options.nth(1)]) {
+    expect(await option.evaluate((row) => row.getBoundingClientRect().height)).toBe(rowHeight)
+  }
+
+  await page.setViewportSize({ width: 390, height: 550 })
+  await options.last().click()
+  await expect(page).toHaveURL(/\/qq\/search\/songs\?keyword=/)
+  await expect(search).toHaveValue("热搜词 20")
+})
+
 for (const width of [390, 1440]) {
   test(`QQ guests can use every sidebar entry at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })

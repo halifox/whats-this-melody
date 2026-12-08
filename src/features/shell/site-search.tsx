@@ -26,6 +26,7 @@ import { localJsonStorage, onLocalStorageChange } from '@/lib/local-storage'
 
 const historyKey = 'music.search-history'
 const limit = 30
+const hotSearchLimit = 20
 
 interface SearchHistory {
   history: string[]
@@ -57,7 +58,7 @@ onLocalStorageChange(historyKey, useSearchHistory.persist.rehydrate)
 const keywordParser = parseAsString.withDefault('')
 const serializeSearch = createSerializer({ keyword: keywordParser })
 
-type HotTerm = { searchWord: string; score?: number; content?: string; iconType?: number; iconUrl?: string }
+type HotTerm = { searchWord: string; score?: number; content?: string; badge?: string; iconType?: number; iconUrl?: string }
 type SearchOption = { label: string; value: string; action: 'suggestion' | 'history' | 'hot'; rank?: number; hot?: HotTerm }
 type SearchGroup = { value: string; items: SearchOption[] }
 
@@ -115,7 +116,13 @@ export function SiteSearch() {
       if (!qq) return axios.get<{ data?: HotTerm[] }>('/search/hot/detail', { signal }).then(({ data }) => data.data ?? [])
       try {
         const result = await qqRequest('search/hot', {}, signal)
-        return rows(result.hotkeys).map((item): HotTerm => ({ searchWord: qqField(item.keyword), content: qqField(item.description) || undefined }))
+        return rows(result.hotkeys).map((item): HotTerm => {
+          const description = qqField(item.description)
+          return {
+            searchWord: qqField(item.keyword),
+            badge: description === '正在热搜' ? undefined : description || undefined,
+          }
+        })
       } catch (error) {
         if (error instanceof QqError && error.status === 422) return []
         throw error
@@ -144,7 +151,7 @@ export function SiteSearch() {
   })
   const suggestionTerms = preferences.enableSearchKeyword && typed === debounced ? suggestions.data?.slice(0, 8) ?? [] : []
   const hotTerms = preferences.showHotSearch && Array.isArray(hot.data)
-    ? hot.data.filter(({ searchWord }) => searchWord?.trim())
+    ? hot.data.filter(({ searchWord }) => searchWord?.trim()).slice(0, hotSearchLimit)
     : []
   const groups: SearchGroup[] = []
   if (typed && suggestionTerms.length) {
@@ -281,21 +288,25 @@ export function SiteSearch() {
                 {index > 0 && <Autocomplete.Separator />}
                 <Autocomplete.GroupLabel className="px-2 py-1.5 text-xs text-muted-foreground">{group.value}</Autocomplete.GroupLabel>
                 <Autocomplete.Collection>
-                  {(option: SearchOption) => (
-                    <Autocomplete.Item className="relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0" key={`${option.action}:${option.value}`} value={option}>
-                      {option.action === 'history' && <Clock3 aria-hidden="true" />}
-                      {option.action === 'suggestion' && <Search aria-hidden="true" />}
-                      {option.rank && <span aria-hidden="true" className="w-5 text-center tabular-nums">{option.rank}</span>}
-                      <span className="grid min-w-0 flex-1">
-                        <span className="flex items-center gap-1">
-                          <span className="truncate">{option.label}</span>
-                          {option.hot?.iconUrl && <Badge variant={option.hot.iconType === 1 ? 'destructive' : 'secondary'}>{option.hot.iconType === 1 ? 'HOT' : 'UP'}</Badge>}
+                  {(option: SearchOption) => {
+                    const hot = option.hot
+                    const badge = hot?.badge ?? (hot?.iconUrl ? hot.iconType === 1 ? 'HOT' : 'UP' : undefined)
+                    return (
+                      <Autocomplete.Item className="relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0" key={`${option.action}:${option.value}`} value={option}>
+                        {option.action === 'history' && <Clock3 aria-hidden="true" />}
+                        {option.action === 'suggestion' && <Search aria-hidden="true" />}
+                        {option.rank && <span aria-hidden="true" className="w-5 shrink-0 text-center tabular-nums">{option.rank}</span>}
+                        <span className="grid min-w-0 flex-1">
+                          <span className="flex items-center gap-1">
+                            <span className="truncate">{option.label}</span>
+                            {badge && <Badge variant={hot?.iconType === 1 ? 'destructive' : 'secondary'} className="max-w-20"><span className="truncate" title={badge}>{badge}</span></Badge>}
+                          </span>
+                          {hot?.content && <span className="truncate text-xs text-muted-foreground" title={hot.content}>{hot.content}</span>}
                         </span>
-                        {option.hot?.content && <span className="truncate text-xs text-muted-foreground" title={option.hot.content}>{option.hot.content}</span>}
-                      </span>
-                      {option.hot?.score !== undefined && <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums"><Flame aria-hidden="true" />{option.hot.score}</span>}
-                    </Autocomplete.Item>
-                  )}
+                        {hot?.score !== undefined && <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums"><Flame aria-hidden="true" />{hot.score}</span>}
+                      </Autocomplete.Item>
+                    )
+                  }}
                 </Autocomplete.Collection>
               </Autocomplete.Group>
             )}
