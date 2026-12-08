@@ -46,7 +46,7 @@ const count = new Intl.NumberFormat("zh-CN", { notation: "compact" })
 
 function CategoryLink({ category }: { category: { id: number; name: string } }) {
   const query = new URLSearchParams({ id: String(category.id), name: category.name })
-  return <Link className={buttonVariants({ variant: "outline", size: "sm", className: "h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]" })} href={`/radio-type?${query}`}>{category.name}</Link>
+  return <Link className={buttonVariants({ variant: "outline", size: "sm", className: "h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]" })} href={`/wyy/radio-type?${query}`}>{category.name}</Link>
 }
 
 function stationSection(title: string, stations: Station[] | undefined, loading: boolean, error: Error | null, retry: () => void) {
@@ -98,7 +98,7 @@ export function RadioHotPage() {
         {recommended.data?.data?.filter((category) => category.radios?.length).map((category) => (
           <section key={category.categoryId} className="grid min-w-0 grid-cols-1 gap-4">
             <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">
-              <Link className="hover:underline" href={`/radio-type?${new URLSearchParams({ id: String(category.categoryId), name: category.categoryName })}`}>{category.categoryName}</Link>
+              <Link className="hover:underline" href={`/wyy/radio-type?${new URLSearchParams({ id: String(category.categoryId), name: category.categoryName })}`}>{category.categoryName}</Link>
             </h2>
             <CatalogGrid kind="radio" entries={category.radios ?? []} />
           </section>
@@ -132,10 +132,10 @@ export function RadioTypePage() {
     queryFn: ({ signal }) => axios.get<{ djRadios?: Station[] }>("/dj/recommend/type", { params: { type: id }, signal }).then(({ data }) => data),
   })
   const stations = hot.data?.pages.flatMap((page) => page.djRadios ?? [])
-  if (!id || !name) redirect("/403")
+  if (!id || !name) redirect("/wyy/403")
   return (
     <div className="grid min-w-0 grid-cols-1 gap-5">
-      <Link className={buttonVariants({ variant: "ghost", className: "w-fit" })} href="/radio-hot"><ArrowLeft data-icon="inline-start" />全部分类</Link>
+      <Link className={buttonVariants({ variant: "ghost", className: "w-fit" })} href="/wyy/radio-hot"><ArrowLeft data-icon="inline-start" />全部分类</Link>
       <div className="flex min-w-0 flex-col gap-3">
         <PageHeader title={name} />
         <CatalogNavigation root="/radio-type" tabs={radioTypeTabs} active={tab} label="播客内容" query={query}
@@ -238,7 +238,7 @@ function RadioDetail({ id }: { id: string }) {
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6">
-      <Link className={buttonVariants({ variant: "ghost", className: "w-fit" })} href="/radio-hot"><ArrowLeft data-icon="inline-start" />播客</Link>
+      <Link className={buttonVariants({ variant: "ghost", className: "w-fit" })} href="/wyy/radio-hot"><ArrowLeft data-icon="inline-start" />播客</Link>
       {!station && !detail.isPending && <PageHeader title="播客详情" />}
       <MediaStatus error={detail.error} retry={() => { void detail.refetch() }} />
       {(station || detail.isPending) && (
@@ -303,7 +303,7 @@ function RadioDetail({ id }: { id: string }) {
                   actions={<>
                     {track.duration !== undefined && <span className="text-xs text-muted-foreground">{Math.floor(track.duration / 60)}:{String(Math.floor(track.duration % 60)).padStart(2, "0")}</span>}
                     <Button variant="ghost" size="icon-sm" aria-label={`将 ${episode.name} 加入播放队列`} onClick={() => player.enqueue(track)}><ListPlus /></Button>
-                    <Link className={buttonVariants({ variant: "ghost", size: "sm" })} href={`/comment?id=${episode.id}&type=4`}>评论</Link>
+                    <Link className={buttonVariants({ variant: "ghost", size: "sm" })} href={`/wyy/comment?id=${episode.id}&type=4`}>评论</Link>
                   </>}
                 />
               )
@@ -319,5 +319,5 @@ function RadioDetail({ id }: { id: string }) {
 
 export function RadioPage() {
   const [id] = useQueryState("id", parseAsString)
-  return id ? <RadioDetail key={id} id={id} /> : redirect("/403")
+  return id ? <RadioDetail key={id} id={id} /> : redirect("/wyy/403")
 }

@@ -101,15 +101,15 @@ export function AccountControl({ sidebar = false, onNavigate }: { sidebar?: bool
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem onClick={onNavigate} render={<Link href="/like/playlists" />}>
+            <DropdownMenuItem onClick={onNavigate} render={<Link href="/wyy/like/playlists" />}>
               <ListMusic />我的歌单{playlistCount != null && <span className="ml-auto text-muted-foreground">{playlistCount}</span>}
             </DropdownMenuItem>
             {mode !== "uid" && <>
-              <DropdownMenuItem onClick={onNavigate} render={<Link href="/like-songs" />}><Heart />我喜欢的音乐</DropdownMenuItem>
-              <DropdownMenuItem onClick={onNavigate} render={<Link href="/like/albums" />}>
+              <DropdownMenuItem onClick={onNavigate} render={<Link href="/wyy/like-songs" />}><Heart />我喜欢的音乐</DropdownMenuItem>
+              <DropdownMenuItem onClick={onNavigate} render={<Link href="/wyy/like/albums" />}>
                 <Album />收藏的专辑{count?.albumCount != null && <span className="ml-auto text-muted-foreground">{count.albumCount}</span>}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={onNavigate} render={<Link href="/like/artists" />}>
+              <DropdownMenuItem onClick={onNavigate} render={<Link href="/wyy/like/artists" />}>
                 <Mic2 />收藏的歌手{count?.artistCount != null && <span className="ml-auto text-muted-foreground">{count.artistCount}</span>}
               </DropdownMenuItem>
             </>}

@@ -10,7 +10,7 @@ export function usePageScroll(pathname: string, pageIdentity: string) {
     const container = scroll.current
     if (!container) return
     homeEntry.current = null
-    if (pathname !== "/") {
+    if (pathname !== "/wyy") {
       container.scrollTop = 0
       return
     }

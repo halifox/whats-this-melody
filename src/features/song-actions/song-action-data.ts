@@ -1,3 +1,4 @@
+import { wyyHref } from "@/lib/music-platform"
 import type { PlayerTrack } from "@/features/player/player-context"
 
 export function trackKey(track: PlayerTrack) {
@@ -9,7 +10,7 @@ export function isCatalogTrack(track: PlayerTrack) {
 }
 
 export function catalogLink(path: string, params: Record<string, string>) {
-  return `${path}?${new URLSearchParams(params)}`
+  return wyyHref(`${path}?${new URLSearchParams(params)}`)
 }
 
 export function trackInfo(track: PlayerTrack) {

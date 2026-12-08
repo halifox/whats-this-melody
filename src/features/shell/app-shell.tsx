@@ -25,19 +25,20 @@ import { SiteSearch } from "./site-search"
 import { usePageScroll } from "./use-page-scroll"
 import "./shell.css"
 
-type NavItem = { label: string; path: string; icon: LucideIcon; preference?: SidebarItem; enabled?: boolean }
+type NavItem = { label: string; path: string; icon: LucideIcon; groupPath?: string; preference?: SidebarItem; enabled?: boolean }
 
 function NavigationLink({ item, children }: { item: NavItem; children?: ReactNode }) {
   const pathname = usePathname()
   const search = useSearchParams().toString()
   const target = new URL(item.path, "https://music.local")
   const activePath = pathname.replace(/^\/(?:qq|wyy)(?=\/|$)/, "") || "/"
-  const href = item.path === "/settings" ? settingsRoot(pathname) : wyyHref(item.path, pathname)
+  const groupPath = item.groupPath ?? item.path
+  const href = item.path === "/settings" ? settingsRoot(pathname) : wyyHref(item.path)
   const isActive = target.search
     ? activePath === target.pathname && new URLSearchParams(search).get("id") === target.searchParams.get("id")
     : item.path === "/radio-hot"
       ? ["/radio-hot", "/radio-type", "/radio"].includes(activePath)
-      : activePath === item.path || (item.path !== "/" && activePath.startsWith(`${item.path}/`))
+      : activePath === groupPath || (groupPath !== "/" && activePath.startsWith(`${groupPath}/`))
   const Icon = item.icon
 
   return <SidebarNavigationLink href={href} label={item.label} active={isActive}>
@@ -66,9 +67,9 @@ function Navigation() {
   ]
   const collection: NavItem[] = [
     { label: pageTitles.likedSongs, path: "/like-songs", icon: Heart },
-    { label: pageTitles.collection, path: "/like", icon: Star, preference: "like" },
+    { label: pageTitles.collection, path: "/like/playlists", groupPath: "/like", icon: Star, preference: "like" },
     { label: pageTitles.cloud, path: "/cloud", icon: Cloud, preference: "cloud" },
-    { label: pageTitles.streaming, path: "/streaming", icon: ArrowDownWideNarrow, enabled: streamingEnabled },
+    { label: pageTitles.streaming, path: "/streaming/songs", groupPath: "/streaming", icon: ArrowDownWideNarrow, enabled: streamingEnabled },
     { label: pageTitles.history, path: "/history", icon: History, preference: "history" },
   ]
 

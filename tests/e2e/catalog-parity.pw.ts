@@ -13,7 +13,7 @@ test("catalog parity displays hot search details and handles explicit clipboard 
       value: { readText: () => ++reads === 1 ? Promise.reject(new DOMException("Denied", "NotAllowedError")) : Promise.resolve("  从剪贴板搜索  ") },
     })
   })
-  await page.goto("/", { waitUntil: "domcontentloaded" })
+  await page.goto("/wyy", { waitUntil: "domcontentloaded" })
   const search = page.getByRole("combobox", { name: "搜索音乐" })
   await search.click()
   const hot = page.getByRole("option", { name: /热搜示例/ })
@@ -23,11 +23,11 @@ test("catalog parity displays hot search details and handles explicit clipboard 
   await search.click({ button: "right" })
   await page.getByRole("menuitem", { name: "粘贴并搜索" }).click()
   await expect(page.getByText("无法读取剪贴板")).toBeVisible()
-  await expect(page).toHaveURL((url) => url.pathname === "/")
+  await expect(page).toHaveURL((url) => url.pathname === "/wyy")
   await expect(page.locator('[data-slot="dropdown-menu-content"]')).toHaveCount(0)
   await page.getByRole("button", { name: "搜索框操作" }).click()
   await page.getByRole("menuitem", { name: "粘贴并搜索" }).click()
-  await expect(page).toHaveURL((url) => url.pathname === "/search/songs" && url.searchParams.get("keyword") === "从剪贴板搜索")
+  await expect(page).toHaveURL((url) => url.pathname === "/wyy/search/songs" && url.searchParams.get("keyword") === "从剪贴板搜索")
 })
 
 test("catalog parity groups playlist categories and retains boutique pagination cursor", async ({ page }) => {
@@ -52,8 +52,8 @@ test("catalog parity groups playlist categories and retains boutique pagination 
         return { code: 200 }
     }
   })
-  await page.goto("/discover?tag=first&tag=second", { waitUntil: "domcontentloaded" })
-  await expect(page).toHaveURL((url) => url.pathname === "/discover/playlists" && url.searchParams.getAll("tag").join(",") === "first,second")
+  await page.goto("/wyy/discover/playlists?tag=first&tag=second", { waitUntil: "domcontentloaded" })
+  await expect(page).toHaveURL((url) => url.pathname === "/wyy/discover/playlists" && url.searchParams.getAll("tag").join(",") === "first,second")
   const filter = page.getByRole("combobox", { name: "歌单分类" })
   await filter.click()
   await expect(page.getByRole("group", { name: "语种" })).toContainText("华语")
@@ -171,7 +171,7 @@ test("catalog parity uses detail links, keeps resource metadata and moves action
   })
   await page.route("**/fixtures/catalog-video.wav", (route) => route.fulfill({ contentType: "audio/wav", body: createToneWav() }))
 
-  await page.goto("/discover/playlists", { waitUntil: "domcontentloaded" })
+  await page.goto("/wyy/discover/playlists", { waitUntil: "domcontentloaded" })
   const playlist = page.getByRole("link", { name: "歌单卡片", exact: true })
   const player = page.getByRole("contentinfo", { name: "播放器" })
   await expect(playlist).toContainText("1 首")
@@ -207,7 +207,7 @@ test("catalog parity uses detail links, keeps resource metadata and moves action
   await expect(player.getByRole("button", { name: "暂停", exact: true })).toBeVisible()
   expect(playlistRequests).toBe(1)
 
-  await page.goto("/discover/toplists")
+  await page.goto("/wyy/discover/toplists")
   const chart = page.getByRole("link", { name: "官方榜卡片", exact: true })
   await expect(chart).toContainText("榜单歌曲")
   await expect(chart.locator("..").getByRole("button")).toHaveCount(0)
@@ -224,7 +224,7 @@ test("catalog parity uses detail links, keeps resource metadata and moves action
   await expect(page.getByRole("heading", { name: "专辑卡片", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "播放全部", exact: true })).toBeEnabled()
 
-  await page.goto("/radio-hot", { waitUntil: "domcontentloaded" })
+  await page.goto("/wyy/radio-hot", { waitUntil: "domcontentloaded" })
   const radio = page.getByRole("link", { name: "播客卡片", exact: true }).first()
   await expect(radio).toContainText("3 期")
   await expect(radio.locator("..").getByRole("button")).toHaveCount(0)
@@ -233,7 +233,7 @@ test("catalog parity uses detail links, keeps resource metadata and moves action
   await expect(page.getByRole("button", { name: "播放全部", exact: true })).toBeEnabled()
   await expect(page.getByRole("button", { name: "订阅播客", exact: true })).toBeVisible()
 
-  await page.goto("/search/videos?keyword=验收", { waitUntil: "domcontentloaded" })
+  await page.goto("/wyy/search/videos?keyword=验收", { waitUntil: "domcontentloaded" })
   const mv = page.getByRole("link", { name: "MV 卡片", exact: true })
   await expect(mv).toContainText("时长 1:30")
   await expect(mv.locator("..").getByRole("link")).toHaveCount(1)

@@ -147,7 +147,7 @@ export function CommentPage() {
       return songs?.[0] ? toNeteaseTrack(songs[0]) : null
     },
   })
-  if (!id) redirect("/403")
+  if (!id) redirect("/wyy/403")
   return (
     <div className="grid min-w-0 grid-cols-1 gap-7">
       <Card>

@@ -107,7 +107,7 @@ export function PlaylistLibraryActions({ playlistId, ownerId, subscribed, name, 
       await queryClient.invalidateQueries({ queryKey: ["library", profile?.id] })
       setDialog(null)
       showNotice("已删除歌单", "success")
-      router.push("/like/playlists")
+      router.push("/wyy/like/playlists")
     } catch (error) {
       showNotice(error instanceof Error ? error.message : "删除歌单失败", "error")
     } finally {

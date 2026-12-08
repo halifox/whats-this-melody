@@ -3,7 +3,15 @@ import { mountNeteaseFixture } from './netease-fixture'
 
 test.beforeEach(async ({ page }) => { await mountNeteaseFixture(page) })
 
-for (const path of ['/404', '/this-page-does-not-exist', '/settings/not-real', '/settings/network/extra', '/discover/not-real', '/artist/not-real', '/search/not-real', '/like/not-real', '/streaming/not-real']) {
+test('unprefixed application paths return 404 without a redirect', async ({ request }) => {
+  for (const path of ['/', '/history', '/settings', '/search/songs?keyword=fixture', '/now-playing', '/500']) {
+    const response = await request.get(path, { maxRedirects: 0 })
+    expect(response.status(), path).toBe(404)
+    expect(response.headers().location, path).toBeUndefined()
+  }
+})
+
+for (const path of ['/wyy/404', '/this-page-does-not-exist', '/wyy/settings/not-real', '/wyy/settings/network/extra', '/wyy/discover/not-real', '/wyy/artist/not-real', '/wyy/search/not-real', '/wyy/like/not-real', '/wyy/streaming/not-real']) {
   test(`returns a real not-found response at ${path}`, async ({ page }) => {
     const response = await page.goto(path)
     expect(response?.status()).toBe(404)
@@ -26,15 +34,16 @@ for (const platform of ['qq', 'wyy']) {
 }
 
 test('retains the missing-parameter alias with specific feedback', async ({ page }) => {
-  await page.goto('/album?id=%20%20')
+  await page.goto('/wyy/album?id=%20%20')
   await expect(page).toHaveURL(/\/403$/)
   await expect(page.getByText(/链接缺少必需参数或参数无效/)).toBeVisible()
   await expect(page).toHaveTitle('无法打开此页面 | 这是什么旋律')
 })
 
-test('retains the legacy server-error preview', async ({ page }) => {
-  const response = await page.goto('/500')
+test('the cloud server-error preview returns HTTP 500', async ({ page }) => {
+  const response = await page.goto('/wyy/500')
   expect(response?.status()).toBe(500)
+  await expect(page).toHaveURL('/wyy/500')
   await expect(page.getByRole('heading', { level: 1, name: '页面加载失败' })).toBeVisible()
   await expect(page).toHaveTitle('页面加载失败 | 这是什么旋律')
 })

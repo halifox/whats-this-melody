@@ -15,7 +15,6 @@ import { resolveQqUrl } from '@/features/qq/qq-api'
 import { PlayerProvider } from '@/features/player/player-context'
 import type { PlayerTrack } from '@/features/player/player-context'
 import { CustomBackground, ThemeAccentEffects } from '@/features/settings/appearance-effects'
-import { LegacyHashBridge } from '@/features/shell/legacy-hash'
 import { CustomCodeEffects } from '@/features/settings/custom-code'
 import { LastfmPlayback } from '@/features/settings/lastfm-playback'
 import { getPreferences, usePreferences } from '@/features/settings/preferences'
@@ -46,7 +45,6 @@ function PlaybackApp({ children }: { children: ReactNode }) {
   return <PlayerProvider resolveURL={resolveTrack} resolveArtwork={resolveStreamingArtwork} mediaSessionEnabled={mediaSessionEnabled} preferences={{ rememberPosition, prefetchNext, fadeSeconds, replayGain, audioLatencyHint, audioEngine, skipDjTracks, audioAnalysisEnabled }}>
     <LibraryProvider>
       <PersonalFmProvider>
-        <LegacyHashBridge />
         <BrowserEffects />
         <ThemeAccentEffects />
         <CustomBackground />

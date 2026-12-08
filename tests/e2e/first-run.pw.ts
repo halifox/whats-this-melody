@@ -4,7 +4,7 @@ import { mountNeteaseFixture } from "./netease-fixture"
 test("opens mobile navigation on first use", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mountNeteaseFixture(page)
-  await page.goto("/")
+  await page.goto("/wyy")
 
   await expect(page.locator("#main-content")).toBeVisible()
   await expect(page.getByRole("alertdialog", { name: "首次使用说明" })).toHaveCount(0)
@@ -36,7 +36,7 @@ test("loads all home recommendations and opens their detail pages", async ({ pag
     }
   })
 
-  await page.goto("/")
+  await page.goto("/wyy")
   const content = page.locator("#main-content")
   await expect(content.getByRole("heading", { level: 2 })).toHaveText([
     "推荐歌单", "雷达歌单", "歌手推荐", "推荐 MV", "推荐播客", "新碟上架",
@@ -45,10 +45,10 @@ test("loads all home recommendations and opens their detail pages", async ({ pag
   await expect(content.getByRole("region", { name: "雷达歌单", exact: true }).getByRole("link")).toHaveCount(7)
 
   for (const [section, name, path] of [
-    ["歌手推荐", artist.name, `/artist?id=${artist.id}`],
-    ["推荐 MV", mv.name, `/video?id=${mv.id}&type=mv&autoplay=0`],
-    ["推荐播客", radio.name, `/radio?id=${radio.id}`],
-    ["新碟上架", album.name, `/album?id=${album.id}`],
+    ["歌手推荐", artist.name, `/wyy/artist/songs?id=${artist.id}`],
+    ["推荐 MV", mv.name, `/wyy/video?id=${mv.id}&type=mv&autoplay=0`],
+    ["推荐播客", radio.name, `/wyy/radio?id=${radio.id}`],
+    ["新碟上架", album.name, `/wyy/album?id=${album.id}`],
   ]) {
     const card = content.getByRole("region", { name: section, exact: true }).getByRole("link", { name, exact: true })
     await expect(card).toHaveAttribute("href", path)
@@ -65,7 +65,7 @@ test("loads existing preferences and clears them when resetting settings", async
     localStorage.setItem("music.preferences", JSON.stringify({ theme: "dark" }))
     sessionStorage.setItem("seeded-preferences", "true")
   })
-  await page.goto("/settings")
+  await page.goto("/wyy/settings")
   await expect(page.locator('html')).toHaveAttribute('data-music-theme', 'dark')
   await page.getByRole("button", { name: "重置设置", exact: true }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "重置设置", exact: true }).click()
@@ -75,14 +75,14 @@ test("loads existing preferences and clears them when resetting settings", async
   await expect(page.getByRole("alertdialog", { name: "首次使用说明" })).toHaveCount(0)
 })
 
-test("legacy hash deep links replace history and leave page anchors in place", async ({ page }) => {
+test("platform deep links preserve query parameters and page anchors", async ({ page }) => {
   await mountNeteaseFixture(page, ({ path, data }) => path === "/xeapi/v6/playlist/detail"
-    ? { code: 200, playlist: { id: data.id, name: "旧链接歌单", tracks: [], trackIds: [] } }
+    ? { code: 200, playlist: { id: data.id, name: "深链接歌单", tracks: [], trackIds: [] } }
     : { code: 200 })
-  await page.goto("/history")
-  await page.goto("/?keep=1#/playlist?id=42")
-  await expect(page).toHaveURL(/\/playlist\?keep=1&id=42$/)
-  await expect(page.getByRole("heading", { name: "旧链接歌单" })).toBeVisible()
+  await page.goto("/wyy/history")
+  await page.goto("/wyy/playlist?keep=1&id=42#main-content")
+  await expect(page).toHaveURL("/wyy/playlist?keep=1&id=42#main-content")
+  await expect(page.getByRole("heading", { name: "深链接歌单" })).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(/\/history$/)
   await page.evaluate(() => { location.hash = "main-content" })

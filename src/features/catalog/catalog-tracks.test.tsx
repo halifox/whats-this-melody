@@ -78,7 +78,7 @@ test("maps original song tags, respects aliases and optional file size, and link
   }
   expect(screen.queryByText(/Night Route|Deluxe|\(Artist\)/)).toBeNull()
   expect(screen.getByTitle("显式内容")).toBeTruthy()
-  expect(screen.getByRole("link", { name: /观看 Night Train.*MV/ }).getAttribute("href")).toBe("/video?id=777&type=mv")
+  expect(screen.getByRole("link", { name: /观看 Night Train.*MV/ }).getAttribute("href")).toBe("/wyy/video?id=777&type=mv")
 })
 
 test("opens desktop context actions by right click and keyboard, with independent title and ID copy", async () => {

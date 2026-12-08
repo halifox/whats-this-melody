@@ -102,7 +102,7 @@ function PlayAllButton({ tracks, loadTracks }: { tracks: PlayerTrack[]; loadTrac
   </Button>
 }
 
-export function ResourceTags({ tags, href = (tag) => `/discover/playlists?${new URLSearchParams({ cat: tag })}` }: {
+export function ResourceTags({ tags, href = (tag) => `/wyy/discover/playlists?${new URLSearchParams({ cat: tag })}` }: {
   tags: string[]
   href?: (tag: string) => string | undefined
 }) {

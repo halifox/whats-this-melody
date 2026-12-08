@@ -94,7 +94,7 @@ async function observeAudio(page: Page) {
 test('plays a searched track and keeps the same audio running after navigation', async ({ page }) => {
   await prepare(page)
   await observeAudio(page)
-  await page.goto('/')
+  await page.goto('/wyy')
   await searchForTrack(page)
 
   const audioResponse = page.waitForResponse((response) => new URL(response.url()).pathname === audioPath)
@@ -173,7 +173,7 @@ for (const width of [390, 1440]) {
 
 test('distinguishes cancelling from clearing playback history', async ({ page }) => {
   await prepare(page)
-  await page.goto('/')
+  await page.goto('/wyy')
   await searchForTrack(page)
   await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
   const bar = page.getByRole('contentinfo', { name: '播放器' })
@@ -215,7 +215,7 @@ test('decodes audio with FFmpeg WASM and switches back at the same position', as
   await prepare(page)
   await observeAudio(page)
   await seedAudioEngineTrack(page)
-  await page.goto('/settings/playback', { waitUntil: 'domcontentloaded' })
+  await page.goto('/wyy/settings/playback', { waitUntil: 'domcontentloaded' })
   const engine = page.getByRole('group', { name: '音频引擎', exact: true })
   await engine.getByRole('button', { name: 'FFmpeg (WASM)', exact: true }).click()
   await expect(engine.getByRole('button', { name: 'FFmpeg (WASM)', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -257,7 +257,7 @@ test('falls back to browser playback when an FFmpeg source cannot be fetched', a
     ? route.fulfill({ status: 403 })
     : route.fallback())
   await seedAudioEngineTrack(page, 'ffmpeg')
-  await page.goto('/settings/playback', { waitUntil: 'domcontentloaded' })
+  await page.goto('/wyy/settings/playback', { waitUntil: 'domcontentloaded' })
   const player = page.getByRole('contentinfo', { name: '播放器' })
   await player.getByRole('button', { name: '播放', exact: true }).click()
   await expect.poll(() => elapsedTime(page)).toBeGreaterThan(0.25)
@@ -266,7 +266,7 @@ test('falls back to browser playback when an FFmpeg source cannot be fetched', a
 
 test('shows the seek preview and accepts clicks above the visible track', async ({ page }) => {
   await prepare(page)
-  await page.goto('/')
+  await page.goto('/wyy')
   await searchForTrack(page)
   await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
 
@@ -290,7 +290,7 @@ test('shows the seek preview and accepts clicks above the visible track', async 
 test('fits the search results and player into a mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await prepare(page)
-  await page.goto('/')
+  await page.goto('/wyy')
   await searchForTrack(page)
 
   const player = page.locator('footer[aria-label="播放器"]')
@@ -319,7 +319,7 @@ test('legacy playback rows keep keyboard focus and instance identity when reorde
     const queue = ['第一首', '第二首', '第三首'].map((title, index) => ({ id: String(index + 1), title, artists: [{ name: '验收歌手' }] }))
     localStorage.setItem('music.playback.v1', JSON.stringify({ queue, history: queue, index: -1, position: 0 }))
   })
-  await page.goto('/history')
+  await page.goto('/wyy/history')
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3)
   await page.getByRole('contentinfo', { name: '播放器' }).getByRole('link', { name: '播放队列' }).click()
   const queue = page.getByRole('main')
@@ -357,7 +357,7 @@ test('the player heart fills on like and clears on unlike in the bottom bar', as
     if (path === '/xeapi/radio/like') liked = data.like === 'true'
     return { code: 200 }
   })
-  await page.goto('/history')
+  await page.goto('/wyy/history')
   await expect(page.getByRole('button', { name: '账号菜单' })).toBeVisible()
   const bar = page.getByRole('contentinfo', { name: '播放器' })
   const like = bar.getByRole('button', { name: '喜欢', exact: true })
@@ -377,7 +377,7 @@ test('a playback error stays inside the bottom bar without covering page content
   })))
   await mountNeteaseFixture(page)
   await page.route('**/fixtures/unavailable-audio.wav', (route) => route.fulfill({ status: 404 }))
-  await page.goto('/history')
+  await page.goto('/wyy/history')
   const bar = page.getByRole('contentinfo', { name: '播放器' })
   await bar.getByRole('button', { name: '播放', exact: true }).click()
   const error = bar.getByRole('alert')
@@ -393,7 +393,7 @@ for (const width of [320, 1024, 1280]) {
   test(`player keeps transport, seek and sound settings usable without overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 })
     await prepare(page)
-    await page.goto('/')
+    await page.goto('/wyy')
     await searchForTrack(page)
     await page.getByRole('button', { name: `播放 ${track.name}`, exact: true }).click()
     const bar = page.getByRole('contentinfo', { name: '播放器' })
@@ -457,7 +457,7 @@ for (const width of [320, 1440]) {
     }
     await page.setViewportSize({ width, height: 844 })
     await prepare(page, song)
-    await page.goto('/')
+    await page.goto('/wyy')
     await searchForTrack(page, song)
     const content = page.locator('#main-content')
     const play = content.getByRole('button', { name: `播放 ${song.name}`, exact: true })
@@ -478,22 +478,24 @@ for (const width of [320, 1440]) {
     expect(await artists.evaluate(typography)).toEqual(await bar.getByText(song.ar[0].name, { exact: true }).evaluate(typography))
     expect(await metadata.evaluate((element) => getComputedStyle(element).display)).toBe('grid')
     expect((await play.boundingBox())!.height).toBeGreaterThanOrEqual(24)
-    const cover = await metadata.locator('..').locator(':scope > div').first().boundingBox()
+    const artwork = play.locator(':scope > span').first()
+    const cover = await artwork.boundingBox()
     const barCover = await bar.locator('[data-player-zone="track"] [data-slot="avatar"]').boundingBox()
     expect(cover?.width).toBe(width === 320 ? 36 : 40)
     expect(cover?.width).toBe(barCover?.width)
     expect(cover?.height).toBe(barCover?.height)
-    expect(await metadata.locator('..').locator(':scope > div').first().evaluate((element) => getComputedStyle(element).borderRadius))
+    expect(await artwork.evaluate((element) => getComputedStyle(element).borderRadius))
       .toBe(await bar.locator('[data-player-zone="track"] [data-slot="avatar"]').evaluate((element) => getComputedStyle(element).borderRadius))
     const ellipsis = (element: Element) => {
       const style = getComputedStyle(element)
       return { overflow: style.overflowX, textOverflow: style.textOverflow, whiteSpace: style.whiteSpace, clipped: element.scrollWidth > element.clientWidth }
     }
-    expect(await play.evaluate(ellipsis)).toEqual(await bar.getByText(song.name, { exact: true }).evaluate(ellipsis))
-    expect(await play.evaluate(ellipsis)).toMatchObject({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', clipped: true })
+    const title = play.locator('span.truncate')
+    expect(await title.evaluate(ellipsis)).toEqual(await bar.getByText(song.name, { exact: true }).evaluate(ellipsis))
+    expect(await title.evaluate(ellipsis)).toMatchObject({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', clipped: true })
     expect(await artists.evaluate(ellipsis)).toEqual(await bar.getByText(song.ar[0].name, { exact: true }).evaluate(ellipsis))
-    await expect(row.getByRole('link', { name: song.ar[0].name, exact: true })).toHaveAttribute('href', '/artist?id=200')
-    await expect(row.getByRole('link', { name: song.al.name, exact: true })).toHaveAttribute('href', '/album?id=300')
+    await expect(row.getByRole('link', { name: song.ar[0].name, exact: true })).toHaveAttribute('href', '/wyy/artist/songs?id=200')
+    await expect(row.getByRole('link', { name: song.al.name, exact: true })).toHaveAttribute('href', '/wyy/album?id=300')
     if (width === 1440) {
       for (const name of ['歌曲', '专辑', '时长', '操作']) await expect(content.getByRole('columnheader', { name, exact: true })).toBeVisible()
       await expect(row.getByRole('cell', { name: '0:20', exact: true })).toBeVisible()

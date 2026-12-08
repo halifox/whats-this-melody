@@ -166,7 +166,7 @@ export function VideoDetail({ id, type, autoplay, source }: { id: string; type: 
           <PageHeader title={metadata ? name : <SkeletonLine className="w-40 sm:w-64" />} description={metadata ? <>
             {metadata.artists?.length
               ? metadata.artists.map((artist) => <Link key={artist.id} className="hover:text-foreground hover:underline"
-                href={source ? source.artistHref(artist.id) : `/artist?id=${artist.id}`}>{artist.name}</Link>)
+                href={source ? source.artistHref(artist.id) : `/wyy/artist/songs?id=${artist.id}`}>{artist.name}</Link>)
               : (metadata.artistName || creator?.nickname || creator?.name || creator?.userName)}
             {date && <time>{typeof date === "number" ? new Date(date).toLocaleDateString("zh-CN") : date}</time>}
             {numbers.map(([value, label]) => typeof value === "number" && <span key={label}>{value.toLocaleString("zh-CN")} {label}</span>)}
@@ -227,7 +227,7 @@ export function VideoDetail({ id, type, autoplay, source }: { id: string; type: 
                 </Field>
               </FieldGroup>
             )}
-            {!source && <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/comment?${new URLSearchParams({ id, type: String(commentsType) })}`}>
+            {!source && <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/wyy/comment?${new URLSearchParams({ id, type: String(commentsType) })}`}>
               <MessageCircle data-icon="inline-start" />全部评论
             </Link>}
           </div>
@@ -251,5 +251,5 @@ export function VideoPage() {
     type: parseAsStringLiteral(["mv", "video"]).withDefault("mv"),
     autoplay: parseAsStringLiteral(["0", "1"]).withDefault("1"),
   })
-  return id ? <VideoDetail key={`${type}:${id}`} id={id} type={type} autoplay={autoplay === "1"} /> : redirect("/403")
+  return id ? <VideoDetail key={`${type}:${id}`} id={id} type={type} autoplay={autoplay === "1"} /> : redirect("/wyy/403")
 }

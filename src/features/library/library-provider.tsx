@@ -167,7 +167,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         params: { cookie: current.cookie, timestamp: Date.now() }, netease: { noCookie: true, checkCode: "library" },
       }).catch(() => {})
     }
-    router.push("/")
+    router.push("/wyy")
     showNotice("已退出登录", "success")
   }
 
@@ -181,7 +181,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const next = await restoreSession(account, controller.signal)
       if (controller.signal.aborted || !sameSession(previous, readStoredSession())) return
       await activate(next)
-      router.push("/")
+      router.push("/wyy")
     } catch (error) {
       if (!controller.signal.aborted) showNotice(error instanceof Error ? error.message : "切换账号失败", "error")
     } finally {

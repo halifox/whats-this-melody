@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing'
 import { afterEach, expect, it, vi } from 'vitest'
 import ErrorPage from './error'
-import LegacyNotFound from './404/page'
 import { RequireQuery } from './require-query'
 import { StatusPage } from './status-page'
 
@@ -15,7 +14,7 @@ it('explains missing parameters separately from an unknown address', () => {
   expect(screen.getByText(/链接缺少必需参数或参数无效/)).toBeTruthy()
   view.rerender(<StatusPage status={404} />)
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('找不到此页面')
-  expect(screen.getByRole('link', { name: '返回首页' }).getAttribute('href')).toBe('/')
+  expect(screen.getByRole('link', { name: '返回首页' }).getAttribute('href')).toBe('/wyy')
 })
 
 it('offers error recovery without exposing runtime details', () => {
@@ -27,11 +26,7 @@ it('offers error recovery without exposing runtime details', () => {
   expect(reset).toHaveBeenCalledOnce()
 })
 
-it('uses the framework not-found signal for the legacy alias', () => {
-  expect(LegacyNotFound).toThrow('NEXT_HTTP_ERROR_FALLBACK;404')
-})
-
-it.each(['', '?id=%20%20'])('retains the /403 redirect for missing required parameters: %s', (searchParams) => {
+it.each(['', '?id=%20%20'])('opens the platform error page for missing required parameters: %s', (searchParams) => {
   expect(() => render(<NuqsTestingAdapter searchParams={searchParams}>
     <RequireQuery names={['id']}><span>resource loaded</span></RequireQuery>
   </NuqsTestingAdapter>)).toThrow('NEXT_REDIRECT')

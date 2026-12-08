@@ -3,7 +3,7 @@ export function isQqPath(pathname: string) {
 }
 
 function platformPrefix(pathname: string) {
-  return pathname.match(/^\/(?:qq|wyy)(?=\/|$)/)?.[0] ?? ""
+  return isQqPath(pathname) ? "/qq" : "/wyy"
 }
 
 export function settingsRoot(pathname: string) {
@@ -23,7 +23,8 @@ export function platformHref(platform: "qq" | "wyy", pathname: string, keyword?:
   return `/${platform}/search/${type}?${new URLSearchParams({ keyword })}`
 }
 
-export function wyyHref(href: string, pathname: string) {
-  return /^\/wyy(?:\/|$)/.test(pathname) && /^\/(?:$|(?:album|artist|cloud|comment|daily-songs|discover|history|like-songs|like|personal-fm|playlist|radio-hot|radio-type|radio|search|song|video)(?:[/?#]|$))/.test(href)
-    ? (href === "/" ? "/wyy" : `/wyy${href}`) : href
+export function wyyHref(href: string) {
+  if (!/^\/(?!\/|(?:qq|wyy)(?:[/?#]|$))/.test(href)) return href
+  if (/^\/(?=[?#]|$)/.test(href)) return `/wyy${href.slice(1)}`
+  return `/wyy${href}`
 }

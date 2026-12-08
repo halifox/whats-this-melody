@@ -96,8 +96,7 @@ export function CatalogCard({
   detailHref?: string
   children?: ReactNode
 }) {
-  const pathname = usePathname() ?? "/"
-  detailHref = wyyHref(detailHref, pathname)
+  detailHref = wyyHref(detailHref)
   const byline = entry.artistName || entry.artists?.map(({ name }) => name).filter(Boolean).join(" / ") || entry.artist?.name ||
     entry.creator?.nickname || entry.creator?.name || entry.creator?.userName || entry.dj?.nickname
   const description = entry.description || entry.desc
@@ -309,7 +308,7 @@ export function CatalogTracks({
     if (!track.album) return null
     const name = label(track.album.name) || "未知专辑"
     return track.album.id && track.source !== "streaming"
-      ? <Link href={wyyHref(catalogHref("album", track.album.id, track.source), pathname)} className="hover:underline">{name}</Link>
+      ? <Link href={catalogHref("album", track.album.id, track.source)} className="hover:underline">{name}</Link>
       : name
   }
 
@@ -395,7 +394,7 @@ export function CatalogTracks({
           <span key={`${artist.id ?? artist.name}-${artistIndex}`}>
             {artistIndex > 0 && " / "}
             {artist.id && track.source !== "streaming"
-              ? <Link href={wyyHref(catalogHref("artist", artist.id, track.source), pathname)} className="hover:underline">{label(artist.name)}</Link>
+              ? <Link href={catalogHref("artist", artist.id, track.source)} className="hover:underline">{label(artist.name)}</Link>
               : label(artist.name)}
           </span>
         ))}

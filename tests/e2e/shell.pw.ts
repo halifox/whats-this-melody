@@ -11,7 +11,8 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('search, navigation, and theme preference survive normal application transitions', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/wyy')
+  await expect(page).toHaveURL('/wyy')
   const navigation = page.getByRole('navigation', { name: '音乐导航' })
   await expect(navigation.getByRole('link')).toHaveText(guestNavigation)
   const podcasts = navigation.locator(':scope > [aria-label="音乐库"] + [aria-label="播客"]')
@@ -50,7 +51,7 @@ test('search, navigation, and theme preference survive normal application transi
   await navigation.getByRole('link', { name: '歌单广场', exact: true }).click()
   await expect(page).toHaveTitle('歌单广场 | 这是什么旋律')
   await navigation.getByRole('link', { name: 'MV', exact: true }).click()
-  await expect(page).toHaveURL('/discover/mvs')
+  await expect(page).toHaveURL('/wyy/discover/mvs')
   await navigation.getByRole('link', { name: '最近播放', exact: true }).click()
   await expect(page).toHaveTitle('最近播放 | 这是什么旋律')
 })
@@ -65,7 +66,7 @@ test('guests can open account-dependent pages from the sidebar and reach the log
     ['私人漫游', '/wyy/personal-fm'],
     ['我喜欢的音乐', '/wyy/like-songs'],
     ['我的云盘', '/wyy/cloud'],
-    ['我的收藏', '/wyy/like', '/like/playlists'],
+    ['我的收藏', '/wyy/like/playlists'],
   ]) {
     const link = navigation.getByRole('link', { name, exact: true })
     await expect(link).toHaveAttribute('href', path)
@@ -81,7 +82,7 @@ test('guests can open account-dependent pages from the sidebar and reach the log
 })
 
 test('sleep timer survives navigation and reload and can be cancelled', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/wyy')
   const legacyDeadline = Date.now() + 300_000
   await page.evaluate((deadline) => localStorage.setItem('music.sleep-timer', JSON.stringify({ minutes: 5, deadline, finishTrack: false })), legacyDeadline)
   await page.reload()
@@ -107,7 +108,7 @@ test('sleep timer survives navigation and reload and can be cancelled', async ({
 
 test('mobile navigation reaches settings and dismisses the drawer', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
+  await page.goto('/wyy')
   const trigger = page.getByRole('button', { name: '打开导航' })
   await trigger.click()
   const drawer = page.getByRole('dialog')
@@ -133,7 +134,7 @@ test('navigates search suggestions with arrows and submits free text', async ({ 
   await mountNeteaseFixture(page, ({ path }) => path.endsWith('/search/suggest/keyword')
     ? { code: 200, result: { allMatch: [{ keyword: '第一条建议' }, { keyword: '第二条建议' }] } }
     : { code: 200 })
-  await page.goto('/')
+  await page.goto('/wyy')
   await page.keyboard.press('/')
   const search = page.getByRole('combobox', { name: '搜索音乐' })
   await search.fill('验收')
@@ -162,7 +163,7 @@ test('navigates search suggestions with arrows and submits free text', async ({ 
 for (const width of [390, 1440]) {
   test(`content has a gutter and a reachable player at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
-    await page.goto('/discover')
+    await page.goto('/wyy/discover/playlists')
     await expect(page.getByRole('heading', { name: '歌单广场', exact: true })).toBeVisible()
     const content = page.locator('.music-page')
     await expect(content).toBeVisible()
@@ -178,7 +179,7 @@ for (const width of [390, 1440]) {
 }
 
 test('searches settings across categories and opens the matching option', async ({ page }) => {
-  await page.goto('/settings')
+  await page.goto('/wyy/settings')
   const search = page.getByRole('searchbox', { name: '搜索设置' })
   await search.fill('播放')
   const results = page.getByRole('navigation', { name: '设置搜索结果' }).getByRole('link')
@@ -204,7 +205,7 @@ for (const theme of ['light', 'dark', 'system'] as const) {
     await page.addInitScript((theme) => localStorage.setItem('music.preferences', JSON.stringify({
       theme, accent: '#ffffff', playerFollowCoverColor: true, playerBackgroundType: 'color',
     })), theme)
-    await page.goto('/settings/appearance')
+    await page.goto('/wyy/settings/appearance')
     await expect(page.locator('html')).toHaveAttribute('data-music-theme', theme === 'light' ? 'light' : 'dark')
     await expect(page.locator('html')).not.toHaveAttribute('data-theme-tint')
     await expect(page.getByLabel('自定义主题色', { exact: true })).toHaveCount(0)
@@ -243,7 +244,7 @@ test('selecting the same settings result scrolls and highlights it again', async
       }
     })
   })
-  await page.goto('/settings/playback')
+  await page.goto('/wyy/settings/playback')
   const search = page.getByRole('searchbox', { name: '搜索设置' })
   const result = page.getByRole('navigation', { name: '设置搜索结果' }).getByRole('link', { name: /预载下一首歌曲/ })
   const setting = page.locator('[data-setting-name="预载下一首歌曲"]')
@@ -264,7 +265,7 @@ test('selecting the same settings result scrolls and highlights it again', async
 })
 
 test('developer code requires confirmation and is disabled after reloading', async ({ page }) => {
-  await page.goto('/settings/appearance')
+  await page.goto('/wyy/settings/appearance')
   await page.getByRole('button', { name: '启用开发者模式' }).click()
   await page.getByRole('button', { name: '启用', exact: true }).click()
   await page.getByLabel('自定义 JavaScript').fill('document.documentElement.dataset.localCustomScript = "active"')
@@ -287,7 +288,7 @@ test('validates network settings and keeps Last.fm credentials across authorizat
     if (method === 'auth.getSession') expect(url.searchParams.get('token')).toBe('fixture-token')
     await route.fulfill({ json: method === 'auth.getToken' ? { token: 'fixture-token' } : { session: { key: 'fixture-session', name: 'fixture-account' } } })
   })
-  await page.goto('/settings/network')
+  await page.goto('/wyy/settings/network')
 
   await page.getByRole('switch', { name: '使用真实 IP 地址' }).click()
   const ip = page.getByRole('textbox', { name: '真实 IP 地址' })
@@ -318,7 +319,7 @@ test('validates network settings and keeps Last.fm credentials across authorizat
 })
 
 test('quality preferences remove AI-enhanced levels while retaining Dolby', async ({ page }) => {
-  await page.goto('/settings/playback')
+  await page.goto('/wyy/settings/playback')
   const quality = page.getByRole('combobox', { name: '在线歌曲音质' })
   await quality.click()
   await page.getByRole('option', { name: '超清母带' }).click()
@@ -332,12 +333,12 @@ test('quality preferences remove AI-enhanced levels while retaining Dolby', asyn
 })
 
 test('a submitted search drops the previous query and fragment while preserving browser history', async ({ page }) => {
-  await page.goto('/search/songs?keyword=old&keep=1#fragment')
+  await page.goto('/wyy/search/songs?keyword=old&keep=1#fragment')
   const search = page.getByRole('combobox', { name: '搜索音乐' })
   await search.fill('夜曲')
   await search.press('Enter')
   await expect(page).toHaveURL((url) =>
-    url.pathname === '/search/songs' && url.searchParams.get('keyword') === '夜曲' &&
+    url.pathname === '/wyy/search/songs' && url.searchParams.get('keyword') === '夜曲' &&
     !url.searchParams.has('keep') && !url.hash,
   )
   await page.goBack()
@@ -347,7 +348,7 @@ test('a submitted search drops the previous query and fragment while preserving 
 })
 
 test('pushes discover filters into browser history while preserving unrelated query parameters', async ({ page }) => {
-  await page.goto('/discover/playlists?cat=%E5%85%A8%E9%83%A8&tag=1&tag=2')
+  await page.goto('/wyy/discover/playlists?cat=%E5%85%A8%E9%83%A8&tag=1&tag=2')
   const highQuality = page.getByRole('button', { name: '精品歌单' })
   await expect(highQuality).toHaveAttribute('aria-pressed', 'false')
   await highQuality.click()
@@ -368,23 +369,23 @@ test('pushes discover filters into browser history while preserving unrelated qu
   await expect(page.getByRole('navigation', { name: '内容分类', exact: true })).toHaveCount(0)
 })
 
-test('preserves query parameters on legacy route aliases and handles invalid routes', async ({ page }) => {
-  await page.goto(`/search?${new URLSearchParams({ keyword: '夜曲' })}`)
-  await expect(page).toHaveURL((url) => url.pathname === '/search/songs' && url.searchParams.get('keyword') === '夜曲')
+test('preserves query parameters on platform routes and handles invalid routes', async ({ page }) => {
+  await page.goto(`/wyy/search/songs?${new URLSearchParams({ keyword: '夜曲' })}`)
+  await expect(page).toHaveURL((url) => url.pathname === '/wyy/search/songs' && url.searchParams.get('keyword') === '夜曲')
   await expect(page.getByRole('combobox', { name: '搜索音乐' })).toHaveValue('夜曲')
 
-  await page.goto('/playlist?id=%20')
+  await page.goto('/wyy/playlist?id=%20')
   await expect(page).toHaveURL(/\/403$/)
   await expect(page.getByRole('heading', { name: '无法打开此页面' })).toBeVisible()
 
-  await page.goto('/discover/unknown')
-  await expect(page).toHaveURL(/\/discover\/unknown$/)
+  await page.goto('/wyy/discover/unknown')
+  await expect(page).toHaveURL('/wyy/discover/unknown')
   await expect(page.getByRole('heading', { name: '找不到此页面' })).toBeVisible()
 })
 
 
 test('keyboard skips navigation and browser directions follow known entries', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/wyy')
   // Keep the Next.js development toolbar out of the application's tab order.
   await page.addStyleTag({ content: 'nextjs-portal { display: none !important }' })
   await expect(page.getByRole('button', { name: '前进', exact: true })).toBeDisabled()
@@ -393,16 +394,16 @@ test('keyboard skips navigation and browser directions follow known entries', as
   await expect(skip).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.locator('#main-content')).toBeFocused()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL('/wyy')
   await page.getByRole('navigation', { name: '音乐导航' }).getByRole('link', { name: '最近播放', exact: true }).click()
   await expect(page.getByRole('button', { name: '返回', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: '返回', exact: true }).click()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL('/wyy')
   await expect(page.getByRole('button', { name: '前进', exact: true })).toBeEnabled()
 })
 
 test('search history clearing remains an action outside suggestion options', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/wyy')
   const search = page.getByRole('combobox', { name: '搜索音乐' })
   await search.fill('历史测试')
   await search.press('Enter')
@@ -426,7 +427,7 @@ test('search history clearing remains an action outside suggestion options', asy
 
 test('mobile footer login opens one accessible login dialog after closing navigation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
+  await page.goto('/wyy')
   await page.getByRole('button', { name: '打开导航' }).click()
   await page.getByRole('dialog', { name: '音乐导航' }).getByLabel('账号与设置').getByRole('button', { name: '登录', exact: true }).click()
   const login = page.getByRole('dialog', { name: '登录网易云音乐' })
@@ -448,7 +449,7 @@ test('signed-in sidebar footer keeps account identity, navigation and add-accoun
   await mountNeteaseFixture(page, ({ path }) => path.endsWith('/w/nuser/account/get')
     ? { code: 200, profile: { userId: 1, nickname: '页脚账号' } }
     : { code: 200, ids: [], playlist: [], data: [] })
-  await page.goto('/')
+  await page.goto('/wyy')
   await page.getByRole('button', { name: '打开导航' }).click()
   const drawer = page.getByRole('dialog', { name: '音乐导航' })
   const account = drawer.getByLabel('账号与设置').getByRole('button', { name: '账号菜单' })
@@ -486,7 +487,7 @@ test('the sidebar shows account playlists with the retired local playlist prefer
     return { code: 200, data: [] }
   })
 
-  await page.goto('/discover/playlists')
+  await page.goto('/wyy/discover/playlists')
   const navigation = page.getByRole('navigation', { name: '音乐导航' })
   const created = navigation.getByRole('group', { name: '创建的歌单' })
   await expect(navigation.getByRole('group', { name: '收藏的歌单' }).getByRole('link', { name: saved.name })).toBeVisible()
@@ -526,7 +527,7 @@ for (const width of [390, 1440]) {
         default: return { code: 200, ids: [], playlist: [], data: [] }
       }
     })
-    await page.goto('/')
+    await page.goto('/wyy')
     const content = page.locator('#main-content')
     for (const name of ['专属歌单', '雷达歌单', '歌手推荐', '推荐 MV', '推荐播客', '新碟上架']) {
       const section = content.getByRole('region', { name, exact: true })
@@ -541,7 +542,7 @@ for (const width of [390, 1440]) {
 
     const playlists = content.getByRole('region', { name: '专属歌单', exact: true })
     const browse = playlists.getByRole('link', { name: '浏览歌单广场' })
-    await expect(browse).toHaveAttribute('href', '/discover/playlists')
+    await expect(browse).toHaveAttribute('href', '/wyy/discover/playlists')
     const firstCard = playlists.getByRole('listitem').first()
     await expect(firstCard.getByRole('link')).toHaveCount(1)
     await expect(firstCard.getByRole('button')).toHaveCount(0)
@@ -597,7 +598,7 @@ for (const width of [390, 1440]) {
 
   test(`inset shell keeps toolbar, scroll region and player in one panel at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
-    await page.goto('/settings/playback')
+    await page.goto('/wyy/settings/playback')
     const panel = page.locator('[data-slot="sidebar-inset"]')
     await expect(page.getByRole('main')).toHaveCount(1)
     await expect(panel.locator(':scope > header')).toBeVisible()

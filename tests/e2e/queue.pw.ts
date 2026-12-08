@@ -6,6 +6,19 @@ test.beforeEach(async ({ page }) => {
   await mountNeteaseFixture(page)
 })
 
+test('the queue is available only under a platform path', async ({ page, request }) => {
+  const response = await request.get('/queue?from=old-bookmark', { maxRedirects: 0 })
+  expect(response.status()).toBe(404)
+  expect(response.headers().location).toBeUndefined()
+
+  for (const platform of ['wyy', 'qq']) {
+    const path = `/${platform}/queue?from=bookmark#main-content`
+    await page.goto(path)
+    await expect(page).toHaveURL(path)
+    await expect(page.getByRole('heading', { name: '播放队列', exact: true })).toBeVisible()
+  }
+})
+
 for (const width of [320, 1440]) {
   test(`queue is a regular page with persistent player and duplicate-aware actions at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
@@ -14,7 +27,7 @@ for (const width of [320, 1440]) {
       const current = { id: '2', title: '当前歌曲', artists: [{ name: '测试歌手' }] }
       localStorage.setItem('music.playback.v1', JSON.stringify({ queue: [repeated, current, repeated], history: [], index: 1, position: 0 }))
     })
-    await page.goto('/queue')
+    await page.goto('/wyy/queue')
     const main = page.locator('#main-content')
     await expect(main.getByRole('heading', { name: '播放队列', exact: true })).toBeVisible()
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -70,7 +83,7 @@ async function prepareDragQueue(page: Page) {
       },
     })
   }, toneDuration)
-  await page.goto('/queue')
+  await page.goto('/wyy/queue')
   await expect(page.locator('#main-content [data-queue-row]')).toHaveCount(3)
   await page.getByRole('contentinfo', { name: '播放器' }).getByRole('button', { name: '播放', exact: true }).click()
   await expect.poll(() => page.evaluate(() => {
@@ -181,7 +194,7 @@ test('dragging toward the scroll edge reaches queue rows beyond the initial view
     const queue = Array.from({ length: 30 }, (_, index) => ({ id: String(index), title: `长队列歌曲 ${index}`, artists: [{ name: '测试歌手' }] }))
     localStorage.setItem('music.playback.v1', JSON.stringify({ queue, history: [], index: 0, position: 0 }))
   })
-  await page.goto('/queue')
+  await page.goto('/wyy/queue')
   const content = page.locator('#main-content')
   const rows = content.locator('[data-queue-row]')
   await expect(rows).toHaveCount(30)
@@ -207,13 +220,13 @@ test('the queue page opened from the expanded player locates and reorders a dist
     const queue = Array.from({ length: 120 }, (_, index) => ({ id: String(index + 1), title: `驻留队列歌曲 ${index}`, artists: [{ name: '测试歌手' }] }))
     localStorage.setItem('music.playback.v1', JSON.stringify({ queue, history: queue.slice(0, 50), index: 114, position: 0 }))
   })
-  await page.goto('/history?from=expanded-player')
+  await page.goto('/wyy/history?from=expanded-player')
   const queue = page.getByRole('main')
   await expect(queue.getByRole('listitem')).toHaveCount(50)
   await page.getByRole('button', { name: '打开正在播放' }).click()
   const player = page.getByRole('dialog', { name: '正在播放', exact: true })
   await player.getByRole('link', { name: '播放队列' }).click()
-  await expect(page).toHaveURL('/queue')
+  await expect(page).toHaveURL('/wyy/queue')
   await expect(player).toHaveCount(0)
   await expect(queue.getByRole('listitem')).toHaveCount(120)
   const current = queue.getByRole('button', { name: '驻留队列歌曲 114 测试歌手', exact: true })
@@ -256,8 +269,8 @@ test('the queue page opened from the expanded player locates and reorders a dist
   await page.getByRole('button', { name: '打开正在播放' }).click()
   await player.getByRole('link', { name: '播放队列' }).click()
   await expect(player).toHaveCount(0)
-  await expect(page).toHaveURL('/queue')
+  await expect(page).toHaveURL('/wyy/queue')
   await page.goBack()
-  await expect(page).toHaveURL('/history?from=expanded-player')
+  await expect(page).toHaveURL('/wyy/history?from=expanded-player')
   await expect(queue.getByRole('listitem')).toHaveCount(50)
 })

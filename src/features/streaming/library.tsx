@@ -155,7 +155,7 @@ function PlaylistCards({ server }: { server: ActiveServer }) {
         {playlists.data.map((list) => <li key={list.id} className="min-w-0">
           <CatalogCard kind="playlist" entry={{ id: list.id, name: list.name, trackCount: list.count }}
             coverUrl={resolveStreamingCollectionArtwork(server.id, list.artwork)}
-            detailHref={`/streaming-playlist?${new URLSearchParams({ id: list.id, server: server.id })}`} />
+            detailHref={`/wyy/streaming-playlist?${new URLSearchParams({ id: list.id, server: server.id })}`} />
         </li>)}
       </ul>
     )}
@@ -256,13 +256,13 @@ export function StreamingPlaylist() {
   const connection = useMutation({ mutationFn: () => server ? connectServer(server) : Promise.resolve() })
   return (
     <section className="flex min-w-0 flex-col gap-5">
-      <Link className={buttonVariants({ variant: "ghost", className: "self-start" })} href="/streaming/playlists"><ArrowLeft data-icon="inline-start" />流媒体歌单</Link>
+      <Link className={buttonVariants({ variant: "ghost", className: "self-start" })} href="/wyy/streaming/playlists"><ArrowLeft data-icon="inline-start" />流媒体歌单</Link>
       {connected && id ? <PlaylistDetail key={`${server.id}:${server.revision}:${id}`} server={server} id={id} /> : <>
         <PageHeader title="流媒体歌单" />
         <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia>
           <EmptyTitle>{!id ? "缺少歌单 ID。" : requestedServer && !server ? "此歌单的服务器已不可用。" : "请先连接此歌单的流媒体服务器。"}</EmptyTitle>
         </EmptyHeader><EmptyContent>
-          {server && id ? <Button disabled={connection.isPending} onClick={() => connection.mutate()}>{connection.isPending ? "正在连接…" : `连接 ${server.name}`}</Button> : <Link className={buttonVariants({ variant: "outline" })} href="/streaming/playlists">管理服务器</Link>}
+          {server && id ? <Button disabled={connection.isPending} onClick={() => connection.mutate()}>{connection.isPending ? "正在连接…" : `连接 ${server.name}`}</Button> : <Link className={buttonVariants({ variant: "outline" })} href="/wyy/streaming/playlists">管理服务器</Link>}
         </EmptyContent></Empty>
         <ServerError error={connection.error} />
       </>}

@@ -65,7 +65,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-启动后打开 [http://localhost:3000](http://localhost:3000)。可通过 `pnpm dev --port 16815` 指定其他端口。
+启动后打开 [云朵](http://localhost:3000/wyy) 或 [企鹅](http://localhost:3000/qq)。可通过 `pnpm dev --port 16815` 指定其他端口。
 
 ### QQ 音乐
 
@@ -106,7 +106,7 @@ pnpm build:workers
 pnpm preview:workers
 ```
 
-构建产物位于 `.open-next/`，预览地址为 [http://127.0.0.1:8080](http://127.0.0.1:8080)。修改代码后需重新构建。[OpenNext Cloudflare 文档](https://opennext.js.org/cloudflare/get-started)
+构建产物位于 `.open-next/`，可预览 [云朵](http://127.0.0.1:8080/wyy) 或 [企鹅](http://127.0.0.1:8080/qq)。修改代码后需重新构建。[OpenNext Cloudflare 文档](https://opennext.js.org/cloudflare/get-started)
 
 ## 数据与隐私
 

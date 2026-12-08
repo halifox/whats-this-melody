@@ -81,7 +81,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test("浏览 Navidrome 曲库并播放筛选后的流媒体歌单", async ({ page }) => {
-  await page.goto("/streaming/songs")
+  await page.goto("/wyy/streaming/songs")
   await expect(page.getByRole("heading", { name: "流媒体", exact: true })).toBeVisible()
   await addServer(page, navidrome, "Navidrome 夹具")
   await expect(page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true })).toBeVisible()
@@ -146,7 +146,7 @@ test("浏览 Navidrome 曲库并播放筛选后的流媒体歌单", async ({ pag
 })
 
 test("保存两个服务商账号并在独立曲库之间切换", async ({ page }) => {
-  await page.goto("/streaming/songs")
+  await page.goto("/wyy/streaming/songs")
   await addServer(page, navidrome, "Navidrome 夹具")
   await expect(page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true })).toBeVisible()
   await addServer(page, jellyfin, "Jellyfin 夹具", "Jellyfin")
@@ -166,7 +166,7 @@ test("保存两个服务商账号并在独立曲库之间切换", async ({ page 
 })
 
 test("从网络设置启用流媒体并编辑、连接和移除服务器", async ({ page }) => {
-  await page.goto("/settings/network")
+  await page.goto("/wyy/settings/network")
   const streamingLink = page.getByRole("link", { name: "流媒体", exact: true })
   const streamingSwitch = page.getByRole("switch", { name: "在侧栏显示流媒体" })
   await expect(streamingLink).toHaveCount(0)
@@ -204,7 +204,7 @@ test("删除正在播放的流媒体服务器后停止播放并清除旧队列",
   page.on("request", (request) => {
     if (request.url().startsWith(`${navidrome}/rest/stream?`)) playbackUrls.push(request.url())
   })
-  await page.goto("/streaming/songs")
+  await page.goto("/wyy/streaming/songs")
   await addServer(page, navidrome, "待删除的服务器")
   const player = page.locator('footer[aria-label="播放器"]')
   await page.getByRole("button", { name: `播放 ${tracks[0].title}`, exact: true }).click()
@@ -254,15 +254,15 @@ test("歌单地址固定服务器作用域并兼容旧地址", async ({ page }) 
   page.on("request", (request) => {
     if (request.url().startsWith(jellyfin) && request.url().includes("mix-7")) wrongServerRequests += 1
   })
-  await page.goto("/streaming-playlist?id=mix-7&server=navidrome")
+  await page.goto("/wyy/streaming-playlist?id=mix-7&server=navidrome")
   await expect(page.getByRole("heading", { name: "流媒体歌单", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "连接 Navidrome 夹具", exact: true })).toBeVisible()
   expect(wrongServerRequests).toBe(0)
   await page.getByRole("button", { name: "连接 Navidrome 夹具", exact: true }).click()
   await expect(page.getByRole("heading", { name: playlist.name })).toBeVisible()
-  await page.goto("/streaming-playlist?id=mix-7")
+  await page.goto("/wyy/streaming-playlist?id=mix-7")
   await expect(page.getByRole("heading", { name: playlist.name })).toBeVisible()
-  await page.goto("/streaming-playlist?id=mix-7&server=removed")
+  await page.goto("/wyy/streaming-playlist?id=mix-7&server=removed")
   await expect(page.getByText("此歌单的服务器已不可用。", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "播放全部", exact: true })).toHaveCount(0)
 })
@@ -274,7 +274,7 @@ test("歌单首次失败与空态互斥，重试保留缓存歌曲", async ({ pa
     if (fail) await route.fulfill({ status: 503, headers: cors })
     else await route.fulfill({ json: { "subsonic-response": { status: "ok", playlist } }, headers: cors })
   })
-  await page.goto("/streaming-playlist?id=mix-7&server=navidrome")
+  await page.goto("/wyy/streaming-playlist?id=mix-7&server=navidrome")
   await expect(page.getByRole("button", { name: "重试读取歌曲" })).toBeVisible({ timeout: 20000 })
   await expect(page.getByText("暂无歌曲", { exact: true })).toHaveCount(0)
   await expect(page.getByText("0 首歌曲", { exact: true })).toHaveCount(0)
@@ -298,7 +298,7 @@ test("320px 长流媒体标题和曲目内容保持卡片内可达", async ({ pa
   await page.route(`${navidrome}/rest/getPlaylists?*`, (route) => route.fulfill({
     json: { "subsonic-response": { status: "ok", playlists: { playlist: [{ ...playlist, name, comment: name.repeat(2) }] } } }, headers: cors,
   }))
-  await page.goto("/streaming-playlist?id=mix-7&server=navidrome")
+  await page.goto("/wyy/streaming-playlist?id=mix-7&server=navidrome")
   const heading = page.getByRole("heading", { name, exact: true })
   await expect(heading).toBeVisible()
   const fits = await heading.evaluate((element) => {

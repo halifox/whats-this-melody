@@ -62,7 +62,7 @@ for (const width of [390, 1440]) {
     })
 
     try {
-      await openOnSlowNetwork(page, "/discover/playlists")
+      await openOnSlowNetwork(page, "/wyy/discover/playlists")
       const main = page.locator("#main-content")
       const loading = main.locator("ul[aria-hidden=true]").first()
       const loaded = main.locator("ul").filter({ has: page.getByRole("link", { name: "骨架验收歌单 1", exact: true }) })
@@ -89,13 +89,14 @@ for (const width of [390, 1440]) {
     })
 
     try {
-      await openOnSlowNetwork(page, "/search/songs?keyword=骨架验收")
+      await openOnSlowNetwork(page, "/wyy/search/songs?keyword=骨架验收")
       const main = page.locator("#main-content")
       const loading = main.locator(width === 390 ? 'ul[aria-label=歌曲][aria-hidden=true] > li' : "table[aria-hidden=true] tbody > tr")
       const loaded = main.locator(width === 390 ? 'ul[aria-label=歌曲] > li' : "tbody > tr").filter({ has: page.getByRole("button", { name: /播放 骨架验收歌曲/ }) })
-      const before = await boxes(loading.nth(0), loading.nth(1), loading.first().locator("[data-slot=skeleton].shrink-0").first())
+      const before = await boxes(loading.nth(0), loading.nth(1), loading.first().locator("[data-slot=skeleton].absolute"))
       data.resolve({ code: 200, result: { songs: tracks, songCount: tracks.length } })
-      expectSameBoxes(before, await boxes(loaded.nth(0), loaded.nth(1), loaded.first().locator(".bg-muted.shrink-0").first()))
+      const cover = loaded.first().getByRole("button", { name: /^播放 骨架验收歌曲/ }).locator(".bg-muted.absolute")
+      expectSameBoxes(before, await boxes(loaded.nth(0), loaded.nth(1), cover))
     } finally {
       data.resolve({ code: 200, result: { songs: tracks, songCount: tracks.length } })
     }
@@ -110,7 +111,7 @@ test("comment skeleton keeps the avatar, text and action aligned", async ({ page
   await mountNeteaseFixture(page, ({ path }) => path === "/xeapi/v2/resource/comments" ? data.promise : { code: 200 })
   const response = { code: 200, data: { comments, totalCount: 3, hasMore: false } }
   try {
-    await openOnSlowNetwork(page, "/comment?id=200&type=3")
+    await openOnSlowNetwork(page, "/wyy/comment?id=200&type=3")
     const loading = page.locator("[data-slot=item-group][aria-hidden=true] [data-slot=item]")
     const loaded = page.locator("[data-slot=item]").filter({ hasText: /骨架验收评论/ })
     const geometry = (rows: Locator) => boxes(rows.nth(0), rows.nth(1), rows.first().locator("[data-slot=item-media]"), rows.first().locator("[data-slot=item-actions]"))
@@ -135,7 +136,7 @@ test("lyrics retain their viewport and player controls during a slow response", 
   await page.route("**/fixtures/skeleton-audio.wav", (route) => route.fulfill({ contentType: "audio/wav", body: createToneWav() }))
   await page.route("**/ncm-lyrics/**", (route) => route.fulfill({ status: 404 }))
   try {
-    await openOnSlowNetwork(page, "/search/songs?keyword=骨架验收")
+    await openOnSlowNetwork(page, "/wyy/search/songs?keyword=骨架验收")
     await page.getByRole("button", { name: "播放 骨架验收歌曲 1", exact: true }).click()
     await page.getByRole("button", { name: "打开正在播放" }).click()
     const viewport = page.getByLabel("同步歌词")
@@ -156,7 +157,7 @@ test("playlist detail keeps its cover, footer and song navigation in place", asy
   const result = { code: 200, playlist: { ...entries[0], tracks, description: "验收歌单简介" } }
   await mountNeteaseFixture(page, ({ path }) => path === "/xeapi/v6/playlist/detail" ? data.promise : { code: 200 })
   try {
-    await openOnSlowNetwork(page, "/playlist?id=1")
+    await openOnSlowNetwork(page, "/wyy/playlist?id=1")
     const main = page.locator("#main-content")
     const header = main.locator("[data-slot=card]").first()
     const navigation = main.getByRole("navigation", { name: "详情内容" })
@@ -185,7 +186,7 @@ test("video retains the same frame for metadata, stream loading and the video", 
   })
   await page.route("**/fixtures/skeleton-video.mp4", (route) => route.fulfill({ status: 404 }))
   try {
-    await openOnSlowNetwork(page, "/video?id=fixtureVideo&type=video&autoplay=0")
+    await openOnSlowNetwork(page, "/wyy/video?id=fixtureVideo&type=video&autoplay=0")
     const placeholder = page.getByRole("status", { name: "正在加载视频" })
     const before = await boxes(placeholder)
     details.resolve(detailData)
@@ -208,7 +209,7 @@ test("QR code fills its placeholder without moving the status", async ({ page })
     return { code: 200 }
   })
   try {
-    await openOnSlowNetwork(page, "/discover/playlists")
+    await openOnSlowNetwork(page, "/wyy/discover/playlists")
     await page.getByRole("button", { name: "登录", exact: true }).click()
     const dialog = page.getByRole("dialog", { name: "登录网易云音乐" })
     const status = dialog.getByRole("status")
@@ -239,7 +240,7 @@ test("streaming artist view reserves its selector, group header and tracks", asy
     await route.fulfill({ json: await data.promise, headers: { "access-control-allow-origin": "*" } })
   })
   try {
-    await openOnSlowNetwork(page, "/streaming/artists")
+    await openOnSlowNetwork(page, "/wyy/streaming/artists")
     const main = page.locator("#main-content")
     const selector = main.getByRole("combobox", { name: "选择歌手" })
     const heading = main.locator("[data-slot=card]").filter({ has: page.locator("[data-slot=table]") }).locator("[data-slot=card-title] h2")

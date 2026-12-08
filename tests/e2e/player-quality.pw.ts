@@ -18,7 +18,7 @@ for (const width of [320, 1024, 1280]) {
         l: 4.1, m: 6.2, h: 10.3, sq: 32.7, hr: 128, je: 102.9, jm: 181.1, sk: 31.9,
       }).map(([key, size]) => [key, { size: size * 1048576 }])) : [],
     }))
-    await page.goto('/')
+    await page.goto('/wyy')
     const bar = page.getByRole('contentinfo', { name: '播放器' })
     if (width === 320) await bar.getByRole('button', { name: '音量与音质' }).click()
     const sound = width === 320 ? page.getByRole('dialog', { name: '音量与音质' }) : bar
@@ -66,7 +66,7 @@ test('the compact sound popover and its menu close when desktop controls become 
     queue: [{ id: '100', title: '音量弹层验收音轨', artists: [] }], history: [], index: 0,
   })))
   await mountNeteaseFixture(page)
-  await page.goto('/history')
+  await page.goto('/wyy/history')
   const bar = page.getByRole('contentinfo', { name: '播放器' })
   const sound = page.getByRole('dialog', { name: '音量与音质' })
   await bar.getByRole('button', { name: '音量与音质' }).click()

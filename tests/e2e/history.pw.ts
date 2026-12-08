@@ -12,7 +12,7 @@ for (const width of [320, 1440]) {
       }))
       localStorage.setItem('music.playback.v1', JSON.stringify({ queue: [history[0]], history, index: 0, position: 0 }))
     })
-    await page.goto('/history')
+    await page.goto('/wyy/history')
     const main = page.locator('#main-content')
     const rows = main.getByRole('listitem')
     await expect(rows).toHaveCount(2)

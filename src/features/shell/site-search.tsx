@@ -21,7 +21,7 @@ import { toast } from '@/components/ui/toast'
 import { usePreferences } from '@/features/settings/preferences'
 import { QqError, field as qqField, qqRequest, rows } from '@/features/qq/qq-api'
 import { neteaseAxios as axios } from '@/lib/browser-http'
-import { isQqPath, wyyHref } from '@/lib/music-platform'
+import { isQqPath } from '@/lib/music-platform'
 import { localJsonStorage, onLocalStorageChange } from '@/lib/local-storage'
 
 const historyKey = 'music.search-history'
@@ -169,7 +169,7 @@ export function SiteSearch() {
     setFocused(false)
     field.current?.blur()
     setInput(preferences.searchInputBehavior === 'clear' ? '' : term)
-    router.push(serializeSearch(qq ? '/qq/search/songs' : wyyHref('/search/songs', pathname), { keyword: term }))
+    router.push(serializeSearch(qq ? '/qq/search/songs' : '/wyy/search/songs', { keyword: term }))
   }
 
   async function pasteClipboard(searchNow: boolean) {

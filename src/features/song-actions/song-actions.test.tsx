@@ -34,7 +34,7 @@ test("puts a track next and links to its artist from the row menu", async () => 
   expect(player.playNext).toHaveBeenCalledWith(first)
   await user.click(screen.getByRole("button", { name: "雨 的操作" }))
   await user.click(await screen.findByRole("menuitem", { name: "查看歌手" }))
-  expect(screen.getByLabelText("当前页面").textContent).toBe("/artist/songs?id=11")
+  expect(screen.getByLabelText("当前页面").textContent).toBe("/wyy/artist/songs?id=11")
 })
 
 test("opens the quality download dialog for only the chosen row", async () => {

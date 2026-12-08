@@ -5,7 +5,6 @@ import { PageHeader } from "@/features/shell/page-header"
 import { useQueries, type UseQueryResult } from "@tanstack/react-query"
 import { ChevronRightIcon } from "lucide-react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
 import { useSyncExternalStore } from "react"
 
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -160,14 +159,13 @@ function HomeRecommendationSection({ section, signedIn, result, preview, source 
   preview?: HomePreview
   source?: HomeSource
 }) {
-  const pathname = usePathname() ?? "/"
   const definition = home[section]
   const heading = section === "playlist" && signedIn ? "专属歌单" : definition.heading
   const entries = result.data ?? []
   const canExpand = preview && entries.length > preview.limit
   const visibleEntries = preview && !preview.expanded ? entries.slice(0, preview.limit) : entries
   const gridId = `home-recommendations-${section}`
-  const browseHref = source ? source.browseHref(section) : definition.browse && wyyHref(definition.browse.href, pathname)
+  const browseHref = source ? source.browseHref(section) : definition.browse && wyyHref(definition.browse.href)
 
   return (
     <section className="flex flex-col gap-3" aria-label={heading}>

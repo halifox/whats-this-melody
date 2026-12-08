@@ -45,7 +45,7 @@ async function openLyricFixture(page: Page) {
     return { code: 200 }
   })
 
-  await page.goto('/search/songs?keyword=同步歌词验收')
+  await page.goto('/wyy/search/songs?keyword=同步歌词验收')
   await page.getByRole('button', { name: `播放 ${title}`, exact: true }).click()
   const bar = page.getByRole('contentinfo', { name: '播放器' })
   await expect(bar.getByRole('button', { name: '暂停' })).toBeVisible()
@@ -88,13 +88,13 @@ test('mobile now playing opens the queue and seeks via converted and translated 
 
   await nowPlaying.getByRole('link', { name: '播放队列', exact: true }).focus()
   await page.keyboard.press('l')
-  await expect(page).toHaveURL('/queue')
+  await expect(page).toHaveURL('/wyy/queue')
   await expect(nowPlaying).toHaveCount(0)
   const queue = page.getByRole('main')
   await expect(queue.getByRole('button', { name: /同步歌词验收 验收歌手/ })).toHaveAttribute('aria-current', 'true')
   await expect(queue.getByText('1 首歌曲')).toBeVisible()
   await page.goBack()
-  await expect(page).toHaveURL('/search/songs?keyword=同步歌词验收')
+  await expect(page).toHaveURL('/wyy/search/songs?keyword=同步歌词验收')
   await expect(nowPlaying).toHaveCount(0)
   await bar.getByRole('button', { name: '打开正在播放' }).click()
 
@@ -126,7 +126,7 @@ test('mobile now playing opens the queue and seeks via converted and translated 
   await expect(trackInfo).toBeFocused()
   await expect(trackInfo.getByText('验收歌手', { exact: true })).toBeVisible()
   await expect(trackInfo.getByText(/第二句/)).toHaveCount(0)
-  await expect(page).toHaveURL('/search/songs?keyword=同步歌词验收')
+  await expect(page).toHaveURL('/wyy/search/songs?keyword=同步歌词验收')
 })
 
 
@@ -149,13 +149,13 @@ test('mobile lyric offsets use the configured step in both directions', async ({
   await expect(lyricSettings).toHaveCount(0)
 })
 
-test('fullscreen player preserves route, view identity, scroll and focus; direct legacy route returns home', async ({ page }) => {
+test('fullscreen player preserves route, view identity, scroll and focus', async ({ page }) => {
   await mountNeteaseFixture(page, () => ({ code: 200 }))
   await page.addInitScript(() => {
     const history = Array.from({ length: 50 }, (_, index) => ({ id: String(index + 1), title: `保留滚动歌曲 ${index}`, artists: [{ name: '验收歌手' }] }))
     localStorage.setItem('music.playback.v1', JSON.stringify({ queue: [], history, index: -1, position: 0 }))
   })
-  await page.goto('/history?source=return-test')
+  await page.goto('/wyy/history?source=return-test')
   const main = page.locator('#main-content')
   await expect(main.getByRole('listitem')).toHaveCount(50)
   await main.evaluate((element) => { Reflect.set(element, 'viewIdentity', 'preserved'); element.scrollTop = 320 })
@@ -166,7 +166,7 @@ test('fullscreen player preserves route, view identity, scroll and focus; direct
   await page.keyboard.press('p')
   const player = page.getByRole('dialog', { name: '正在播放', exact: true })
   await expect(player).toBeVisible()
-  await expect(page).toHaveURL('/history?source=return-test')
+  await expect(page).toHaveURL('/wyy/history?source=return-test')
   const dimensions = await player.boundingBox()
   const viewport = page.viewportSize()!
   expect(dimensions).toMatchObject({ x: 0, y: 0, width: viewport.width, height: viewport.height })
@@ -181,7 +181,5 @@ test('fullscreen player preserves route, view identity, scroll and focus; direct
   await page.keyboard.press('Escape')
   await expect(player).toHaveCount(0)
   await expect(expand).toBeFocused()
-  await expect(page).toHaveURL('/history?source=return-test')
-  await page.goto('/now-playing?from=//example.com')
-  await expect(page).toHaveURL('/')
+  await expect(page).toHaveURL('/wyy/history?source=return-test')
 })

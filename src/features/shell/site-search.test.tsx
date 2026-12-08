@@ -29,7 +29,7 @@ it('submits a trimmed keyword through the normal search route and remembers it',
   const input = mount()
   fireEvent.change(input, { target: { value: '  夜曲 remix  ' } })
   fireEvent.submit(screen.getByRole('search'))
-  await waitFor(() => expect(screen.getByTestId('route').textContent).toBe('/search/songs?keyword=%E5%A4%9C%E6%9B%B2+remix'))
+  await waitFor(() => expect(screen.getByTestId('route').textContent).toBe('/wyy/search/songs?keyword=%E5%A4%9C%E6%9B%B2+remix'))
   expect(JSON.parse(localStorage.getItem('music.search-history') ?? '[]')).toEqual(['夜曲 remix'])
 })
 
@@ -48,7 +48,7 @@ it('opens a fresh search URL when selecting history from the current search', as
   fireEvent.focus(input)
   fireEvent.click(screen.getByRole('option', { name: '海边' }))
 
-  await waitFor(() => expect(screen.getByTestId('route').textContent).toBe('/search/songs?keyword=%E6%B5%B7%E8%BE%B9'))
+  await waitFor(() => expect(screen.getByTestId('route').textContent).toBe('/wyy/search/songs?keyword=%E6%B5%B7%E8%BE%B9'))
   expect(input.value).toBe('')
   expect(JSON.parse(localStorage.getItem('music.search-history') ?? '[]')).toEqual(['海边', '夜曲'])
 })
@@ -115,5 +115,5 @@ it('shows hot search metadata and reads clipboard only from an explicit action',
   await waitFor(() => expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull())
   await user.click(await screen.findByRole('button', { name: '搜索框操作' }))
   await user.click(await screen.findByRole('menuitem', { name: '粘贴并搜索' }))
-  await waitFor(() => expect(screen.getByTestId('route').textContent).toBe(`/search/songs?${new URLSearchParams({ keyword: '剪贴板关键词' })}`))
+  await waitFor(() => expect(screen.getByTestId('route').textContent).toBe(`/wyy/search/songs?${new URLSearchParams({ keyword: '剪贴板关键词' })}`))
 })

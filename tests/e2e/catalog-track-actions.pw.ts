@@ -18,12 +18,12 @@ for (const width of [360, 1440]) {
       if (path.endsWith("/recommend/songs")) return { code: 200, data: { dailySongs: [song] } }
       return { code: 200, ids: [], playlist: [], data: [] }
     })
-    await page.goto("/daily-songs")
+    await page.goto("/wyy/daily-songs")
 
     const songs = page.getByRole(width < 768 ? "list" : "table", { name: "歌曲", exact: true })
     const title = songs.getByRole("button", { name: `播放 ${song.name}`, exact: true })
     await expect(title).toBeVisible()
-    expect(await title.evaluate((button) => button.scrollWidth > button.clientWidth)).toBe(true)
+    expect(await title.locator(".truncate").evaluate((text) => text.scrollWidth > text.clientWidth)).toBe(true)
     const titleBounds = (await title.boundingBox())!
     const mv = songs.getByRole("link", { name: `观看 ${song.name} 的 MV` })
     for (const badge of [songs.getByText("原唱", { exact: true }), songs.getByText("VIP", { exact: true }), mv]) {
@@ -32,7 +32,7 @@ for (const width of [360, 1440]) {
       expect(bounds.x).toBeGreaterThanOrEqual(titleBounds.x + titleBounds.width)
       expect(bounds.y + bounds.height / 2).toBeCloseTo(titleBounds.y + titleBounds.height / 2, 0)
     }
-    await expect(mv).toHaveAttribute("href", "/video?id=777&type=mv")
+    await expect(mv).toHaveAttribute("href", "/wyy/video?id=777&type=mv")
   })
 }
 
@@ -49,10 +49,10 @@ test("temporary catalog sorting and fuzzy filtering preserve a row's MV and cont
       value: { writeText: async (text: string) => { sessionStorage.setItem("copied-song-value", text) } },
     })
   })
-  await page.goto("/playlist?id=100")
+  await page.goto("/wyy/playlist?id=100")
   const table = page.getByRole("table", { name: "歌曲" })
   await expect(table.getByRole("row").nth(1)).toContainText(first.name)
-  await expect(table.getByRole("link", { name: /观看 Night Train.*MV/ })).toHaveAttribute("href", "/video?id=777&type=mv")
+  await expect(table.getByRole("link", { name: /观看 Night Train.*MV/ })).toHaveAttribute("href", "/wyy/video?id=777&type=mv")
   await expect(table.getByText("VIP")).toBeVisible()
   await expect(table.getByTitle("显式内容")).toBeVisible()
 

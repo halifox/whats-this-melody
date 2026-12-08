@@ -89,7 +89,7 @@ export function ArtistPage({ section = "songs" }: { section?: ArtistTab }) {
             {names.length > 0 && <span>{names.join(" / ")}</span>}
             {identity && <span>{identity}</span>}
             {(Object.keys(artistTabs) as ArtistTab[]).map((section) => <Link key={section}
-              href={`/artist/${section}?${params}`} className="hover:underline">{artistTabs[section]} {counts[section] ?? 0}</Link>)}
+              href={`/wyy/artist/${section}?${params}`} className="hover:underline">{artistTabs[section]} {counts[section] ?? 0}</Link>)}
           </>}
           actions={<>
             <LibraryResourceAction kind="artists" id={id} subscribed={artist.data?.followed} />

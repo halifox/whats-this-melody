@@ -18,7 +18,7 @@ const onePixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADE
 
 test('optional global tint and background persist, and reset removes both', async ({ page }) => {
   await mountNeteaseFixture(page)
-  await page.goto('/settings/appearance')
+  await page.goto('/wyy/settings/appearance')
   const root = page.locator('html')
   const primary = () => root.evaluate((node) => getComputedStyle(node).getPropertyValue('--primary').trim())
   const defaultPrimary = await primary()
@@ -52,12 +52,12 @@ test('optional global tint and background persist, and reset removes both', asyn
   await expect(root).toHaveAttribute('data-theme-variant', 'tertiary')
   await expect(layer).toHaveCSS('--music-background-mask', '70%')
 
-  await page.goto('/settings')
+  await page.goto('/wyy/settings')
   await page.getByRole('button', { name: '重置设置', exact: true }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: '重置设置', exact: true }).click()
   await expect(layer).toHaveCount(0)
   await expect(root).not.toHaveAttribute('data-theme-tint')
-  await page.goto('/settings/appearance')
+  await page.goto('/wyy/settings/appearance')
   await expect(page.getByRole('button', { name: '移除背景' })).toHaveCount(0)
 })
 
@@ -69,7 +69,7 @@ test('QR confirmation loads the account nickname and avatar without signing in',
     if (path === '/xeapi/login/qrcode/client/login') return { code: 802, nickname: '扫码测试账号', avatarUrl: imageUrl.replace('https:', 'http:') }
     return { code: 200 }
   })
-  await page.goto('/')
+  await page.goto('/wyy')
   await page.getByRole('button', { name: '登录', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '登录网易云音乐' })
   await expect(dialog.getByRole('status')).toContainText('扫码成功，请在手机上确认')
@@ -79,7 +79,7 @@ test('QR confirmation loads the account nickname and avatar without signing in',
 
 test('about displays app version, browser runtime, credits and agreement', async ({ page }) => {
   await mountNeteaseFixture(page)
-  await page.goto('/settings/about')
+  await page.goto('/wyy/settings/about')
   await expect(page.getByRole('heading', { name: '版本与运行环境' })).toBeVisible()
   await expect(page.getByText(/版本 \d+\.\d+\.\d+ · Web/)).toBeVisible()
   await expect(page.getByText('浏览器', { exact: true })).toBeVisible()
@@ -99,7 +99,7 @@ test('cover tint follows playback and uploaded video respects reduced motion', a
     const track = { id: '123', title: '取色样例', artists: [], cover: artwork, duration: 120 }
     localStorage.setItem('music.playback.v1', JSON.stringify({ queue: [track], history: [], index: 0, position: 0 }))
   }, cover)
-  await page.goto('/settings/appearance')
+  await page.goto('/wyy/settings/appearance')
   await page.getByRole('button', { name: '动态取色', exact: true }).click()
   await expect(page.locator('html')).toHaveCSS('--music-theme-source', 'rgb(204 68 85)')
   const file = page.getByLabel('选择背景文件')
@@ -114,14 +114,14 @@ test('cover tint follows playback and uploaded video respects reduced motion', a
   await expect(video).toHaveCount(0)
   await file.setInputFiles({ name: 'background.webm', mimeType: 'video/webm', buffer: tinyWebm })
   await expect(video).toHaveAttribute('src', /^blob:/)
-  await page.goto('/settings')
+  await page.goto('/wyy/settings')
   await page.getByRole('button', { name: '清除数据', exact: true }).click()
   await Promise.all([
     page.waitForEvent('framenavigated', { predicate: (frame) => frame === page.mainFrame() }),
     page.getByRole('alertdialog').getByRole('button', { name: '清除数据', exact: true }).click(),
   ])
   await expect(video).toHaveCount(0)
-  await page.goto('/settings/appearance')
+  await page.goto('/wyy/settings/appearance')
   await expect(page.getByLabel('选择背景文件')).toBeVisible()
   await expect(page.getByRole('button', { name: '移除背景', exact: true })).toHaveCount(0)
 })
@@ -132,14 +132,14 @@ test('cover manager hides its page artwork without removing the resource link', 
   await mountNeteaseFixture(page, ({ path }) => path === '/xeapi/personalized/playlist'
     ? { code: 200, result: [{ id: 77, name: '封面检查样例', picUrl: cover }] }
     : { code: 200 })
-  await page.goto('/')
+  await page.goto('/wyy')
   const item = page.getByRole('link', { name: '封面检查样例', exact: true })
   await expect(item.locator('img')).toBeVisible()
-  await page.goto('/settings/appearance')
+  await page.goto('/wyy/settings/appearance')
   const toggle = page.getByRole('switch', { name: '为我推荐封面', exact: true })
   await toggle.click()
   await expect(toggle).not.toBeChecked()
-  await page.goto('/')
+  await page.goto('/wyy')
   await expect(item).toBeVisible()
   await expect(item.locator('img')).toHaveCount(0)
 })
@@ -156,9 +156,9 @@ test('clear data deletes credentials, history and queue even when IndexedDB is b
     const historyTrack = { id: '194', title: '待清理历史样例', artists: [], duration: 120 }
     localStorage.setItem('music.playback.v1', JSON.stringify({ queue: [queueTrack], history: [historyTrack], index: 0, position: 0 }))
   })
-  await page.goto('/history')
+  await page.goto('/wyy/history')
   await expect(page.getByText('待清理历史样例', { exact: true })).toBeVisible()
-  await page.goto('/settings')
+  await page.goto('/wyy/settings')
   await expect(page.getByText('待清理队列样例', { exact: true })).toBeVisible()
   await page.evaluate(() => {
     localStorage.setItem('music.library.active', '"credential-fixture"')
@@ -178,7 +178,7 @@ test('clear data deletes credentials, history and queue even when IndexedDB is b
     const playback = JSON.parse(localStorage.getItem('music.playback.v1') ?? '{}')
     return [playback.queue?.length ?? 0, playback.history?.length ?? 0]
   })).toEqual([0, 0])
-  await page.goto('/history')
+  await page.goto('/wyy/history')
   await expect(page.getByRole('heading', { name: '最近播放' })).toBeVisible()
   await expect(page.getByText('待清理历史样例', { exact: true })).toHaveCount(0)
 })
