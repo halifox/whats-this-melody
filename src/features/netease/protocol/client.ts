@@ -2,8 +2,8 @@ import axios, { type AxiosRequestConfig, type AxiosResponse, type InternalAxiosR
 import { z } from "zod"
 
 import { getPreferences } from "@/features/settings/preferences"
-import { ipAddressSchema } from "../ip-address"
-import { getNeteaseCookie, NeteaseHttpError } from "../netease-session"
+import { ipAddressSchema } from "./ip-address"
+import { getNeteaseCookie, NeteaseHttpError } from "../session"
 import { upstreamOrigin } from "./bridge"
 import { playlistRetries, playlistTracksPath } from "./library"
 import { NeteaseRequestError } from "./request-error"

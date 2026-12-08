@@ -17,7 +17,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { neteaseAxios as axios } from "@/lib/browser-http"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
 import { cookieLoginSchema, uidSchema, verifyCookieLogin, verifyUidLogin, type LibrarySession, type LoginMode } from "./library-session"
 
 type SaveLogin = (session: LibrarySession) => Promise<void>

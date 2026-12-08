@@ -1,8 +1,8 @@
 import { Buffer } from "node:buffer"
 import { isIP } from "node:net"
 
-import { proxyHeaders, routePrefix, upstreamOrigin } from "@/lib/netease-protocol/bridge"
-import { isNeteaseProxyPath } from "@/server/netease-proxy-paths"
+import { proxyHeaders, routePrefix, upstreamOrigin } from "@/features/netease/protocol/bridge"
+import { isNeteaseProxyPath } from "./proxy-paths"
 
 export const runtime = "nodejs"
 

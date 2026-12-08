@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { createToneWav } from "./audio-fixture"
 import { mountNeteaseFixture } from "./netease-fixture"
 
-import { decodeQqHeader, encodeQqHeader, qqProxyHeaders } from "../../src/lib/qq-protocol/bridge"
+import { decodeQqHeader, encodeQqHeader, qqProxyHeaders } from "../../src/features/qq/protocol/bridge"
 
 type Params = Record<string, unknown>
 const qqPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=", "base64")

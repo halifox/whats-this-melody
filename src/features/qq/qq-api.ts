@@ -29,7 +29,7 @@ export async function qqRequest(path: string, params: Params = {}, signal?: Abor
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== "") query.set(key, String(value))
   }
-  const { requestQqMusic } = await import("@/lib/qq-protocol/request")
+  const { requestQqMusic } = await import("@/features/qq/protocol/request")
   const response = await requestQqMusic(path, query, signal, body)
   const result = record(response.body)
   const code = result.code ?? record(result.response).code

@@ -1,7 +1,7 @@
 import { z } from "zod"
-import { neteaseAxios as axios } from "@/lib/browser-http"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
 import { readLocalJson } from "@/lib/local-storage"
-import { secureMediaUrl } from "@/lib/netease"
+import { secureMediaUrl } from "@/features/netease/tracks"
 
 export class LibrarySessionExpiredError extends Error {
   constructor() {

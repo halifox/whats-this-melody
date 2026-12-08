@@ -1,4 +1,4 @@
-import { neteaseAxios as axios } from "@/lib/browser-http"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
 import { useState } from "react"
 import { useForm } from "@tanstack/react-form"
 import { CircleAlert, ListMusic, Plus } from "lucide-react"

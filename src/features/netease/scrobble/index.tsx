@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { useLibrary } from "@/features/library/library-context"
 import { usePlayer } from "@/features/player/player-context"
 import { usePreferences } from "@/features/settings/preferences"
-import { getNeteaseCookie } from "@/lib/netease"
+import { getNeteaseCookie } from "../session"
 import { createScrobbleTracker } from "./scrobble"
 
 export function NeteaseScrobblePlayback() {

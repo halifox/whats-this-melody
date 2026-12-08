@@ -1,6 +1,16 @@
 import { md5 } from "js-md5"
-import { streamingAxios as axios } from "@/lib/browser-http"
+import { createBrowserClient, discardResponseBody } from "@/lib/browser-http"
 import type { PlayerTrack } from "@/features/player/engine/player"
+
+const axios = createBrowserClient({ withCredentials: undefined, fetchOptions: { referrerPolicy: "no-referrer" } }, {
+  onError(error) {
+    const status = error.response?.status
+    discardResponseBody(error)
+    if (status === undefined) throw new Error("无法连接到服务器，请检查地址、HTTPS 和跨域访问设置", { cause: error })
+    if (status === 401 || status === 403) throw new Error("服务器拒绝访问，请检查账号和密码", { cause: error })
+    throw new Error(`服务器返回 HTTP ${status}`, { cause: error })
+  },
+})
 
 export type ServerType = "navidrome" | "subsonic" | "opensubsonic" | "jellyfin" | "emby"
 

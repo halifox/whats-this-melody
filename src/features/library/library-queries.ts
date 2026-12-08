@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
 import { fetchPlaylistTracks, type PlaylistDetail } from "@/features/catalog/playlist-queries"
-import { neteaseAxios as axios } from "@/lib/browser-http"
-import { secureMediaUrl, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
-import { getNeteaseCookie } from "@/lib/netease-session"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
+import { secureMediaUrl, toNeteaseTrack, type NeteaseSong } from "@/features/netease/tracks"
+import { getNeteaseCookie } from "@/features/netease/session"
 import { useLibrary } from "./library-context"
 
 export type LibraryKind = "playlists" | "albums" | "artists" | "videos" | "radios"

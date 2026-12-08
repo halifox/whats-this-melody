@@ -2,13 +2,16 @@ import { useMemo } from "react";
 import { isAxiosError } from "axios";
 import { useQuery } from "@tanstack/react-query";
 import { usePreferences } from "@/features/settings/preferences";
-import { externalAxios, neteaseAxios } from "@/lib/browser-http";
+import { createBrowserClient } from "@/lib/browser-http";
+import { neteaseAxios } from "@/features/netease/protocol/client";
 import type { PlayerTrack } from "@/features/player/engine/player";
 import { getQqLyrics } from "@/features/qq/qq-api";
 import { loadStreamingLyrics } from "@/features/streaming/servers";
 import { buildLyrics, matchesLyricFilter, parseTtml, type LyricResponse } from "./lyrics";
 import { uncensorLyricLine } from "./lyric-profanity";
 import { useLyricPreferences } from "./lyric-preferences";
+
+const externalAxios = createBrowserClient({}, { decode: "text" });
 
 export async function loadTrackLyrics(track: PlayerTrack, signal?: AbortSignal) {
   if (track.source && track.source !== "netease") {

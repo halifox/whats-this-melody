@@ -1,5 +1,5 @@
-import { neteaseAxios as axios } from "@/lib/browser-http"
-import type { NeteaseSong } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
+import type { NeteaseSong } from "@/features/netease/tracks"
 import type { CatalogEntry } from "./catalog-model"
 
 export interface PlaylistDetail extends CatalogEntry {

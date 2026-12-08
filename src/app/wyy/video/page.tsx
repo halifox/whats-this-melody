@@ -1,6 +1,6 @@
 export const metadata = { title: '视频' }
 
-import { RequireQuery } from '@/app/require-query'
+import { RequireQuery } from '@/app/wyy/require-query'
 import { VideoPage } from '@/features/media/video'
 
 export default function Page() {

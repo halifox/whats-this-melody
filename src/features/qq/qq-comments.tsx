@@ -5,7 +5,7 @@ import { useInfiniteQuery } from "@tanstack/react-query"
 import { ThumbsUp } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { CommentList, CommentPanelView, CommentRowsSkeleton, useCommentFilter, type DisplayComment } from "@/features/media/comment-panel-view"
+import { CommentList, CommentPanelView, CommentRowsSkeleton, useCommentFilter, type DisplayComment } from "@/features/media/comments/comment-panel-view"
 import { MediaStatus } from "@/features/media/media-status"
 import { field, qqRequest, record, rows, type QqData } from "./qq-api"
 

@@ -15,8 +15,8 @@ import {
 } from "@/components/ui/combobox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCoverVisible } from "@/features/settings/preferences"
-import { neteaseAxios as axios } from "@/lib/browser-http"
-import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
+import { toNeteaseTrack, type NeteaseSong } from "@/features/netease/tracks"
 
 import { CatalogCard, CatalogCardSkeleton, CatalogGrid, CatalogState, CatalogTracks, type CatalogEntry } from "./catalog-content"
 import { LoadMore } from "./catalog-pagination"

@@ -1,8 +1,8 @@
-import { lastfmAxios as axios } from '@/lib/browser-http'
+import { LastfmError, lastfmAxios as axios } from './client'
 import { useEffect, useRef } from 'react'
 import { usePlayer } from '@/features/player/player-context'
-import { disconnectLastfm, LastfmError, lastfmUrl, signLastfmParams, scrobbleThreshold } from './lastfm'
-import { getPreferences, usePreferences } from './preferences'
+import { disconnectLastfm, lastfmUrl, signLastfmParams, scrobbleThreshold } from './lastfm'
+import { getPreferences, usePreferences } from '@/features/settings/preferences'
 
 type Listening = {
   key: string; timestamp: number; elapsed: number; startedAt: number;

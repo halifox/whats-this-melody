@@ -18,20 +18,20 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { equalizerFrequencies, usePlayer } from "@/features/player/player-context";
 import { SongLibraryActions } from "@/features/library/library-controls";
-import { useFilteredLyrics, useTrackLyrics } from "./lyric-query";
-import { exportLrc, type LyricLine } from "./lyrics";
-import { DownloadTracksButton } from "./downloads";
-import { saveFile } from "./file-download";
+import { useFilteredLyrics, useTrackLyrics } from "@/features/lyrics/lyric-query";
+import { exportLrc, type LyricLine } from "@/features/lyrics/lyrics";
+import { DownloadTracksButton } from "@/features/song-actions/downloads";
+import { saveFile } from "@/lib/file-download";
 import { Progress, QualitySelector, Transport, Volume } from "./player-controls";
 import { QueueLink } from "./queue-link";
 import { Artwork } from "./track-display";
 import { artistNames, formatTime } from "./track-text";
 import { resolveStreamingArtwork } from "@/features/streaming/servers";
 import { useCoverVisible, usePreferences } from "@/features/settings/preferences";
-import { changeLyricPreference, lyricOffsetKey, useLyricPreferences, type LyricPreferences } from "./lyric-preferences";
-import { CurrentLyrics, lyricViewportClass } from "./current-lyrics";
-import { LyricSettings } from "./lyric-settings";
-import { lyricTextLines, useLyricClockOffset, useLyricText } from "./lyric-text";
+import { changeLyricPreference, lyricOffsetKey, useLyricPreferences, type LyricPreferences } from "@/features/lyrics/lyric-preferences";
+import { CurrentLyrics, lyricViewportClass } from "@/features/lyrics/current-lyrics";
+import { LyricSettings } from "@/features/lyrics/lyric-settings";
+import { lyricTextLines, useLyricClockOffset, useLyricText } from "@/features/lyrics/lyric-text";
 import type { PlayerTrack } from "@/features/player/engine/player";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
@@ -41,7 +41,7 @@ import { useCoverPalette } from "@/features/cover-motion/cover-palette";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { usePlayerAppearance } from "./player-appearance-preferences";
 
-import { useSongCommentCount } from "@/features/media/comment-queries";
+import { useSongCommentCount } from "@/features/media/comments/comment-queries";
 
 
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((speed) => ({ value: String(speed), label: `${speed}×` }));

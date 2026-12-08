@@ -7,9 +7,8 @@ import { changeLyricPreference, resetLyricPreferences } from "./lyric-preference
 import { useTrackLyrics } from "./lyric-query";
 
 const mock = vi.hoisted(() => ({ official: vi.fn(), ttml: vi.fn() }));
-vi.mock("@/lib/browser-http", () => ({
-  neteaseAxios: { get: mock.official }, externalAxios: { get: mock.ttml },
-}));
+vi.mock("@/lib/browser-http", () => ({ createBrowserClient: () => ({ get: mock.ttml }) }));
+vi.mock("@/features/netease/protocol/client", () => ({ neteaseAxios: { get: mock.official } }));
 vi.mock("@/features/streaming/servers", () => ({ loadStreamingLyrics: vi.fn() }));
 
 afterEach(() => {

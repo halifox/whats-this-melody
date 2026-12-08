@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { readNeteaseCookie, stubNeteaseFetch } from "../../../tests/support/netease-fetch"
+import { readNeteaseCookie, stubNeteaseFetch } from "../../../../tests/support/netease-fetch"
 import { createScrobbleTracker, scrobbleThreshold, submitScrobble, type ScrobblePlayback } from "./scrobble"
-import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
+import { decodeXeapiRequest } from "../../../../tests/support/netease-xeapi"
 
 const first: ScrobblePlayback = {
   playbackId: 1, seekRevision: 0, status: "playing", position: 0, duration: 20, rate: 1,

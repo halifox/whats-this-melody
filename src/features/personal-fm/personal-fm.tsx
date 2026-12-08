@@ -11,10 +11,11 @@ import { LibraryAccessView } from "@/features/library/library-access"
 import { useLibrary } from "@/features/library/library-context"
 import { useCoverVisible } from "@/features/settings/preferences"
 import { usePlayer } from "@/features/player/player-context"
-import { neteaseAxios as axios } from "@/lib/browser-http"
-import { getNeteaseCookie, toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
+import { getNeteaseCookie } from "@/features/netease/session"
+import { toNeteaseTrack, type NeteaseSong } from "@/features/netease/tracks"
 import { PersonalFmContext, usePersonalFm, type PersonalFmControls } from "./personal-fm-context"
-import { MediaStatus } from "./media-status"
+import { MediaStatus } from "@/features/media/media-status"
 
 export function PersonalFmProvider({ children }: { children: ReactNode }) {
   const { canManageLibrary, isRestoring, profile, mode: accountMode, openLogin } = useLibrary()

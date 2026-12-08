@@ -1,6 +1,6 @@
 "use client"
 
-import { neteaseAxios as axios } from "@/lib/browser-http"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
 import { useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"

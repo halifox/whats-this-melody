@@ -6,7 +6,7 @@ The original SPlayer-Server lockfile resolves `@neteasecloudmusicapienhanced/api
 sha512-RUpVnxUCkeEt0yYeElc+UvCXqucikI/PIlJaLj18FlwHQ8X9wk4QkM/h7C+qePC97COMODcmgRXKgWO94YLuWA==
 ```
 
-The source is stored locally under `.reference/NeteaseCloudMusicApiEnhanced`. The source-derived browser protocol code retains the [upstream MIT license](../src/lib/netease-protocol/LICENSE). The browser uses XEAPI for all NetEase business requests.
+The source is stored locally under `.reference/NeteaseCloudMusicApiEnhanced`. The source-derived browser protocol code retains the [upstream MIT license](../src/features/netease/protocol/LICENSE). The browser uses XEAPI for all NetEase business requests.
 
 ## Routes
 
@@ -61,4 +61,4 @@ Paths are logical endpoints accepted by the browser Axios client. The request in
 - Release the browser bundle and `/api/netease-proxy` handler together so the browser's protocol paths match the relay's allowlist.
 - The Enhanced transport reference is in `util/option.js`, `util/request.js`, `util/crypto.js`, `util/index.js` and `util/config.json`. The browser negotiates XEAPI with the upstream public key and fresh per-request key material. Axios accepts plain JSON and decodes encrypted XEAPI responses.
 
-Browser scenarios are under `tests/e2e`. Axios request tests live in `src/lib/netease.test.ts`, while protocol mapping and codec tests live in `src/lib/netease-protocol`. The relay has separate handler tests with mocked upstream responses.
+Browser scenarios are under `tests/e2e`. Axios request tests live in `src/features/netease/netease.test.ts`, while protocol mapping and codec tests live in `src/features/netease/protocol`. The relay has separate handler tests with mocked upstream responses.

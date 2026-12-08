@@ -1,4 +1,4 @@
-import { decodeQqHeader, encodeQqHeader, qqProxyHeaders, qqUpstreamResponseHeaders } from "@/lib/qq-protocol/bridge"
+import { decodeQqHeader, encodeQqHeader, qqProxyHeaders, qqUpstreamResponseHeaders } from "@/features/qq/protocol/bridge"
 
 const providerPaths = new Map<string, readonly string[]>([
   ["u.y.qq.com", ["/cgi-bin/musicu.fcg"]],

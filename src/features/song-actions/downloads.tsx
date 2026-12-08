@@ -8,14 +8,23 @@ import { Spinner } from "@/components/ui/spinner";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { PlayerTrack } from "@/features/player/engine/player";
-import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/lib/netease-quality";
+import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/features/netease/quality";
 import { songLevels, usePreferences, type SongLevel } from "@/features/settings/preferences";
-import { downloadAxios, neteaseAxios } from "@/lib/browser-http";
-import { secureMediaUrl } from "@/lib/netease";
-import { exportLrc } from "./lyrics";
-import { loadTrackLyrics } from "./lyric-query";
+import { createBrowserClient, discardResponseBody } from "@/lib/browser-http";
+import { neteaseAxios } from "@/features/netease/protocol/client";
+import { secureMediaUrl } from "@/features/netease/tracks";
+import { exportLrc } from "@/features/lyrics/lyrics";
+import { loadTrackLyrics } from "@/features/lyrics/lyric-query";
 import { resolveStreamingUrl } from "@/features/streaming/servers";
-import { saveFile } from "./file-download";
+import { saveFile } from "@/lib/file-download";
+
+const downloadAxios = createBrowserClient({ fetchOptions: { referrerPolicy: "no-referrer" } }, {
+  decode: "blob",
+  onError(error) {
+    discardResponseBody(error);
+    if (error.response) throw new Error(`下载失败（${error.response.status}）`, { cause: error });
+  },
+});
 
 function filename(name: string) {
   return name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 150);

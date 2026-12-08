@@ -11,9 +11,9 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { Skeleton } from "@/components/ui/skeleton"
 import { SkeletonLine } from "@/components/ui/skeleton-line"
 import { usePreferences } from "@/features/settings/preferences"
-import { secureMediaUrl } from "@/lib/netease"
+import { secureMediaUrl } from "@/features/netease/tracks"
 import { CommentFilterEditor } from "./comment-filter-editor"
-import { compileCommentFilter } from "./media-model"
+import { compileCommentFilter } from "../media-model"
 
 type CommentAuthor = { nickname?: string; avatarUrl?: string }
 

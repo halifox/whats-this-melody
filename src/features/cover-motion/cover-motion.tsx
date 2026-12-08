@@ -3,8 +3,8 @@ import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "r
 
 import { LibraryContext } from "@/features/library/library-context"
 import type { PlayerTrack } from "@/features/player/player-context"
-import { neteaseAxios as axios } from "@/lib/browser-http"
-import { secureMediaUrl } from "@/lib/netease"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
+import { secureMediaUrl } from "@/features/netease/tracks"
 import { cn } from "@/lib/utils"
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)"

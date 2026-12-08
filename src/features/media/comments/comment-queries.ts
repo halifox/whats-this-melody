@@ -1,7 +1,7 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query"
 import { useLibrary } from "@/features/library/library-context"
-import { neteaseAxios as axios } from "@/lib/browser-http"
-import { commentPageParams, nextCommentPage, type CommentSort, type CommentType } from "./media-model"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
+import { commentPageParams, nextCommentPage, type CommentSort, type CommentType } from "../media-model"
 
 interface CommentUser {
   userId?: number

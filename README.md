@@ -128,8 +128,8 @@ pnpm preview:workers
 
 ### 协议源码
 
-- 网易云音乐的协议适配代码源自 NeteaseCloudMusicApiEnhanced。[上游项目](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) · [仓库内 MIT 许可证](src/lib/netease-protocol/LICENSE)
-- QQ 音乐的协议代码源自 yakult-green-tea 维护的 QQ Music API，上游发布包名为 `@yakult-green-tea/qq-music-api`，原始项目由 Rain120 开发。本应用从仓库内 `src/lib/qq-protocol/upstream/` 的适配源码构建这部分代码。[上游项目](https://github.com/yakult-green-tea/qq-music-api) · [Rain120 原始项目](https://github.com/Rain120/qq-music-api) · [来源与贡献记录](src/lib/qq-protocol/upstream/ATTRIBUTION.md) · [仓库内 MIT 许可证](src/lib/qq-protocol/upstream/LICENSE)
+- 网易云音乐的协议适配代码源自 NeteaseCloudMusicApiEnhanced。[上游项目](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) · [仓库内 MIT 许可证](src/features/netease/protocol/LICENSE)
+- QQ 音乐的协议代码源自 yakult-green-tea 维护的 QQ Music API，上游发布包名为 `@yakult-green-tea/qq-music-api`，原始项目由 Rain120 开发。本应用从仓库内 `src/features/qq/protocol/upstream/` 的适配源码构建这部分代码。[上游项目](https://github.com/yakult-green-tea/qq-music-api) · [Rain120 原始项目](https://github.com/Rain120/qq-music-api) · [来源与贡献记录](src/features/qq/protocol/upstream/ATTRIBUTION.md) · [仓库内 MIT 许可证](src/features/qq/protocol/upstream/LICENSE)
 
 ### 相关开源依赖
 

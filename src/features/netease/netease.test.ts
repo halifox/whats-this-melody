@@ -2,12 +2,12 @@ import { createCipheriv } from "node:crypto"
 import { gzipSync } from "node:zlib"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
-import { readNeteaseCookie, stubNeteaseFetch } from "../../tests/support/netease-fetch"
-import { decodeXeapiRequest } from "../../tests/support/netease-xeapi"
+import { readNeteaseCookie, stubNeteaseFetch } from "../../../tests/support/netease-fetch"
+import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
 
-import { neteaseAxios as axios } from "./browser-http"
-import { NeteaseHttpError, resolveNeteaseUrl, setNeteaseCookie, toNeteaseTrack } from "./netease"
-import { getNeteaseCookie } from "./netease-session"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
+import { resolveNeteaseUrl, toNeteaseTrack } from "./tracks"
+import { getNeteaseCookie, NeteaseHttpError, setNeteaseCookie } from "./session"
 
 beforeEach(() => vi.stubGlobal("location", new URL("https://music.test")))
 

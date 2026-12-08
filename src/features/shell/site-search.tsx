@@ -20,7 +20,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { toast } from '@/components/ui/toast'
 import { usePreferences } from '@/features/settings/preferences'
 import { QqError, field as qqField, qqRequest, rows } from '@/features/qq/qq-api'
-import { neteaseAxios as axios } from '@/lib/browser-http'
+import { neteaseAxios as axios } from '@/features/netease/protocol/client'
 import { isQqPath } from '@/lib/music-platform'
 import { localJsonStorage, onLocalStorageChange } from '@/lib/local-storage'
 

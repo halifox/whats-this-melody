@@ -9,18 +9,18 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/lib/netease-quality";
-import { neteaseAxios as axios } from "@/lib/browser-http";
+import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/features/netease/quality";
+import { neteaseAxios as axios } from "@/features/netease/protocol/client";
 import { pageTitles } from "@/lib/page-titles";
-import { usePersonalFm } from "@/features/media/personal-fm-context";
+import { usePersonalFm } from "@/features/personal-fm/personal-fm-context";
 import { usePlayer } from "@/features/player/player-context";
 import { songLevels, updatePreferences, usePreferences, type SongLevel } from "@/features/settings/preferences";
 import { getQqPlaybackFormat, getQqQuality, qqQualities, resolveQqPlayback, setQqPlaybackFormat, setQqQuality, subscribeQqQuality, type QqQuality } from "@/features/qq/qq-api";
 import { formatTime } from "./track-text";
-import { findLyricIndex } from "./lyrics";
-import { useLyricPreferences } from "./lyric-preferences";
-import { useLyricClockOffset, useLyricText } from "./lyric-text";
-import { useFilteredLyrics, useTrackLyrics } from "./lyric-query";
+import { findLyricIndex } from "@/features/lyrics/lyrics";
+import { useLyricPreferences } from "@/features/lyrics/lyric-preferences";
+import { useLyricClockOffset, useLyricText } from "@/features/lyrics/lyric-text";
+import { useFilteredLyrics, useTrackLyrics } from "@/features/lyrics/lyric-query";
 
 function FmTransportActions({ expanded }: { expanded: boolean }) {
   const { exitFm } = usePlayer();

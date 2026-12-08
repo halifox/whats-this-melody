@@ -1,12 +1,8 @@
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { getPreferences } from "@/features/settings/preferences"
 
-import { neteaseAxios as axios } from "./browser-http"
-import { effectiveNeteaseQuality, isAiEnhancedQuality, type NeteaseQuality } from "./netease-quality"
-
-export type { NeteaseQuality } from "./netease-quality"
-
-export { getNeteaseCookie, setNeteaseCookie, NeteaseHttpError } from "./netease-session"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
+import { effectiveNeteaseQuality, isAiEnhancedQuality, type NeteaseQuality } from "./quality"
 
 type EntityId = number | string
 type Artist = string | { id?: EntityId; name?: string }

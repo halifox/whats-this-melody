@@ -1,4 +1,4 @@
-import { RequireQuery } from '@/app/require-query'
+import { RequireQuery } from '@/app/wyy/require-query'
 import { StreamingPlaylist } from '@/features/streaming/library'
 
 export const metadata = { title: "流媒体歌单" }

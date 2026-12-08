@@ -1,6 +1,6 @@
-import { neteaseAxios as axios } from "@/lib/browser-http"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
 import type { PlayerTrack } from "@/features/player/engine/player"
-import { getNeteaseCookie } from "@/lib/netease"
+import { getNeteaseCookie } from "@/features/netease/session"
 
 export async function changePlaylistTracks(playlistId: string, tracks: readonly PlayerTrack[], op: "add" | "del", cookie = getNeteaseCookie()) {
   const ids = [...new Set(tracks.filter((track) => track.source === "netease").map(({ id }) => id))]

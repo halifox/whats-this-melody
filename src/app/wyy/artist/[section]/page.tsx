@@ -3,7 +3,7 @@ export const dynamicParams = false
 export const metadata = { title: "歌手" }
 
 import { notFound } from 'next/navigation'
-import { RequireQuery } from '@/app/require-query'
+import { RequireQuery } from '@/app/wyy/require-query'
 import { ArtistPage } from '@/features/catalog/artist-page'
 
 import { artistSections as sections } from "@/features/catalog/catalog-routes"

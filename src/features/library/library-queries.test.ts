@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { readNeteaseCookie, stubNeteaseFetch } from "../../../tests/support/netease-fetch"
 import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
-import { setNeteaseCookie } from "@/lib/netease-session"
+import { setNeteaseCookie } from "@/features/netease/session"
 import { fetchCloudSongs, fetchHeartbeatTracks, fetchLibraryCollection, fetchLikedSongs } from "./library-queries"
 
 beforeEach(() => vi.stubGlobal("location", new URL("https://music.test")))

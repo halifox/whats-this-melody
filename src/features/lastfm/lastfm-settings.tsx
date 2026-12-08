@@ -1,4 +1,4 @@
-import { settingTitle } from './settings-tabs'
+import { settingTitle } from '@/features/settings/settings-tabs'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
@@ -9,10 +9,10 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
-import { lastfmAxios as axios } from '@/lib/browser-http'
-import { disconnectLastfm, LastfmError, lastfmUrl, signLastfmParams } from './lastfm'
-import { getPreferences, updatePreferences, usePreferences } from './preferences'
-import type { Preferences } from './preferences'
+import { LastfmError, lastfmAxios as axios } from './client'
+import { disconnectLastfm, lastfmUrl, signLastfmParams } from './lastfm'
+import { getPreferences, updatePreferences, usePreferences } from '@/features/settings/preferences'
+import type { Preferences } from '@/features/settings/preferences'
 
 function changeLastfm(patch: Partial<Preferences['lastfm']>) {
   updatePreferences({ lastfm: { ...getPreferences().lastfm, ...patch } })

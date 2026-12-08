@@ -7,7 +7,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { LyricPreview } from "./lyric-preview";
-import { saveFile } from "./file-download";
+import { saveFile } from "@/lib/file-download";
 import { lyricFilterSchema } from "./lyric-filter-schema";
 import { changeLyricPreference, useLyricPreferences, type LyricPreferences } from "./lyric-preferences";
 

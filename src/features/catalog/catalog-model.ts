@@ -1,4 +1,4 @@
-import { secureMediaUrl } from "@/lib/netease"
+import { secureMediaUrl } from "@/features/netease/tracks"
 
 export interface CatalogEntry {
   id: number | string

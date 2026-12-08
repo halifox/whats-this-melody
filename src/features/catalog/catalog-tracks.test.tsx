@@ -8,7 +8,7 @@ import { PlaybackHistory } from "@/features/now-playing/history-page"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { useSongActionPreferences } from "@/features/song-actions/song-action-preferences"
 import { resetPreferences, updatePreferences } from "@/features/settings/preferences"
-import { toNeteaseTrack } from "@/lib/netease"
+import { toNeteaseTrack } from "@/features/netease/tracks"
 import { CatalogTracks } from "./catalog-content"
 
 const player = vi.hoisted(() => ({

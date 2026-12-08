@@ -3,7 +3,7 @@ export const dynamicParams = false
 export const metadata = { title: "搜索" }
 
 import { notFound } from 'next/navigation'
-import { RequireQuery } from '@/app/require-query'
+import { RequireQuery } from '@/app/wyy/require-query'
 import { SearchPage } from '@/features/catalog/search-page'
 
 import { searchSections as sections } from "@/features/catalog/catalog-routes"

@@ -1,5 +1,5 @@
 import type { PlayerTrack } from "@/features/player/engine/player"
-import { neteaseAxios as axios } from "@/lib/browser-http"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
 
 export interface ScrobblePlayback {
   playbackId: number

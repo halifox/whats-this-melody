@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { LibraryContext, useLibrary } from "@/features/library/library-context"
 import { importTrackToCloud } from "@/features/library/library-mutations"
-import { DownloadTracksButton } from "@/features/now-playing/downloads"
+import { DownloadTracksButton } from "@/features/song-actions/downloads"
 import { usePlayer, type PlayerTrack } from "@/features/player/player-context"
 import { getPreferences } from "@/features/settings/preferences"
 import { catalogLink, isCatalogTrack, trackInfo, trackShareUrl } from "./song-action-data"

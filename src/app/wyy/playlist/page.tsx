@@ -1,6 +1,6 @@
 export const metadata = { title: "歌单" }
 
-import { RequireQuery } from '@/app/require-query'
+import { RequireQuery } from '@/app/wyy/require-query'
 import { PlaylistPage } from '@/features/catalog/playlist-page'
 
 export default function Page() {

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { decodeQqHeader, encodeQqHeader, qqProxyHeaders } from "@/lib/qq-protocol/bridge"
+import { decodeQqHeader, encodeQqHeader, qqProxyHeaders } from "@/features/qq/protocol/bridge"
 import { GET, POST } from "./route"
 
 const origin = "https://player.example"

@@ -1,7 +1,5 @@
 import { md5 } from 'js-md5'
-import { getPreferences, updatePreferences } from './preferences'
-
-export { LastfmError } from '@/lib/browser-http'
+import { getPreferences, updatePreferences } from '@/features/settings/preferences'
 
 export const lastfmUrl = 'https://ws.audioscrobbler.com/2.0/'
 

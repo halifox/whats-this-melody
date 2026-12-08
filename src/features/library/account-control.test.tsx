@@ -7,7 +7,7 @@ import { SidebarProvider } from "@/components/ui/sidebar"
 import { AccountControl } from "./account-control"
 import { LibraryContext, type LibraryContextValue } from "./library-context"
 
-vi.mock("@/lib/browser-http", () => ({ neteaseAxios: { get: vi.fn(async () => ({ data: { code: 200 } })) } }))
+vi.mock("@/features/netease/protocol/client", () => ({ neteaseAxios: { get: vi.fn(async () => ({ data: { code: 200 } })) } }))
 afterEach(cleanup)
 
 function mount(profile: LibraryContextValue["profile"] = null) {

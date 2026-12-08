@@ -10,7 +10,7 @@ import { useSyncExternalStore } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useLibrary } from "@/features/library/library-context"
 import { usePreferences, type HomeSection } from "@/features/settings/preferences"
-import { neteaseAxios as axios } from "@/lib/browser-http"
+import { neteaseAxios as axios } from "@/features/netease/protocol/client"
 import { wyyHref } from "@/lib/music-platform"
 
 import { CatalogGrid, CatalogState, type CatalogEntry, type CatalogKind } from "./catalog-content"

@@ -10,7 +10,7 @@ import { stubNeteaseFetch } from "../../../tests/support/netease-fetch"
 import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
 
 import { createPlayer } from "@/features/player/engine/player"
-import { resolveNeteaseUrl } from "@/lib/netease"
+import { resolveNeteaseUrl } from "@/features/netease/tracks"
 
 import { SearchPage } from "./search-page"
 

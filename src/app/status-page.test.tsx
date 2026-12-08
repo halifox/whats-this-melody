@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing'
 import { afterEach, expect, it, vi } from 'vitest'
 import ErrorPage from './error'
-import { RequireQuery } from './require-query'
+import { RequireQuery } from './wyy/require-query'
 import { StatusPage } from './status-page'
 
 afterEach(cleanup)

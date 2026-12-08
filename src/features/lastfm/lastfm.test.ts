@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { lastfmAxios as axios } from '@/lib/browser-http'
-import { LastfmError, lastfmUrl, scrobbleThreshold, signLastfmParams } from './lastfm'
+import { LastfmError, lastfmAxios as axios } from './client'
+import { lastfmUrl, scrobbleThreshold, signLastfmParams } from './lastfm'
 
 afterEach(() => vi.unstubAllGlobals())
 
