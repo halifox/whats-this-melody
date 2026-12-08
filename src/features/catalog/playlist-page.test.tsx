@@ -9,7 +9,6 @@ import type { ReactNode } from "react"
 import { stubNeteaseFetch } from "../../../tests/support/netease-fetch"
 import { decodeXeapiRequest } from "../../../tests/support/netease-xeapi"
 
-import { saveLocalPlaylist } from "@/features/library/local-playlists"
 import { resetPreferences, updatePreferences } from "@/features/settings/preferences"
 
 import { AlbumPage } from "./album-page"
@@ -137,23 +136,29 @@ test("restores missing public playlist tracks in playlist order and filters the 
   expect(detailRequests).toBe(3)
 })
 
-test("resolves a locally stored playlist on the same detail route without a NetEase request", async () => {
-  const playlist = saveLocalPlaylist({ name: "浏览器歌单", description: "这份歌单保存在本机" })
-  const fetch = vi.fn()
-  vi.stubGlobal("fetch", fetch)
+test("an old local playlist link uses the online details route", async () => {
+  const id = "1730000000000000"
+  localStorage.setItem("music.playlists.local", JSON.stringify([{
+    id, name: "浏览器歌单", description: "", tracks: [], createdAt: 1730000000000, updatedAt: 1730000000000,
+  }]))
+  const requestedIds: string[] = []
+  stubNeteaseFetch(async (request) => {
+    const params = decodeXeapiRequest(new URLSearchParams(await request.text()))
+    requestedIds.push(String(params.get("id")))
+    return Response.json({ code: 200 })
+  })
 
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryNavigation initialPath={`/playlist?id=${playlist.id}`}>
+      <MemoryNavigation initialPath={`/playlist?id=${id}`}>
         <PlaylistPage />
       </MemoryNavigation>
     </QueryClientProvider>,
   )
 
-  expect(await screen.findByRole("heading", { name: "浏览器歌单" })).toBeTruthy()
-  expect(screen.getByText("这份歌单保存在本机")).toBeTruthy()
-  expect(screen.queryByRole("tab", { name: "评论" })).toBeNull()
-  expect(fetch).not.toHaveBeenCalled()
+  expect(await screen.findByText("暂无内容")).toBeTruthy()
+  expect(screen.queryByRole("heading", { name: "浏览器歌单" })).toBeNull()
+  expect(requestedIds).toEqual([id])
 })
 
 test("failed cover URL uses the fallback and a changed URL can load", () => {

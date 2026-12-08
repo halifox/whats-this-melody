@@ -18,7 +18,7 @@ import { LegacyHashBridge } from '@/features/shell/legacy-hash'
 import { CustomCodeEffects } from '@/features/settings/custom-code'
 import { LastfmPlayback } from '@/features/settings/lastfm-playback'
 import { getPreferences, usePreferences } from '@/features/settings/preferences'
-import { LoadingPage } from '@/features/shell/loading-page'
+import { LoadingStatus } from '@/components/ui/loading-status'
 import { AppShell } from '@/features/shell/app-shell'
 import { BrowserEffects } from '@/features/shell/browser-effects'
 import { SleepTimer } from '@/features/shell/sleep-timer'
@@ -70,7 +70,7 @@ export default function MusicApp({ children }: { children: ReactNode }) {
   }))
 
   // Audio and stored preferences are local to this browser and must agree on the first render.
-  if (!mounted) return <main className="mx-auto max-w-screen-2xl px-4 py-6 lg:px-8"><LoadingPage /></main>
+  if (!mounted) return <main className="grid h-dvh place-items-center"><LoadingStatus label="正在加载音乐应用" /></main>
 
   return <QueryClientProvider client={queryClient}>
     <TooltipProvider>

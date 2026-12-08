@@ -39,7 +39,9 @@ export function useQqAccount(enabled = true) {
       return { capabilities, profile }
     }, retry: false, enabled,
   })
-  return { ...query, signedIn: Boolean(Object.keys(query.data?.profile ?? {}).length) }
+  const signedIn = Boolean(Object.keys(query.data?.profile ?? {}).length)
+  const accountId = signedIn ? profileOf(query.data?.profile).id : undefined
+  return { ...query, accountId, signedIn }
 }
 
 const LoginContext = createContext(() => {})

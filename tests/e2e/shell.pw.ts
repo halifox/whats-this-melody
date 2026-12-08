@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { mountNeteaseFixture } from './netease-fixture'
 
-const guestNavigation = ['为我推荐', '发现音乐', '播客电台', '我喜欢的音乐', '我的收藏', '最近播放']
+const guestNavigation = ['为我推荐', '播客电台', '歌单广场', '排行榜', '最新音乐', '歌手', 'MV', '我喜欢的音乐', '我的收藏', '最近播放']
 
 test.beforeEach(async ({ page }) => {
   await mountNeteaseFixture(page)
@@ -11,7 +11,7 @@ test('search, navigation, and theme preference survive normal application transi
   await page.goto('/')
   const navigation = page.getByRole('navigation', { name: '音乐导航' })
   await expect(navigation.getByRole('link')).toHaveText(guestNavigation)
-  await expect(page.getByRole('link', { name: '这是什么旋律', exact: true })).toBeVisible()
+  await expect(page.getByText('这是什么旋律', { exact: true })).toBeVisible()
   await expect(page).toHaveTitle('为我推荐 | 这是什么旋律')
   await expect(navigation.getByRole('link', { name: '为我推荐', exact: true })).toHaveAttribute('aria-current', 'page')
   const footer = page.getByLabel('账号与设置')
@@ -42,8 +42,10 @@ test('search, navigation, and theme preference survive normal application transi
   await expect(page).toHaveURL(/\/radio-hot$/)
   await expect(page).toHaveTitle('播客电台 | 这是什么旋律')
   await expect(page.getByRole('heading', { name: '播客电台', exact: true })).toBeVisible()
-  await navigation.getByRole('link', { name: '发现音乐', exact: true }).click()
-  await expect(page).toHaveTitle('发现音乐 | 这是什么旋律')
+  await navigation.getByRole('link', { name: '歌单广场', exact: true }).click()
+  await expect(page).toHaveTitle('歌单广场 | 这是什么旋律')
+  await navigation.getByRole('link', { name: 'MV', exact: true }).click()
+  await expect(page).toHaveURL('/discover/mvs')
   await navigation.getByRole('link', { name: '最近播放', exact: true }).click()
   await expect(page).toHaveTitle('最近播放 | 这是什么旋律')
 })
@@ -128,7 +130,7 @@ for (const width of [390, 1440]) {
   test(`content has a gutter and a reachable player at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/discover')
-    await expect(page.getByRole('heading', { name: '发现音乐' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '歌单广场', exact: true })).toBeVisible()
     const content = page.locator('.music-page')
     await expect(content).toBeVisible()
     const metrics = await content.evaluate((element) => ({
@@ -326,8 +328,11 @@ test('pushes discover filters into browser history while preserving unrelated qu
   await expect(page).toHaveURL((url) => !url.searchParams.has('hq'))
   await page.goForward()
   await expect(highQuality).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('navigation', { name: '内容分类' }).getByRole('link', { name: '歌手' }).click()
+  const sidebar = page.getByRole('navigation', { name: '音乐导航', exact: true })
+  await sidebar.getByRole('link', { name: '歌手', exact: true }).click()
   await expect(page).toHaveURL(/\/discover\/artists$/)
+  await expect(page.getByRole('heading', { name: '歌手', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '内容分类', exact: true })).toHaveCount(0)
 })
 
 test('preserves query parameters on legacy route aliases and handles invalid routes', async ({ page }) => {
@@ -427,6 +432,38 @@ test('signed-in sidebar footer keeps account identity, navigation and add-accoun
   await page.getByRole('menuitem', { name: '添加账号', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '添加账号', exact: true })).toBeVisible()
   await expect(drawer).toHaveCount(0)
+})
+
+test('the sidebar shows account playlists with the retired local playlist preference', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('music.preferences', JSON.stringify({ state: { playlistMode: 'local' }, version: 0 }))
+    localStorage.setItem('music.library.active', JSON.stringify({
+      mode: 'cookie', profile: { id: '1', name: '歌单账号' },
+      cookie: 'MUSIC_U=playlist-test-only;os=pc;', refreshedAt: Date.now(),
+    }))
+  })
+  const owned = { id: 501, name: '账号自建歌单', creator: { userId: 1 } }
+  const saved = { id: 502, name: '账号收藏歌单', creator: { userId: 2 } }
+  await mountNeteaseFixture(page, ({ path, data }) => {
+    if (path.endsWith('/w/nuser/account/get')) return { code: 200, profile: { userId: 1, nickname: '歌单账号' } }
+    if (path.endsWith('/user/playlist')) return { code: 200, playlist: [owned, saved] }
+    if (path.endsWith('/playlist/detail') && String(data.id) === String(owned.id)) {
+      return { code: 200, playlist: { ...owned, tracks: [] } }
+    }
+    return { code: 200, data: [] }
+  })
+
+  await page.goto('/discover/playlists')
+  const navigation = page.getByRole('navigation', { name: '音乐导航' })
+  const created = navigation.getByRole('group', { name: '创建的歌单' })
+  await expect(navigation.getByRole('group', { name: '收藏的歌单' }).getByRole('link', { name: saved.name })).toBeVisible()
+  await expect(navigation.getByRole('button', { name: '切换歌单来源' })).toHaveCount(0)
+  await expect(navigation.getByRole('group', { name: '本地歌单' })).toHaveCount(0)
+  await created.getByRole('button', { name: '新建歌单' }).click()
+  await expect(page.getByRole('dialog', { name: '新建歌单' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await created.getByRole('link', { name: owned.name }).click()
+  await expect(page.getByRole('heading', { name: owned.name })).toBeVisible()
 })
 
 for (const width of [390, 1440]) {

@@ -7,8 +7,6 @@ import { Button } from "@/components/ui/button"
 import { PlaylistLibraryActions } from "@/features/library/library-controls"
 import { useLibrary } from "@/features/library/library-context"
 import { changePlaylistTracks } from "@/features/library/library-mutations"
-import { LocalPlaylistPage } from "@/features/library/local-playlist-page"
-import { useLocalPlaylists } from "@/features/library/local-playlists"
 import { PlaylistSortButton } from "@/features/library/playlist-sort-button"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { useCoverVisible, usePreferences } from "@/features/settings/preferences"
@@ -19,7 +17,7 @@ import { CatalogState, CatalogTracks } from "./catalog-content"
 import { catalogCover } from "./catalog-model"
 import { fetchPlaylistTracks, type PlaylistDetail } from "./playlist-queries"
 import { ResourceActions } from "./resource-actions"
-import { EnqueuePlaylistButton, ResourceHeader, ResourceSongSections, ResourceTags } from "./resource-header"
+import { EnqueuePlaylistButton, ResourceHeader, ResourceHeaderSkeleton, ResourceSongSections, ResourceTags } from "./resource-header"
 
 function formattedDate(timestamp?: number) {
   return timestamp ? new Date(timestamp).toLocaleDateString("zh-CN") : undefined
@@ -27,14 +25,11 @@ function formattedDate(timestamp?: number) {
 
 export function PlaylistPage() {
   const [id] = useQueryState("id", parseAsString)
-  const local = useLocalPlaylists()
-
   if (!id) return <CatalogState empty>{null}</CatalogState>
-  if (local.some((playlist) => playlist.id === id)) return <LocalPlaylistPage key={id} id={id} />
-  return <OnlinePlaylistPage key={id} id={id} />
+  return <PlaylistDetails key={id} id={id} />
 }
 
-function OnlinePlaylistPage({ id }: { id: string }) {
+function PlaylistDetails({ id }: { id: string }) {
   const { profile, mode, canManageLibrary, isRestoring } = useLibrary()
   const cookie = mode === "uid" ? "" : getNeteaseCookie()
   const { playlistPageElements } = usePreferences()
@@ -62,7 +57,7 @@ function OnlinePlaylistPage({ id }: { id: string }) {
   const date = formattedDate(info?.updateTime || info?.createTime)
   const canEdit = canManageLibrary && owner != null && String(owner) === profile?.id
   const isPrivate = info?.privacy === 10
-  const songList = <CatalogState pending={songs.isPending} error={songs.error} retry={songs.refetch}>
+  const songList = <CatalogState pending={songs.isPending} fallback={<CatalogTracks loading playAllInHeader filterable />} error={songs.error} retry={songs.refetch}>
     <CatalogTracks tracks={tracks} playAllInHeader filterable onRemoveFromPlaylist={canEdit ? removeTracks : undefined} />
   </CatalogState>
 
@@ -75,8 +70,14 @@ function OnlinePlaylistPage({ id }: { id: string }) {
 
   return (
     <section className="flex flex-col gap-5">
-      {!info && <PageHeader title="歌单" />}
-      <CatalogState pending={playlist.isPending} error={info ? undefined : playlist.error} empty={!info} retry={playlist.refetch}>
+      {!info && !playlist.isPending && <PageHeader title="歌单" />}
+      <CatalogState pending={playlist.isPending} error={info ? undefined : playlist.error} empty={!info}
+        retry={playlist.refetch} fallback={<>
+          <ResourceHeaderSkeleton label="歌单" showCover={showCover} description={playlistPageElements.description} actions={4} />
+          <ResourceSongSections id={id} type={2} loading>
+            <CatalogTracks loading playAllInHeader filterable />
+          </ResourceSongSections>
+        </>}>
         {info && playlist.error && <Alert variant="destructive">
           <AlertDescription>{playlist.error.message}</AlertDescription>
           <AlertAction><Button variant="outline" size="sm" onClick={() => void playlist.refetch()}>重试</Button></AlertAction>

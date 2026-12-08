@@ -87,7 +87,7 @@ export function qqTracks(value: unknown) {
   return [...unique.values()]
 }
 
-export function qqEntry(kind: CatalogKind, item: QqData): CatalogEntry | undefined {
+export function qqEntry(kind: CatalogKind, item: QqData): (CatalogEntry & { id: string }) | undefined {
   const id = kind === "playlist" ? field(item.tid, item.dissid, item.content_id, item.contentId, item.id, item.topId) :
     field(item.mid, item.albumMID, item.albumMid, item.album_mid, item.albummid, item.singerMid, item.singerMID, item.singer_mid, item.vid, item.id)
   const name = field(item.title, item.name, item.dissname, item.diss_name, item.dirName, item.dir_name, item.albumName, item.album_name, item.albumname, item.singerName, item.singer_name, item.topTitle)

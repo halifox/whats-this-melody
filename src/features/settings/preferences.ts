@@ -46,7 +46,6 @@ const preferencesSchema = z.object({
   sidebarCollapsed: z.boolean().catch(false),
   sidebarHidden: z.array(sidebarItemSchema).catch([]),
   menuShowCover: z.boolean().catch(true),
-  playlistMode: z.enum(['online', 'local']).catch('online'),
   routeAnimation: z.enum(['none', 'fade', 'zoom', 'slide', 'up', 'flow', 'mask-left', 'mask-top']).catch('none'),
   showHomeGreeting: z.boolean().catch(true),
   homePageSectionsVersion: z.number().int().catch(0),

@@ -1,11 +1,15 @@
 import { useEffect, useId, useRef, type CSSProperties } from "react";
+import { SkeletonLine } from "@/components/ui/skeleton-line";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { LyricPreferences } from "./lyric-preferences";
 import { useLyricText } from "./lyric-text";
 import { findLyricIndex, type LyricLine } from "./lyrics";
 
-export function CurrentLyrics({ lines, time, settings, seek, countDownShow, offset, className }: {
+export const lyricViewportClass = "relative h-[45dvh] min-h-36 overflow-y-auto overscroll-contain lg:h-[65dvh]";
+const lyricLineClass = "block h-auto w-full whitespace-normal px-4 py-2";
+
+export function CurrentLyrics({ lines, time, settings, seek, countDownShow, offset, className, loading }: {
   lines: readonly LyricLine[];
   time: number;
   settings: LyricPreferences;
@@ -13,6 +17,7 @@ export function CurrentLyrics({ lines, time, settings, seek, countDownShow, offs
   countDownShow: boolean;
   offset: number;
   className?: string;
+  loading?: boolean;
 }) {
   const active = findLyricIndex(lines, time);
   const transform = useLyricText(settings);
@@ -67,13 +72,18 @@ export function CurrentLyrics({ lines, time, settings, seek, countDownShow, offs
       : `clamp(1.2rem, 4vw, ${settings.size}px)`,
     fontWeight: settings.weight,
   };
-  return <div ref={viewport} style={style} className={cn("relative max-h-[45dvh] min-h-36 overflow-y-auto overscroll-contain lg:max-h-[65dvh]", className)} aria-label="同步歌词" aria-describedby={id}>
+  return <div ref={viewport} style={style} className={cn(lyricViewportClass, className)} aria-label="同步歌词" aria-describedby={id} aria-busy={loading || undefined}>
     {countDown && <div aria-hidden="true" className="flex gap-1.5 px-3 py-3">
       {[1, 2, 3, 4].map((beat) => <span key={beat} className={cn("size-1.5 rounded-full", Math.ceil(remaining / 1000) >= beat ? "bg-primary" : "bg-muted")} />)}
     </div>}
     <p id={id} className="sr-only">选择任一歌词行跳转到对应时间。</p>
-    <ol className="grid pb-16" style={{ rowGap: settings.lineSpacing }}>
-      {lines.map((line, index) => {
+    {loading && <span role="status" className="sr-only">正在加载歌词</span>}
+    <ol className="grid pb-16" style={{ rowGap: settings.lineSpacing }} aria-hidden={loading || undefined}>
+      {loading ? Array.from({ length: 6 }, (_, index) => <li key={index} className={lyricLineClass} style={primaryStyle}>
+        <div className="leading-snug">
+          <SkeletonLine className={cn(index % 2 ? "w-3/5" : "w-4/5", settings.align === "center" && "mx-auto", settings.align === "right" && "ml-auto")} />
+        </div>
+      </li>) : lines.map((line, index) => {
         const current = active === index;
         const secondary = [
           { key: "translation", text: settings.translation && line.translation, size: settings.translationSize },
@@ -88,7 +98,7 @@ export function CurrentLyrics({ lines, time, settings, seek, countDownShow, offs
         return <li key={`${line.start}:${index}`} className={hidden ? "invisible" : undefined} aria-hidden={hidden || undefined}>
           <Button variant={current ? "secondary" : "ghost"} ref={current ? activeLine : undefined} aria-current={current ? "true" : undefined}
             aria-label={[transform(line.text) || "间奏", ...secondary.flatMap(({ text }) => text ? [transform(text)] : [])].join(" ")}
-            className={cn("block h-auto w-full whitespace-normal py-2", settings.animation === "fade" && "motion-safe:transition-all motion-safe:duration-500", settings.blur && active >= 0 && Math.abs(index - active) > 1 && "blur-[1px] hover:blur-none focus-visible:blur-none")}
+            className={cn(lyricLineClass, settings.animation === "fade" && "motion-safe:transition-all motion-safe:duration-500", settings.blur && active >= 0 && Math.abs(index - active) > 1 && "blur-[1px] hover:blur-none focus-visible:blur-none")}
             style={{ textAlign: alignment } as CSSProperties}
             tabIndex={hidden ? -1 : undefined}
             onClick={() => seek(Math.max(0, (line.start - offset) / 1000))}>

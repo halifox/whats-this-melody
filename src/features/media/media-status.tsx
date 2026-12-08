@@ -2,15 +2,17 @@ import { AlertCircle } from "lucide-react"
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
+import type { ReactNode } from "react"
+import { LoadingStatus } from "@/components/ui/loading-status"
 
-export function MediaStatus({ pending, error, retry, empty }: {
+export function MediaStatus({ pending, fallback, error, retry, empty }: {
   pending?: boolean
+  fallback?: ReactNode
   error?: Error | null
   retry?: () => void
   empty?: string
 }) {
-  if (pending) return <div role="status" aria-live="polite" aria-busy="true"><span className="sr-only">正在加载</span><Skeleton className="h-20 w-full" /></div>
+  if (pending) return fallback ?? <LoadingStatus />
   if (error) return (
     <Alert variant="destructive">
       <AlertCircle />

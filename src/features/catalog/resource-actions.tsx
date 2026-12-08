@@ -7,7 +7,6 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { toast } from "@/components/ui/toast"
-import { getLocalPlaylists } from "@/features/library/local-playlists"
 import { usePreferences } from "@/features/settings/preferences"
 import type { CatalogKind } from "./catalog-model"
 
@@ -34,8 +33,7 @@ export function ResourceActions({ kind, id, name }: {
   name: string
 }) {
   const { shareUrlFormat } = usePreferences()
-  const local = kind === "playlist" && getLocalPlaylists().some((playlist) => playlist.id === String(id))
-  const shareKind = kind && !local && (/^[1-9]\d*$/.test(String(id)) ||
+  const shareKind = kind && (/^[1-9]\d*$/.test(String(id)) ||
     kind === "video" && /^[A-Za-z\d_-]{4,64}$/.test(String(id))) ? kind : undefined
   return (
     <DropdownMenu>

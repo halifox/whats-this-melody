@@ -14,8 +14,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { Progress, ProgressLabel } from "@/components/ui/progress"
+import { SkeletonLine } from "@/components/ui/skeleton-line"
 import { Spinner } from "@/components/ui/spinner"
-import { CatalogState } from "@/features/catalog/catalog-content"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { usePlayer } from "@/features/player/player-context"
 import { neteaseAxios as axios } from "@/lib/browser-http"
@@ -146,20 +146,22 @@ export function CloudPage() {
   })
 
   return <LibraryAccess title={pageTitles.cloud}>
-    {cloud.isPending && <CatalogState pending>{null}</CatalogState>}
-    {cloud.data && <Card className="gap-2">
+    {(cloud.isPending || cloud.data) && <Card className="gap-2">
       <CardHeader className="flex flex-wrap items-baseline justify-between gap-2">
         <CardTitle><h2>存储空间</h2></CardTitle>
-        <CardDescription>{cloud.data.count || cloud.data.tracks.length} 首歌曲</CardDescription>
+        <CardDescription>{cloud.data ? `${cloud.data.count || cloud.data.tracks.length} 首歌曲` : <SkeletonLine className="w-16" />}</CardDescription>
       </CardHeader>
       <CardContent>
-        <Progress value={cloud.data.maxSize ? cloud.data.size / cloud.data.maxSize * 100 : 0}>
-          <ProgressLabel>{(cloud.data.size / gibibyte).toFixed(2)} GB / {(cloud.data.maxSize / gibibyte).toFixed(0)} GB</ProgressLabel>
+        <Progress value={cloud.data ? (cloud.data.maxSize ? cloud.data.size / cloud.data.maxSize * 100 : 0) : null}>
+          <ProgressLabel>{cloud.data
+            ? `${(cloud.data.size / gibibyte).toFixed(2)} GB / ${(cloud.data.maxSize / gibibyte).toFixed(0)} GB`
+            : <SkeletonLine className="w-28" />}
+          </ProgressLabel>
         </Progress>
       </CardContent>
     </Card>}
-    {!cloud.isPending && <LibrarySongList tracks={cloud.data?.tracks} error={cloud.error} refreshing={cloud.isFetching} retry={cloud.refetch}
-      showFileSize onMatch={setMatching} onRemove={(tracks) => { remove.reset(); setRemoving(tracks) }} />}
+    <LibrarySongList pending={cloud.isPending} tracks={cloud.data?.tracks} error={cloud.error} refreshing={cloud.isFetching} retry={cloud.refetch}
+      showFileSize onMatch={setMatching} onRemove={(tracks) => { remove.reset(); setRemoving(tracks) }} />
     {matching && <CloudMatchDialog track={matching} close={() => setMatching(null)} onMatched={() => void cloud.refetch()} />}
     {removing && <AlertDialog open onOpenChange={(open) => { if (!open) setRemoving(null) }}><AlertDialogContent>
       <AlertDialogHeader>

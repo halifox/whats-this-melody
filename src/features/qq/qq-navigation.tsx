@@ -1,34 +1,45 @@
 "use client"
 
-import { AudioLines, CalendarDays, Cloud, ChevronDown, Compass, Heart, History, House, ListMusic, Music, Radio, Search, Trophy, Users, Video } from "lucide-react"
+import { CalendarDays, Cloud, ChevronDown, Compass, Heart, History, House, Music, Radio, Search, Star, Trophy, Users, Video } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { InputGroup, InputGroupButton, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Kbd } from "@/components/ui/kbd"
-import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar"
+import { SidebarMenuItem, useSidebar } from "@/components/ui/sidebar"
 import { usePreferences } from "@/features/settings/preferences"
+import { SidebarNavigationGroup, SidebarNavigationLink, SidebarPlaylistArtwork, sidebarSections } from "@/features/shell/sidebar-navigation"
 import { isQqPath, platformHref } from "@/lib/music-platform"
 import { pageTitles } from "@/lib/page-titles"
+import { useQqAccount } from "./qq-account"
+import { qqEntries } from "./qq-api"
+import { isOwnedPlaylist, isQqLikedSongsPlaylist, qqLibraryPlaylistHref, useQqUserPlaylists } from "./qq-library"
+
+const platforms = [
+  { id: "wyy", label: "云朵", icon: <Cloud aria-hidden data-icon="inline-start" className="text-destructive" /> },
+  { id: "qq", label: "企鹅", icon: <span aria-hidden data-icon="inline-start" className="leading-none">🐧</span> },
+] as const
 
 export function MusicPlatformSwitch({ compact = false }: { compact?: boolean }) {
   const pathname = usePathname()
   const keyword = useSearchParams().get("keyword")
   const { setOpenMobile } = useSidebar()
-  const current = isQqPath(pathname) ? "qq" : "wyy"
+  const [cloud, penguin] = platforms
+  const current = isQqPath(pathname) ? penguin : cloud
+  const label = `切换音乐平台（当前：${current.label}）`
   return <DropdownMenu>
-    <DropdownMenuTrigger render={<Button variant="ghost" size={compact ? "icon-sm" : "sm"} aria-label="切换音乐平台" className="max-w-full" />}>
-      <Music data-icon="inline-start" />
-      {!compact && <span className="truncate">{current === "qq" ? "QQ 音乐" : "网易云音乐"}</span>}
-      {!compact && <ChevronDown data-icon="inline-end" />}
+    <DropdownMenuTrigger render={<Button variant="ghost" size={compact ? "icon-sm" : "sm"} aria-label={label} title={compact ? label : undefined} />}>
+      {current.icon}
+      {!compact && <span>{current.label}</span>}
+      {!compact && <ChevronDown aria-hidden data-icon="inline-end" />}
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="start">
+    <DropdownMenuContent align={compact ? "start" : "end"}>
       <DropdownMenuGroup>
-        {([["wyy", "网易云音乐"], ["qq", "QQ 音乐"]] as const).map(([platform, label]) =>
-          <DropdownMenuItem key={platform} disabled={current === platform}
-            render={<Link href={platformHref(platform, pathname, keyword)} onClick={() => setOpenMobile(false)} />}>
-            {label}
+        {platforms.map(({ id, label, icon }) =>
+          <DropdownMenuItem key={id} disabled={current.id === id} aria-current={current.id === id ? "true" : undefined}
+            render={<Link href={platformHref(id, pathname, keyword)} onClick={() => setOpenMobile(false)} />}>
+            {icon}{label}
           </DropdownMenuItem>)}
       </DropdownMenuGroup>
     </DropdownMenuContent>
@@ -36,35 +47,66 @@ export function MusicPlatformSwitch({ compact = false }: { compact?: boolean }) 
 }
 
 const navigation = [
-  { label: "音乐馆", links: [
+  { label: sidebarSections.discover, links: [
     ["/qq", "音乐馆", House], ["/qq/playlists", "分类歌单", Compass], ["/qq/toplists", "排行榜", Trophy],
-    ["/qq/new", "新歌新碟", AudioLines], ["/qq/artists", "歌手", Users], ["/qq/mvs", "MV", Video],
+    ["/qq/new", "新歌新碟", Music], ["/qq/artists", "歌手", Users], ["/qq/mvs", "MV", Video],
   ] },
-  { label: "为你推荐", links: [
+  { label: sidebarSections.recommendations, links: [
     ["/qq/daily", "每日 30 首", CalendarDays], ["/qq/fm", "私人 FM", Radio],
   ] },
-  { label: "我的音乐", links: [
-    ["/qq/liked", "我喜欢", Heart], ["/qq/library", "我的收藏", ListMusic], ["/qq/cloud", "音乐云盘", Cloud],
+  { label: sidebarSections.library, links: [
+    ["/qq/liked", "我喜欢", Heart], ["/qq/library", "我的收藏", Star], ["/qq/cloud", "音乐云盘", Cloud],
     ["/qq/history", pageTitles.history, History],
   ] },
 ] as const
 
+const playlistGroups = [
+  { label: sidebarSections.createdPlaylists, preference: "user-playlists", owned: true },
+  { label: sidebarSections.savedPlaylists, preference: "liked-playlists", owned: false },
+] as const
+
+function QqPlaylistNavigation() {
+  const pathname = usePathname()
+  const playlistId = useSearchParams().get("id")
+  const { isMobile, state } = useSidebar()
+  const sidebarHidden = usePreferences((preferences) => preferences.sidebarHidden)
+  const showCover = usePreferences((preferences) => preferences.menuShowCover)
+  const groups = playlistGroups.filter(({ preference }) => !sidebarHidden.includes(preference))
+  const visible = (isMobile || state !== "collapsed") && groups.length > 0
+  const { accountId } = useQqAccount(visible)
+  const playlists = useQqUserPlaylists(accountId, visible)
+  if (!visible || !playlists.isSuccess) return null
+
+  return groups.map(({ label, preference, owned }) => {
+    const entries = qqEntries("playlist", playlists.data.filter((item) =>
+      !isQqLikedSongsPlaylist(item) && isOwnedPlaylist(item) === owned))
+    return <SidebarNavigationGroup key={preference} label={label}>
+      {entries.map((entry) => (
+        <SidebarMenuItem key={entry.id}>
+          <SidebarNavigationLink href={qqLibraryPlaylistHref(entry, owned)} label={entry.name}
+            active={pathname === "/qq/playlist" && playlistId === String(entry.id)}>
+            <SidebarPlaylistArtwork cover={showCover ? entry.picUrl : undefined} />
+          </SidebarNavigationLink>
+        </SidebarMenuItem>
+      ))}
+    </SidebarNavigationGroup>
+  })
+}
+
 export function QqNavigation() {
   const pathname = usePathname()
-  const { setOpenMobile } = useSidebar()
   const hideHistory = usePreferences((preferences) => preferences.sidebarHidden.includes("history"))
   return <nav aria-label="QQ 音乐导航">
-    {navigation.map(({ label, links }) => <SidebarGroup key={label}>
-      <SidebarGroupLabel>{label}</SidebarGroupLabel>
-      <SidebarGroupContent><SidebarMenu>
+    {navigation.map(({ label, links }) => (
+      <SidebarNavigationGroup key={label} label={label}>
         {links.filter(([href]) => href !== "/qq/history" || !hideHistory).map(([href, title, Icon]) => <SidebarMenuItem key={href}>
-          <SidebarMenuButton tooltip={title} isActive={pathname === href}
-            render={<Link href={href} aria-current={pathname === href ? "page" : undefined} onClick={() => setOpenMobile(false)} />}>
-            <Icon aria-hidden /><span>{title}</span>
-          </SidebarMenuButton>
+          <SidebarNavigationLink href={href} label={title} active={pathname === href}>
+            <Icon aria-hidden />
+          </SidebarNavigationLink>
         </SidebarMenuItem>)}
-      </SidebarMenu></SidebarGroupContent>
-    </SidebarGroup>)}
+      </SidebarNavigationGroup>
+    ))}
+    <QqPlaylistNavigation />
   </nav>
 }
 

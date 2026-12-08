@@ -1,5 +1,6 @@
 'use client'
 
+import { SkeletonLine } from "@/components/ui/skeleton-line"
 import { pageTitles } from "@/lib/page-titles"
 import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryState } from "nuqs"
@@ -7,7 +8,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query"
 import { ArrowLeft, ListMusic, ListPlus, Plus, Server } from "lucide-react"
 import Link from "next/link"
-import { CatalogCard, CatalogState, CatalogTracks, catalogGridClass } from "@/features/catalog/catalog-content"
+import { CatalogCard, CatalogGrid, CatalogState, CatalogTracks, catalogGridClass } from "@/features/catalog/catalog-content"
 import { ResourceActions } from "@/features/catalog/resource-actions"
 import { ResourceHeader } from "@/features/catalog/resource-header"
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty, ComboboxTrigger, ComboboxValue, ComboboxGroup } from "@/components/ui/combobox"
@@ -21,7 +22,6 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
 import { usePlayer } from "@/features/player/player-context"
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { createStreamingProvider } from "./providers"
@@ -46,16 +46,8 @@ function QueueActions({ track }: { track: PlayerTrack }) {
 }
 
 function Tracks({ tracks, loading, playAllInHeader }: { tracks: PlayerTrack[]; loading: boolean; playAllInHeader?: boolean }) {
-  if (loading && !tracks.length) return <LoadingRows />
-  return <CatalogTracks tracks={tracks} playAllInHeader={playAllInHeader} filterable trackActions={(track) => <QueueActions track={track} />} />
-}
-
-function LoadingRows() {
-  return (
-    <div role="status" aria-busy="true" aria-label="正在读取曲库" className="flex flex-col gap-2">
-      {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-12 w-full" />)}
-    </div>
-  )
+  return <CatalogTracks tracks={tracks} loading={loading && !tracks.length} streaming playAllInHeader={playAllInHeader}
+    filterable trackActions={(track) => <QueueActions track={track} />} />
 }
 
 function groupTracks(tracks: readonly PlayerTrack[], section: "artists" | "albums") {
@@ -85,16 +77,16 @@ function GroupedTracks({ tracks, section, loading }: {
   const [selection, setSelection] = useQueryState("group", parseAsString.withOptions({ history: "push" }))
   const groups = useMemo(() => groupTracks(tracks, section), [section, tracks])
   const selected = groups.find((group) => group.key === selection) ?? groups[0]
-  if (!selected) return <Tracks tracks={emptyTracks} loading={loading} />
+  if (!selected && !loading) return <Tracks tracks={emptyTracks} loading={false} />
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <FieldGroup className="max-w-sm">
         <Field>
           <FieldLabel id="streaming-group-label" htmlFor="streaming-group">选择{sections[section]}</FieldLabel>
-          <Combobox items={groups} value={selected} onValueChange={(group) => { if (group) void setSelection(group.key) }}
+          <Combobox items={groups} value={selected ?? null} disabled={!selected} onValueChange={(group) => { if (group) void setSelection(group.key) }}
             itemToStringLabel={(group) => group.name} itemToStringValue={(group) => group.key}>
             <ComboboxTrigger id="streaming-group" aria-labelledby="streaming-group-label" render={<Button variant="outline" className="w-full justify-between" />}>
-              <span className="truncate"><ComboboxValue /></span>
+              <span className="min-w-24 truncate">{selected ? <ComboboxValue /> : <SkeletonLine className="w-20" />}</span>
             </ComboboxTrigger>
             <ComboboxContent>
               <ComboboxInput aria-label={`搜索${sections[section]}`} placeholder={`搜索${sections[section]}`} showTrigger={false} />
@@ -106,10 +98,10 @@ function GroupedTracks({ tracks, section, loading }: {
       </FieldGroup>
       <Card className="min-w-0 gap-3">
         <CardHeader className="flex flex-wrap items-baseline justify-between gap-2">
-          <CardTitle><h2 className="wrap-anywhere">{selected.name}</h2></CardTitle>
-          <CardDescription>{selected.tracks.length} 首</CardDescription>
+          <CardTitle><h2 className="wrap-anywhere">{selected?.name ?? <SkeletonLine className="w-36" />}</h2></CardTitle>
+          <CardDescription>{selected ? `${selected.tracks.length} 首` : <SkeletonLine className="w-10" />}</CardDescription>
         </CardHeader>
-        <CardContent><Tracks key={selected.key} tracks={selected.tracks} loading={loading} /></CardContent>
+        <CardContent><Tracks key={selected?.key} tracks={selected?.tracks ?? emptyTracks} loading={loading} /></CardContent>
       </Card>
     </div>
   )
@@ -157,7 +149,7 @@ function useLibrarySongs(server: ActiveServer | undefined, enabled: boolean) {
 
 function PlaylistCards({ server }: { server: ActiveServer }) {
   const playlists = usePlaylists(server)
-  return <CatalogState pending={playlists.isPending} error={playlists.error} retry={playlists.refetch}>
+  return <CatalogState pending={playlists.isPending} fallback={<CatalogGrid kind="playlist" loadingCount={6} hideCover={false} />} error={playlists.error} retry={playlists.refetch}>
     {!playlists.data?.length ? <Empty><EmptyHeader><EmptyMedia variant="icon"><ListMusic /></EmptyMedia><EmptyTitle>暂无歌单</EmptyTitle></EmptyHeader></Empty> : (
       <ul className={catalogGridClass("playlist")}>
         {playlists.data.map((list) => <li key={list.id} className="min-w-0">

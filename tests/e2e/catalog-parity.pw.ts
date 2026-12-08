@@ -72,6 +72,53 @@ test("catalog parity groups playlist categories and retains boutique pagination 
   expect(cursors).toEqual([0, cursor])
 })
 
+test("discovers NetEase MVs from the sidebar, filters and paginates them", async ({ page }) => {
+  const queries: { offset: number; area: string; type: string; order: string }[] = []
+  await mountNeteaseFixture(page, ({ path, data }) => {
+    if (path === "/xeapi/v1/mv/detail") return { code: 200, data: { name: "筛选后 MV" } }
+    if (path !== "/xeapi/mv/all") return { code: 200 }
+    const tags = JSON.parse(data.tags) as { 地区: string; 类型: string; 排序: string }
+    const offset = Number(data.offset)
+    queries.push({ offset, area: tags.地区, type: tags.类型, order: tags.排序 })
+    const first = { id: 901, name: "首屏 MV" }
+    if (tags.地区 === "港台") return { code: 200, hasMore: false, data: [{ id: 903, name: "筛选后 MV" }] }
+    if (offset) return { code: 200, hasMore: false, data: [first, { id: 902, name: "下一页 MV" }] }
+    return { code: 200, hasMore: true, data: [first] }
+  })
+  await page.goto("/wyy/discover/toplists")
+  const navigation = page.getByRole("navigation", { name: "音乐导航" })
+  await expect(navigation.getByRole("link", { name: "排行榜", exact: true })).toHaveAttribute("aria-current", "page")
+  await expect(page.getByRole("heading", { name: "排行榜", exact: true })).toBeVisible()
+  const mvEntry = navigation.getByRole("link", { name: "MV", exact: true })
+  await mvEntry.click()
+  await expect(page).toHaveURL("/wyy/discover/mvs")
+  await expect(page).toHaveTitle("MV | 这是什么旋律")
+  await expect(page.getByRole("heading", { name: "MV", exact: true })).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "内容分类", exact: true })).toHaveCount(0)
+  await expect(mvEntry).toHaveAttribute("aria-current", "page")
+  await expect(page.getByRole("link", { name: "首屏 MV", exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "加载更多", exact: true }).click()
+  await expect(page.getByRole("link", { name: "下一页 MV", exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "首屏 MV", exact: true })).toHaveCount(1)
+  await expect(page.getByRole("button", { name: "加载更多", exact: true })).toHaveCount(0)
+  expect(queries.map(({ offset }) => offset)).toEqual([0, 30])
+
+  for (const [filter, choice] of [["地区", "港台"], ["类型", "现场版"], ["排序", "最新"]]) {
+    const input = page.getByRole("combobox", { name: `MV ${filter}`, exact: true })
+    await input.click()
+    await input.fill(choice)
+    await page.getByRole("option", { name: choice, exact: true }).click()
+  }
+  await expect.poll(() => queries.at(-1)).toEqual({ offset: 0, area: "港台", type: "现场版", order: "最新" })
+  await expect(page.getByRole("link", { name: "首屏 MV", exact: true })).toHaveCount(0)
+  const filtered = page.getByRole("link", { name: "筛选后 MV", exact: true })
+  await expect(filtered).toHaveAttribute("href", "/wyy/video?id=903&type=mv&autoplay=0")
+  await filtered.click()
+  await expect(page.getByRole("heading", { name: "筛选后 MV", exact: true })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole("combobox", { name: "MV 排序", exact: true })).toHaveValue("最新")
+})
+
 test("catalog parity uses detail links, keeps resource metadata and moves actions to details", async ({ page }) => {
   const media = "data:audio/wav;base64," + createToneWav().toString("base64")
   let playlistRequests = 0
@@ -144,7 +191,10 @@ test("catalog parity uses detail links, keeps resource metadata and moves action
   const chart = page.getByRole("link", { name: "官方榜卡片", exact: true })
   await expect(chart).toContainText("榜单歌曲")
   await expect(chart.locator("..").getByRole("button")).toHaveCount(0)
-  await page.getByRole("link", { name: "最新音乐", exact: true }).click()
+  await page.getByRole("navigation", { name: "音乐导航", exact: true }).getByRole("link", { name: "最新音乐", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "最新音乐", exact: true })).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "新音乐类型", exact: true }).getByRole("link"))
+    .toHaveText(["新碟上架", "新歌速递"])
   const album = page.getByRole("link", { name: "专辑卡片", exact: true })
   await expect(album).toContainText("7 首")
   await expect(album).toContainText(/2025.01.02/)

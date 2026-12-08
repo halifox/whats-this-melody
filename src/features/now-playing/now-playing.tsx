@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, Suspense, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
 import { AudioLines, CircleAlert, Clipboard, Download, Focus, ListMusic, Maximize, MessageCircle, Minimize, SlidersHorizontal, ChevronDown, Ellipsis } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -9,7 +9,7 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empt
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle } from "@/components/ui/field";
 import { PlayerScrollArea } from "./player-scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
+import { CommentPanel } from "@/features/media/comments";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,7 @@ import { artistNames, formatTime } from "./track-text";
 import { resolveStreamingArtwork } from "@/features/streaming/servers";
 import { useCoverVisible, usePreferences } from "@/features/settings/preferences";
 import { changeLyricPreference, lyricOffsetKey, useLyricPreferences, type LyricPreferences } from "./lyric-preferences";
-import { CurrentLyrics } from "./current-lyrics";
+import { CurrentLyrics, lyricViewportClass } from "./current-lyrics";
 import { LyricSettings } from "./lyric-settings";
 import { lyricTextLines, useLyricClockOffset, useLyricText } from "./lyric-text";
 import type { PlayerTrack } from "@/features/player/engine/player";
@@ -42,7 +42,6 @@ import { usePlayerAppearance } from "./player-appearance-preferences";
 
 import { useSongCommentCount } from "@/features/media/comment-queries";
 
-const CommentPanel = lazy(() => import("@/features/media/comments").then(({ CommentPanel }) => ({ default: CommentPanel })));
 
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((speed) => ({ value: String(speed), label: `${speed}×` }));
 
@@ -289,7 +288,7 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
   const commentType = current?.commentType === 4 ? 4 : 0;
   const commentCount = useSongCommentCount(commentId, commentType, commentsAvailable && appearance.showCommentCount);
   const showComments = commentsAvailable && commentsOpen && !focus;
-  const commentMode = compact || !lines.length ? "fullscreen" : appearance.commentDisplayMode;
+  const commentMode = compact || (!lines.length && !lyrics.isPending) ? "fullscreen" : appearance.commentDisplayMode;
   const showTrack = !focus && (showComments ? commentMode === "right" : !compact || mobilePage === "track");
   const showLyrics = showComments ? commentMode === "left" : focus || !compact || mobilePage === "lyrics";
   const canSwipe = compact && !focus && !showComments;
@@ -436,16 +435,15 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
         {showComments && <section id={commentsId} aria-label="歌曲评论" data-comment-layout={commentMode}
           className={cn("min-w-0", commentMode === "fullscreen" && "lg:col-span-2", commentMode === "right" && "lg:col-start-2")}>
           <PlayerScrollArea label="评论列表" className="h-[52dvh] lg:h-[65dvh]">
-            <Suspense fallback={<div role="status" aria-label="正在加载评论" className="flex flex-col gap-3 p-3"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>}>
-              <CommentPanel id={commentId} type={commentType} />
-            </Suspense>
+            <CommentPanel id={commentId} type={commentType} />
           </PlayerScrollArea>
         </section>}
         {showLyrics && <section className={cn("min-w-0", !focus && "lg:col-start-2")} aria-label="歌词">
-          {lines.length ? <CurrentLyrics lines={lines} time={position * 1000 + offset} settings={settings} seek={seek} countDownShow={countDownShow} offset={offset} className={canSwipe ? "touch-pan-y touch-pinch-zoom" : undefined} />
-            : lyrics.isPending ? <div className="flex flex-col gap-3 py-4" role="status" aria-label="正在加载歌词"><Skeleton className="h-6 w-4/5" /><Skeleton className="h-6 w-3/5" /><Skeleton className="h-6 w-4/5" /></div>
-            : lyrics.isError ? <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>歌词加载失败。<Button variant="outline" size="sm" onClick={() => { void lyrics.refetch(); }}>重试</Button></AlertDescription></Alert>
-            : <Empty><EmptyHeader><EmptyMedia variant="icon"><AudioLines /></EmptyMedia><EmptyTitle>暂无歌词</EmptyTitle></EmptyHeader></Empty>}
+          {lines.length || lyrics.isPending ? <CurrentLyrics loading={lyrics.isPending} lines={lines} time={position * 1000 + offset} settings={settings} seek={seek} countDownShow={countDownShow} offset={offset} className={canSwipe ? "touch-pan-y touch-pinch-zoom" : undefined} />
+            : <div className={lyricViewportClass}>
+              {lyrics.isError ? <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>歌词加载失败。<Button variant="outline" size="sm" onClick={() => { void lyrics.refetch(); }}>重试</Button></AlertDescription></Alert>
+                : <Empty><EmptyHeader><EmptyMedia variant="icon"><AudioLines /></EmptyMedia><EmptyTitle>暂无歌词</EmptyTitle></EmptyHeader></Empty>}
+            </div>}
         </section>}
       </div>
       <PlaybackSettings key={`${current.source}:${current.id}`} open={playbackOpen} onOpenChange={setPlaybackOpen} />

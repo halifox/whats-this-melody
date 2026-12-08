@@ -12,7 +12,7 @@ import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 import { CatalogState, CatalogTracks } from "./catalog-content"
 import { catalogCover, type CatalogEntry } from "./catalog-model"
 import { ResourceActions } from "./resource-actions"
-import { ResourceHeader, ResourceSongSections, ResourceTags } from "./resource-header"
+import { ResourceHeader, ResourceHeaderSkeleton, ResourceSongSections, ResourceTags } from "./resource-header"
 
 interface Album extends CatalogEntry {
   artists?: { name?: string }[]
@@ -54,8 +54,14 @@ export function AlbumPage() {
   if (!id) return <CatalogState empty>{null}</CatalogState>
   return (
     <section className="flex flex-col gap-5">
-      {!info && <PageHeader title="专辑" />}
-      <CatalogState pending={album.isPending} error={info ? undefined : album.error} empty={!info} retry={album.refetch}>
+      {!info && !album.isPending && <PageHeader title="专辑" />}
+      <CatalogState pending={album.isPending} error={info ? undefined : album.error} empty={!info}
+        retry={album.refetch} fallback={<>
+          <ResourceHeaderSkeleton label="专辑" showCover={showCover} description={playlistPageElements.description} actions={3} />
+          <ResourceSongSections id={id} type={3} loading>
+            <CatalogTracks loading playAllInHeader filterable />
+          </ResourceSongSections>
+        </>}>
         {info && album.error && <Alert variant="destructive">
           <AlertDescription>{album.error.message}</AlertDescription>
           <AlertAction><Button variant="outline" size="sm" onClick={() => void album.refetch()}>重试</Button></AlertAction>

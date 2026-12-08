@@ -192,22 +192,8 @@ export function CatalogState({
   empty?: boolean
   retry?: () => unknown
   children: ReactNode
-  pending?: boolean
-  fallback?: ReactNode
-}) {
-  if (pending && fallback !== undefined) return fallback
-  if (pending) {
-    return (
-      <div role="status" aria-label="正在加载" className="flex flex-col gap-3">
-        {[1, 2, 3].map((line) => (
-          <div key={line} className="flex items-center gap-3">
-            <Skeleton className="size-10 shrink-0" />
-            <Skeleton className="h-4 w-48 max-w-full" />
-          </div>
-        ))}
-      </div>
-    )
-  }
+} & ({ pending?: never; fallback?: never } | { pending: boolean | undefined; fallback: ReactNode })) {
+  if (pending) return fallback
   if (error) return (
     <Alert variant="destructive">
       <AlertCircleIcon />

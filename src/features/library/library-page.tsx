@@ -36,6 +36,8 @@ export function LibraryPage({ kind }: { kind: LibraryKind }) {
     }),
   )
 
+  const cardKind = kind === "playlists" ? "playlist" : kind === "albums" ? "album" : kind === "artists" ? "artist" : kind === "videos" ? "video" : "radio"
+
   return <LibraryAccess title={pageTitles.collection} publicOnly={kind === "playlists"}>
     <CatalogNavigation root="/like" tabs={tabs} active={kind} />
     {kind === "playlists" && <div className="flex flex-wrap items-center justify-between gap-2">
@@ -51,10 +53,10 @@ export function LibraryPage({ kind }: { kind: LibraryKind }) {
       <AlertDescription className="wrap-anywhere">{collection.error.message}</AlertDescription>
       <AlertAction><Button variant="outline" size="sm" onClick={() => void collection.refetch()}>重试</Button></AlertAction>
     </Alert>}
-    <CatalogState pending={collection.isPending} error={collection.data ? undefined : collection.error} empty={entries.length === 0} retry={collection.refetch}>
+    <CatalogState pending={collection.isPending} fallback={<CatalogGrid kind={cardKind} loadingCount={6} hideCover={!showCover} />} error={collection.data ? undefined : collection.error} empty={entries.length === 0} retry={collection.refetch}>
       <CatalogGrid entries={entries.map((item) => ({ ...item, cover: item.image }))}
         hideCover={!showCover}
-        kind={kind === "playlists" ? "playlist" : kind === "albums" ? "album" : kind === "artists" ? "artist" : kind === "videos" ? "video" : "radio"}
+        kind={cardKind}
         href={(entry) => itemUrl(kind, entry)} />
     </CatalogState>
   </LibraryAccess>

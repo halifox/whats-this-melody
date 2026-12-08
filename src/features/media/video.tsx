@@ -13,6 +13,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { SkeletonLine } from "@/components/ui/skeleton-line"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ResourceActions } from "@/features/catalog/resource-actions"
 import { useCoverVisible } from "@/features/settings/preferences"
@@ -145,23 +146,23 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
   const streamError = stream.error && currentUrl ? new Error(`${resolution}p 清晰度加载失败，已保留当前画面。${stream.error.message}`) : stream.error
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6">
-      {!metadata && <PageHeader title={name} />}
-      <MediaStatus pending={detail.isPending} error={detail.error} retry={() => { void detail.refetch() }} />
-      {metadata && <Card>
+      {!metadata && !detail.isPending && <PageHeader title={name} />}
+      <MediaStatus error={detail.error} retry={() => { void detail.refetch() }} />
+      {(metadata || detail.isPending) && <Card aria-busy={detail.isPending}>
         <CardHeader>
-          <PageHeader title={name} description={<>
+          <PageHeader title={metadata ? name : <SkeletonLine className="w-40 sm:w-64" />} description={metadata ? <>
             {metadata.artists?.length
               ? metadata.artists.map((artist) => <Link key={artist.id} className="hover:text-foreground hover:underline" href={`/artist?id=${artist.id}`}>{artist.name}</Link>)
               : (metadata.artistName || creator?.nickname || creator?.name || creator?.userName)}
             {date && <time>{typeof date === "number" ? new Date(date).toLocaleDateString("zh-CN") : date}</time>}
             {numbers.map(([value, label]) => typeof value === "number" && <span key={label}>{value.toLocaleString("zh-CN")} {label}</span>)}
-          </>} />
-          <CardAction><ResourceActions kind={type} id={id} name={name} /></CardAction>
+          </> : <SkeletonLine className="w-32" />} />
+          <CardAction>{metadata ? <ResourceActions kind={type} id={id} name={name} /> : <Skeleton className="h-8 w-24" />}</CardAction>
         </CardHeader>
-        <CardContent className="grid min-w-0 grid-cols-1 gap-3" aria-label="视频播放" aria-busy={stream.isFetching}>
+        <CardContent className="grid min-w-0 grid-cols-1 gap-3" aria-label="视频播放" aria-busy={detail.isPending || stream.isFetching}>
           <div className="relative aspect-video max-h-[70vh] overflow-hidden rounded-lg bg-muted">
             {currentUrl && <video key={currentUrl} ref={attachVideo} controls playsInline className="block size-full"
-              aria-label={name} src={currentUrl} poster={coverVisible ? secureMediaUrl(metadata.cover || metadata.coverUrl) : undefined}
+              aria-label={name} src={currentUrl} poster={coverVisible ? secureMediaUrl(metadata?.cover || metadata?.coverUrl) : undefined}
               onPlay={() => player.pause()}
               onError={() => setFailedUrl(currentUrl)}
               onLoadedMetadata={(event) => {
@@ -171,7 +172,7 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
                 restore.current = { position: 0, play: false }
               }}
             />}
-            {!currentUrl && (stream.isPending
+            {!currentUrl && (detail.isPending || stream.isPending
               ? <div role="status" aria-label="正在加载视频" className="size-full"><Skeleton className="size-full" /></div>
               : <div className="grid size-full place-items-center p-3"><MediaStatus error={streamError} retry={() => { void stream.refetch() }} /></div>)}
             {currentUrl && stream.isFetching && <p role="status" className="pointer-events-none absolute start-2 top-2 rounded-md bg-background px-2 py-1 text-sm">
@@ -203,7 +204,7 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
                     setFailedUrl(undefined)
                     setSelected(Number(value))
                   }}>
-                    <SelectTrigger id="video-resolution" aria-busy={stream.isFetching}><SelectValue>{resolution}p</SelectValue></SelectTrigger>
+                    <SelectTrigger id="video-resolution" aria-busy={detail.isPending || stream.isFetching}><SelectValue>{resolution}p</SelectValue></SelectTrigger>
                     <SelectContent>
                       <SelectGroup>{resolutions.map((item) => <SelectItem value={String(item)} key={item}>{item}p</SelectItem>)}</SelectGroup>
                     </SelectContent>
@@ -216,7 +217,7 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
             </Link>
           </div>
           <MediaStatus error={stats.error} retry={() => { void stats.refetch() }} />
-          {(metadata.description || metadata.desc) && <p className="whitespace-pre-wrap text-sm text-muted-foreground [overflow-wrap:anywhere]">{metadata.description || metadata.desc}</p>}
+          {(metadata?.description || metadata?.desc) && <p className="whitespace-pre-wrap text-sm text-muted-foreground [overflow-wrap:anywhere]">{metadata.description || metadata.desc}</p>}
           {!!tags.length && <div className="flex flex-wrap gap-2">{tags.map((tag) => (
             <Badge className="max-w-full whitespace-normal [overflow-wrap:anywhere]" key={tag} variant="secondary">{tag}</Badge>
           ))}</div>}

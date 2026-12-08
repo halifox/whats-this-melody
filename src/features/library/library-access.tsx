@@ -6,7 +6,7 @@ import { ListMusic } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { CatalogState } from "@/features/catalog/catalog-content"
+import { LoadingStatus } from "@/components/ui/loading-status"
 import { useLibrary } from "./library-context"
 
 export function LibraryAccess({ title, description, publicOnly, children }: {
@@ -17,7 +17,7 @@ export function LibraryAccess({ title, description, publicOnly, children }: {
 
   return <section className="flex min-w-0 flex-col gap-4">
     <PageHeader title={title} description={!isRestoring && canView ? description : undefined} />
-    {isRestoring ? <CatalogState pending>{null}</CatalogState> : canView ? children : (
+    {isRestoring ? <LoadingStatus label="正在恢复账号" /> : canView ? children : (
       <Card>
         <CardContent>
           <Empty>

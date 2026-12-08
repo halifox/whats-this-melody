@@ -14,7 +14,7 @@ import { CatalogGrid, CatalogState, CatalogTracks } from "./catalog-content"
 import { catalogCover, type CatalogEntry } from "./catalog-model"
 import { LoadMore } from "./catalog-pagination"
 import { ResourceActions } from "./resource-actions"
-import { ResourceHeader } from "./resource-header"
+import { ResourceHeader, ResourceHeaderSkeleton } from "./resource-header"
 
 import type { ArtistSection } from "./catalog-routes"
 
@@ -81,8 +81,8 @@ export function ArtistPage({ section = "songs" }: { section?: ArtistTab }) {
   if (!id) return <CatalogState empty>{null}</CatalogState>
   return (
     <section className="flex flex-col gap-5">
-      {!info && <PageHeader title="歌手" />}
-      <CatalogState pending={artist.isPending} error={artist.error} empty={!info} retry={artist.refetch}>
+      {!info && !artist.isPending && <PageHeader title="歌手" />}
+      <CatalogState pending={artist.isPending} fallback={<ResourceHeaderSkeleton label="歌手" showCover={showCover} description actions={2} />} error={artist.error} empty={!info} retry={artist.refetch}>
         {info && <ResourceHeader name={info.name} cover={catalogCover(info)} showCover={showCover} artist
           description={info.description || info.briefDesc}
           details={<>
@@ -97,7 +97,7 @@ export function ArtistPage({ section = "songs" }: { section?: ArtistTab }) {
           </>} />}
       </CatalogState>
       <CatalogNavigation root="/artist" tabs={artistTabs} active={tab} query={params} />
-      <CatalogState pending={collections.isPending} error={collections.isError && !pages.length ? collections.error : null}
+      <CatalogState pending={collections.isPending} fallback={"kind" in collection ? <CatalogGrid kind={collection.kind} loadingCount={6} /> : <CatalogTracks loading />} error={collections.isError && !pages.length ? collections.error : null}
         empty={!entries.length && !tracks.length} retry={collections.refetch}>
         {"kind" in collection ? <CatalogGrid entries={entries} kind={collection.kind} /> : <CatalogTracks tracks={tracks} />}
         <LoadMore more={collections.hasNextPage} busy={collections.isFetchingNextPage} failed={collections.isFetchNextPageError} load={collections.fetchNextPage} />

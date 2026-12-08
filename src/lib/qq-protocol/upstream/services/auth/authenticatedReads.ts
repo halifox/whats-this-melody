@@ -291,7 +291,10 @@ export const getPlaylists = async (
         fresh += 1;
       }
       unique += fresh;
-      favoritePlaylists.push(...pageItems.map(withOriginalCover));
+      favoritePlaylists.push(...pageItems.map((item) => {
+        const covered = withOriginalCover(item);
+        return isDictionary(covered) ? { ...covered, isFavorite: true } : covered;
+      }));
       offset += pageItems.length;
       if (favoritesComplete) break;
       if (fresh === 0) {

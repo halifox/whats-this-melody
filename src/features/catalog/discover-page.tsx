@@ -1,6 +1,6 @@
 'use client'
 
-import { pageTitles } from "@/lib/page-titles"
+import { SkeletonLine } from "@/components/ui/skeleton-line"
 import { PageHeader } from "@/features/shell/page-header"
 import { CatalogNavigation } from "@/features/shell/catalog-navigation"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
@@ -18,14 +18,13 @@ import { useCoverVisible } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack, type NeteaseSong } from "@/lib/netease"
 
-import { CatalogCard, CatalogGrid, CatalogState, CatalogTracks, type CatalogEntry } from "./catalog-content"
+import { CatalogCard, CatalogCardSkeleton, CatalogGrid, CatalogState, CatalogTracks, type CatalogEntry } from "./catalog-content"
 import { LoadMore } from "./catalog-pagination"
 
 import { HomeRecommendations } from "./home-page"
 
-import type { DiscoverSection } from "./catalog-routes"
+import { discoverSectionTitles, type DiscoverSection } from "./catalog-routes"
 
-const tabs = { playlists: "歌单", toplists: "排行榜", artists: "歌手", new: "最新音乐", recommendations: "为你推荐" } satisfies Record<DiscoverSection, string>
 const perPage = 50
 
 const filterHistory = { history: "push", clearOnDefault: false } as const
@@ -37,23 +36,23 @@ const indexParser = createParser({
   serialize: String,
 }).withDefault(0)
 
-function Filter({
+function Filter<Value extends string>({
   label,
   options,
   value,
   onChange,
 }: {
   label: string
-  options: { value: string; label: string }[]
-  value: string
-  onChange: (value: string) => void
+  options: { value: Value; label: string }[]
+  value: Value
+  onChange: (value: Value) => void
 }) {
   return (
     <Combobox items={options} value={options.find((option) => option.value === value) ?? null}
       itemToStringLabel={(item) => item.label} onValueChange={(next) => { if (next) onChange(next.value) }}>
       <ComboboxInput className="w-40 min-w-0 max-w-full" aria-label={label} placeholder={label} />
       <ComboboxContent><ComboboxEmpty>没有匹配的选项</ComboboxEmpty><ComboboxList>
-        {(item: { value: string; label: string }) => <ComboboxGroup key={item.value}><ComboboxItem value={item}>{item.label}</ComboboxItem></ComboboxGroup>}
+        {(item: (typeof options)[number]) => <ComboboxGroup key={item.value}><ComboboxItem value={item}>{item.label}</ComboboxItem></ComboboxGroup>}
       </ComboboxList></ComboboxContent>
     </Combobox>
   )
@@ -149,7 +148,7 @@ function DiscoverPlaylists() {
           onClick={() => void setFilters({ cat: "全部", hq: highQuality ? "false" : "true" })}>精品歌单</Button>
       </div>
       <CatalogState error={categories.error} retry={categories.refetch}>{null}</CatalogState>
-      <CatalogState pending={lists.isPending} error={lists.isError && !entries.length ? lists.error : null} empty={!entries.length} retry={lists.refetch}>
+      <CatalogState pending={lists.isPending} fallback={<CatalogGrid kind="playlist" loadingCount={6} hideCover={!coverVisible} />} error={lists.isError && !entries.length ? lists.error : null} empty={!entries.length} retry={lists.refetch}>
         <CatalogGrid entries={entries} kind="playlist" hideCover={!coverVisible} />
         <LoadMore more={lists.hasNextPage} busy={lists.isFetchingNextPage} failed={lists.isFetchNextPageError} load={lists.fetchNextPage} />
       </CatalogState>
@@ -170,17 +169,30 @@ function DiscoverToplists() {
   const official = entries.filter((entry) => entry.ToplistType !== undefined)
   const other = entries.filter((entry) => entry.ToplistType === undefined)
 
+  const officialGridClass = "grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-5"
+  const officialSectionClass = "@container flex flex-col gap-3"
+  const previewClass = "flex min-w-0 list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground"
   return (
-    <CatalogState pending={top.isPending} error={top.error} empty={!entries.length} retry={top.refetch}>
+    <CatalogState pending={top.isPending} fallback={<section className={officialSectionClass} aria-busy="true">
+      <h2 className="text-xl font-semibold">官方榜</h2>
+      <span role="status" className="sr-only">正在加载排行榜</span>
+      <ul className={officialGridClass} aria-hidden="true">
+        {[0, 1, 2, 3].map((index) => <li key={index} className="min-w-0">
+          <CatalogCardSkeleton kind="playlist" coverVisible={coverVisible}>
+            <div className={previewClass}>{[0, 1, 2].map((row) => <SkeletonLine key={row} className="w-4/5" />)}</div>
+          </CatalogCardSkeleton>
+        </li>)}
+      </ul>
+    </section>} error={top.error} empty={!entries.length} retry={top.refetch}>
       {official.length > 0 && (
-        <section className="@container flex flex-col gap-3">
+        <section className={officialSectionClass}>
           <h2 className="text-xl font-semibold">官方榜</h2>
-          <ul className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-5">
+          <ul className={officialGridClass}>
             {official.map((entry) => (
               <li key={entry.id} className="min-w-0">
                 <CatalogCard entry={entry} kind="playlist" coverVisible={coverVisible}>
                   {!!entry.tracks?.length && (
-                    <ol className="flex min-w-0 list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground">
+                    <ol className={previewClass}>
                       {entry.tracks.slice(0, 3).map(({ first, second }) => (
                         <li className="min-w-0" key={`${first}-${second}`}>
                           <span className="block truncate">{first} · {second}</span>
@@ -243,7 +255,7 @@ function DiscoverArtists() {
         <Filter label="歌手首字母" value={initial} options={initials}
           onChange={(next) => void setFilters({ initial: next, type: typeIndex })} />
       </div>
-      <CatalogState pending={artists.isPending} error={artists.isError && !entries.length ? artists.error : null} empty={!entries.length} retry={artists.refetch}>
+      <CatalogState pending={artists.isPending} fallback={<CatalogGrid kind="artist" loadingCount={6} />} error={artists.isError && !entries.length ? artists.error : null} empty={!entries.length} retry={artists.refetch}>
         <CatalogGrid entries={entries} kind="artist" />
         <LoadMore more={artists.hasNextPage} busy={artists.isFetchingNextPage} failed={artists.isFetchNextPageError} load={artists.fetchNextPage} />
       </CatalogState>
@@ -296,9 +308,57 @@ function DiscoverNewMusic() {
           {newRegions.map(({ name }, index) => <ToggleGroupItem key={name} value={String(index)}>{name}</ToggleGroupItem>)}
         </ToggleGroup>
       </div>
-      <CatalogState pending={music.isPending} error={music.isError && !pages.length ? music.error : null} empty={!tracks.length && !albums.length} retry={music.refetch}>
+      <CatalogState pending={music.isPending} fallback={songs ? <CatalogTracks loading coverScope="new" /> : <CatalogGrid kind="album" loadingCount={6} hideCover={!coverVisible} />} error={music.isError && !pages.length ? music.error : null} empty={!tracks.length && !albums.length} retry={music.refetch}>
         {songs ? <CatalogTracks tracks={tracks} coverScope="new" /> : <CatalogGrid entries={albums} kind="album" hideCover={!coverVisible} />}
         <LoadMore more={music.hasNextPage} busy={music.isFetchingNextPage} failed={music.isFetchNextPageError} load={music.fetchNextPage} />
+      </CatalogState>
+    </>
+  )
+}
+
+const mvAreas = ["全部", "内地", "港台", "欧美", "日本", "韩国"] as const
+const mvTypes = ["全部", "官方版", "原生", "现场版", "网易出品"] as const
+const mvOrders = ["上升最快", "最热", "最新"] as const
+const mvPageSize = 30
+
+function DiscoverMvs() {
+  const [{ area, type, order }, setFilters] = useQueryStates({
+    area: parseAsStringLiteral(mvAreas).withDefault("全部"),
+    type: parseAsStringLiteral(mvTypes).withDefault("全部"),
+    order: parseAsStringLiteral(mvOrders).withDefault("上升最快"),
+  }, filterHistory)
+  const videos = useInfiniteQuery({
+    queryKey: ["netease", "discover-mvs", area, type, order],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) => axios.get<{ data?: CatalogEntry[]; hasMore?: boolean; count?: number }>(
+      "/mv/all",
+      { params: { area, type, order, offset: pageParam, limit: mvPageSize }, signal, netease: { checkCode: "catalog" } },
+    ).then(({ data }) => data),
+    getNextPageParam: ({ data, hasMore, count }, _pages, offset) => {
+      if (!data?.length) return undefined
+      const next = offset + mvPageSize
+      const more = hasMore ?? (count === undefined ? data.length === mvPageSize : next < count)
+      return more ? next : undefined
+    },
+  })
+  const entries = [...new Map(videos.data?.pages.flatMap((page) =>
+    (page.data ?? []).map((entry) => [String(entry.id), entry] as const),
+  )).values()]
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <Filter label="MV 地区" value={area} options={mvAreas.map((value) => ({ value, label: value }))}
+          onChange={(next) => void setFilters({ area: next })} />
+        <Filter label="MV 类型" value={type} options={mvTypes.map((value) => ({ value, label: value }))}
+          onChange={(next) => void setFilters({ type: next })} />
+        <Filter label="MV 排序" value={order} options={mvOrders.map((value) => ({ value, label: value }))}
+          onChange={(next) => void setFilters({ order: next })} />
+      </div>
+      <CatalogState pending={videos.isPending} fallback={<CatalogGrid kind="video" loadingCount={6} />}
+        error={videos.data ? null : videos.error} empty={!entries.length} retry={videos.refetch}>
+        <CatalogGrid entries={entries} kind="video" />
+        <LoadMore more={videos.hasNextPage} busy={videos.isFetchingNextPage} failed={videos.isFetchNextPageError} load={videos.fetchNextPage} />
       </CatalogState>
     </>
   )
@@ -308,17 +368,14 @@ function DiscoverRecommendations() {
   return <HomeRecommendations sections={["playlist", "radar", "album", "artist", "video", "radio"]} />
 }
 
-const views = { recommendations: DiscoverRecommendations, playlists: DiscoverPlaylists, toplists: DiscoverToplists, artists: DiscoverArtists, new: DiscoverNewMusic }
+const views = { recommendations: DiscoverRecommendations, playlists: DiscoverPlaylists, toplists: DiscoverToplists, artists: DiscoverArtists, new: DiscoverNewMusic, mvs: DiscoverMvs }
 
-export function DiscoverPage({ section = "playlists" }: { section?: keyof typeof views }) {
+export function DiscoverPage({ section = "playlists" }: { section?: DiscoverSection }) {
   const View = views[section]
 
   return (
     <section className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        <PageHeader title={pageTitles.discover} />
-        <CatalogNavigation root="/discover" tabs={tabs} active={section} />
-      </div>
+      <PageHeader title={discoverSectionTitles[section]} />
       <View />
     </section>
   )

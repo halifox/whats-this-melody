@@ -1,5 +1,6 @@
 "use client"
 
+import { SkeletonLine } from "@/components/ui/skeleton-line"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { parseAsStringLiteral, useQueryState } from "nuqs"
@@ -13,6 +14,8 @@ import { CatalogNavigation } from "@/features/shell/catalog-navigation"
 import { useLibrary } from "@/features/library/library-context"
 import { CommentPanel } from "@/features/media/comments"
 import { usePlayer, type PlayerTrack } from "@/features/player/player-context"
+import { LoadingStatus } from "@/components/ui/loading-status"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ArtistAvatar, Cover } from "./catalog-content"
 
 export function ResourceHeader({
@@ -27,27 +30,55 @@ export function ResourceHeader({
   artist?: boolean
   showCover?: boolean
 }) {
-  return (
-    <Card className="min-w-0">
-      <CardContent className="flex min-w-0 flex-col gap-3">
-        <div className="flex min-w-0 items-start gap-2 sm:gap-4">
-          {showCover && (artist
-            ? <ArtistAvatar url={cover} className="size-20 shrink-0 sm:size-36" />
-            : <Cover url={cover} className="size-20 shrink-0 rounded-lg sm:size-36" />)}
-          <div className="min-w-0 flex-1 self-center"><PageHeader title={name} description={details} /></div>
-        </div>
-        {description && (
-          <div role="region" aria-label={`${name}简介`} tabIndex={0} className="max-h-28 overflow-y-auto">
-            <p className="wrap-anywhere whitespace-pre-line pr-3 text-sm text-muted-foreground">{description}</p>
-          </div>
-        )}
-      </CardContent>
-      {(tracks || actions) && <CardFooter className="flex-wrap gap-2">
-        {tracks && <PlayAllButton tracks={tracks} />}
-        {actions}
-      </CardFooter>}
-    </Card>
-  )
+  return <ResourceHeaderLayout
+    name={name} details={details}
+    cover={showCover ? artist
+      ? <ArtistAvatar url={cover} className={resourceCoverClass} />
+      : <Cover url={cover} className={resourceCoverClass} />
+      : undefined}
+    description={description && <div role="region" aria-label={`${name}简介`} tabIndex={0} className="max-h-28 overflow-y-auto">
+      <p className="wrap-anywhere whitespace-pre-line pr-3 text-sm text-muted-foreground">{description}</p>
+    </div>}
+    actions={(tracks || actions) && <>{tracks && <PlayAllButton tracks={tracks} />}{actions}</>}
+  />
+}
+
+const resourceCoverClass = "size-20 shrink-0 rounded-lg sm:size-36"
+
+function ResourceHeaderLayout({ name, details, cover, description, actions, loading }: {
+  name: ReactNode
+  details?: ReactNode
+  cover?: ReactNode
+  description?: ReactNode
+  actions?: ReactNode
+  loading?: boolean
+}) {
+  return <Card className="min-w-0" aria-busy={loading || undefined}>
+    {loading && <span className="sr-only" role="status">正在加载详情</span>}
+    <CardContent className="flex min-w-0 flex-col gap-3">
+      <div className="flex min-w-0 items-start gap-2 sm:gap-4">
+        {cover}
+        <div className="min-w-0 flex-1 self-center"><PageHeader title={name} description={details} /></div>
+      </div>
+      {description}
+    </CardContent>
+    {actions && <CardFooter className="flex-wrap gap-2">{actions}</CardFooter>}
+  </Card>
+}
+
+export function ResourceHeaderSkeleton({ label, showCover = true, description, actions = 0 }: {
+  label: string
+  showCover?: boolean
+  description?: boolean
+  actions?: number
+}) {
+  return <ResourceHeaderLayout loading
+    name={<><span className="sr-only">{label}</span><SkeletonLine className="w-32 max-w-full sm:w-56" /></>}
+    details={<SkeletonLine className="w-28 max-w-full" />}
+    cover={showCover && <Skeleton className={resourceCoverClass} />}
+    description={description && <div className="text-sm"><SkeletonLine className="w-4/5" /></div>}
+    actions={actions > 0 && Array.from({ length: actions }, (_, index) => <Skeleton key={index} className="h-8 w-20" />)}
+  />
 }
 
 function PlayAllButton({ tracks }: { tracks: PlayerTrack[] }) {
@@ -65,7 +96,7 @@ export function ResourceTags({ tags }: { tags: string[] }) {
 
 const songTabs = { songs: "歌曲", comments: "评论" }
 
-export function ResourceSongSections({ id, type, children }: { id: string; type: 2 | 3; children: ReactNode }) {
+export function ResourceSongSections({ id, type, children, loading }: { id: string; type: 2 | 3; children: ReactNode; loading?: boolean }) {
   const query = useSearchParams()
   const [tab] = useQueryState("tab", parseAsStringLiteral(["songs", "comments"]).withDefault("songs"))
   return (
@@ -73,7 +104,7 @@ export function ResourceSongSections({ id, type, children }: { id: string; type:
       <CatalogNavigation root={type === 2 ? "/playlist" : "/album"} tabs={songTabs} active={tab}
         label="详情内容" query={query} queryTab={{ name: "tab", defaultValue: "songs" }} />
       <div hidden={tab !== "songs"}>{children}</div>
-      {tab === "comments" && <CommentPanel id={id} type={type} />}
+      {tab === "comments" && (loading ? <LoadingStatus /> : <CommentPanel id={id} type={type} />)}
     </div>
   )
 }

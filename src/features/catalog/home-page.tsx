@@ -5,12 +5,14 @@ import { PageHeader } from "@/features/shell/page-header"
 import { useQueries, type UseQueryResult } from "@tanstack/react-query"
 import { ChevronRightIcon } from "lucide-react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { useSyncExternalStore } from "react"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useLibrary } from "@/features/library/library-context"
 import { usePreferences, type HomeSection } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
+import { wyyHref } from "@/lib/music-platform"
 
 import { CatalogGrid, CatalogState, type CatalogEntry, type CatalogKind } from "./catalog-content"
 
@@ -21,7 +23,7 @@ const home: Record<HomeSection, HomeDefinition> = {
   playlist: { heading: "推荐歌单", kind: "playlist", browse: { href: "/discover/playlists", label: "浏览歌单广场" } },
   radar: { heading: "雷达歌单", kind: "playlist" },
   artist: { heading: "歌手推荐", kind: "artist", browse: { href: "/discover/artists", label: "浏览歌手" } },
-  video: { heading: "推荐 MV", kind: "video" },
+  video: { heading: "推荐 MV", kind: "video", browse: { href: "/discover/mvs", label: "浏览 MV" } },
   radio: { heading: "推荐播客", kind: "radio", browse: { href: "/radio-hot", label: "浏览播客电台" } },
   album: { heading: "新碟上架", kind: "album", browse: { href: "/discover/new", label: "浏览最新音乐" } },
 }
@@ -146,6 +148,7 @@ function HomeRecommendationSection({ section, signedIn, result, preview }: {
   result: UseQueryResult<CatalogEntry[]>
   preview?: HomePreview
 }) {
+  const pathname = usePathname() ?? "/"
   const definition = home[section]
   const heading = section === "playlist" && signedIn ? "专属歌单" : definition.heading
   const entries = result.data ?? []
@@ -165,13 +168,13 @@ function HomeRecommendationSection({ section, signedIn, result, preview }: {
             </Button>
           )}
           {definition.browse && (
-            <Link href={definition.browse.href} className={buttonVariants({ size: "sm", variant: "ghost" })}>
+            <Link href={wyyHref(definition.browse.href, pathname)} className={buttonVariants({ size: "sm", variant: "ghost" })}>
               {definition.browse.label} <ChevronRightIcon data-icon="inline-end" />
             </Link>
           )}
         </div>}
       </div>
-      <CatalogState pending={result.isPending} error={result.error} empty={!entries.length} retry={result.refetch}>
+      <CatalogState pending={result.isPending} fallback={<CatalogGrid kind={definition.kind} coverSection="home" loadingCount={preview?.limit ?? 6} />} error={result.error} empty={!entries.length} retry={result.refetch}>
         <CatalogGrid id={preview ? gridId : undefined} entries={visibleEntries} kind={definition.kind} coverSection="home" />
       </CatalogState>
     </section>

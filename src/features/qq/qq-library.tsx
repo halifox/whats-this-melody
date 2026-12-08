@@ -66,9 +66,9 @@ function useQqWrite() {
   })
 }
 
-function useUserPlaylists(enabled = true) {
+export function useQqUserPlaylists(accountId: string | undefined, enabled = true) {
   return useQuery({
-    queryKey: ["qq", "private", "playlists"], enabled, retry: false,
+    queryKey: ["qq", "private", "playlists", accountId], enabled: enabled && accountId !== undefined, retry: false,
     queryFn: async ({ signal }) => {
       const first = await qqRequest("user/playlist", {}, signal)
       const entries = rows(first.playlist)
@@ -110,7 +110,8 @@ function Collection() {
   const tab = useSearchParams().get("tab") === "albums" ? "albums" : "playlists"
   const [editor, setEditor] = useState<QqData | true>()
   const [deleting, setDeleting] = useState<QqData>()
-  const playlists = useUserPlaylists(tab === "playlists")
+  const { accountId } = useQqAccount(tab === "playlists")
+  const playlists = useQqUserPlaylists(accountId, tab === "playlists")
   const albums = useInfiniteQuery({
     queryKey: ["qq", "private", "albums"], enabled: tab === "albums", retry: false, initialPageParam: 0,
     queryFn: ({ signal, pageParam }) => qqRequest("user/albums", { offset: pageParam, limit: 50 }, signal),
@@ -129,7 +130,7 @@ function Collection() {
     {tab === "playlists" ? <CatalogState pending={playlists.isPending} fallback={<LoadingStatus label="正在加载歌单" />} error={playlists.error} retry={playlists.refetch}>
       <CatalogGrid kind="playlist" entries={qqEntries("playlist", playlists.data)} href={(entry) => {
         const isOwned = owned.some((item) => field(item.tid, item.id) === String(entry.id))
-        return `${qqDetailPath("playlist", entry.id)}${isOwned ? `&${new URLSearchParams({ owned: "1", title: entry.name })}` : ""}`
+        return qqLibraryPlaylistHref(entry, isOwned)
       }} />
       {owned.length > 0 && <section className="flex flex-col gap-2" aria-label="管理自建歌单">
         <h2 className="text-lg font-semibold">管理自建歌单</h2>
@@ -160,7 +161,16 @@ function Collection() {
   </>
 }
 
-function isOwnedPlaylist(item: QqData) {
+export function qqLibraryPlaylistHref({ id, name }: { id: string | number; name: string }, owned: boolean) {
+  const href = qqDetailPath("playlist", id)
+  return owned ? `${href}&${new URLSearchParams({ owned: "1", title: name })}` : href
+}
+
+export function isQqLikedSongsPlaylist(item: QqData) {
+  return item.isFavorite !== true && Number(item.dirid ?? item.dirId ?? item.dir_id) === 201
+}
+
+export function isOwnedPlaylist(item: QqData) {
   const directory = Number(item.dirid ?? item.dirId ?? item.dir_id)
   return item.isFavorite !== true && (item.dirType === 0 || item.dirType === undefined) && Number.isInteger(directory) && directory > 0 && directory < 200
 }
@@ -209,7 +219,7 @@ export function QqTrackActions({ track, liked = false, removeFrom }: { track: Pl
   const account = useQqAccount(open)
   const openLogin = useQqLogin()
   const write = useQqWrite()
-  const playlists = useUserPlaylists(open && account.signedIn)
+  const playlists = useQqUserPlaylists(account.accountId, open)
   const like = useQqSongLike(track, open && account.signedIn, liked)
   const busy = write.isPending || like.isPending
   const id = track.qqSongId

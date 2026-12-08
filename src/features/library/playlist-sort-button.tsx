@@ -10,24 +10,22 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import type { PlayerTrack } from "@/features/player/engine/player"
 import { useLibrary } from "./library-context"
 
-export function PlaylistSortButton({ tracks, playlistId, onSave }: {
-  tracks: PlayerTrack[]; playlistId: string; onSave?: (tracks: PlayerTrack[]) => void | Promise<void>
+export function PlaylistSortButton({ tracks, playlistId }: {
+  tracks: PlayerTrack[]
+  playlistId: string
 }) {
   const { profile, mode, showNotice, getActiveAccount } = useLibrary()
   const queryClient = useQueryClient()
   const [ordered, setOrdered] = useState<PlayerTrack[] | null>(null)
   const mutation = useMutation({
     mutationFn: async (sequence: PlayerTrack[]) => {
-      if (onSave) await onSave(sequence)
-      else {
-        const account = getActiveAccount()
-        if (!account) throw new Error("请重新登录后再修改歌单")
-        await axios.post("/song/order/update", new URLSearchParams({
-          pid: playlistId, ids: JSON.stringify(sequence.map(({ id }) => Number(id))),
-        }), { params: { cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" } })
-        queryClient.setQueryData(["library", profile?.id, mode, "likedTracks", playlistId], sequence)
-        await queryClient.invalidateQueries({ queryKey: ["playlist", playlistId] })
-      }
+      const account = getActiveAccount()
+      if (!account) throw new Error("请重新登录后再修改歌单")
+      await axios.post("/song/order/update", new URLSearchParams({
+        pid: playlistId, ids: JSON.stringify(sequence.map(({ id }) => Number(id))),
+      }), { params: { cookie: account.cookie, timestamp: Date.now() }, netease: { checkCode: "library" } })
+      queryClient.setQueryData(["library", profile?.id, mode, "likedTracks", playlistId], sequence)
+      await queryClient.invalidateQueries({ queryKey: ["playlist", playlistId] })
       setOrdered(null)
       showNotice("已保存排序", "success")
     },

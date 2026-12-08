@@ -1,17 +1,15 @@
 import { appName, pageTitles } from "@/lib/page-titles"
-import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Cloud, Compass, Heart, History, House, ListMusic, Menu, Monitor, Moon, MoreHorizontal, Music, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Star, Sun, X } from "lucide-react"
+import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, AudioLines, CalendarDays, Cloud, Compass, Heart, History, House, ListMusic, Menu, Monitor, Moon, Music, PanelLeftClose, PanelLeftOpen, Radio, Settings2, Star, Sun, Trophy, Users, Video, X } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
-import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar"
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar"
+import { discoverSectionTitles } from "@/features/catalog/catalog-routes"
 import { HeartbeatModeButton } from "@/features/library/heartbeat-mode-button"
-import { LocalPlaylistSidebar } from "@/features/library/local-playlist-controls"
 import { AccountControl, CreatePlaylistButton } from "@/features/library/library-controls"
 import { useLibrary } from "@/features/library/library-context"
 import { useLibraryCollection } from "@/features/library/library-queries"
@@ -21,6 +19,8 @@ import { useStreamingEnabled } from "@/features/streaming/servers"
 import { QqAccountControl } from "@/features/qq/qq-account"
 import { MusicPlatformSwitch, QqNavigation, QqSearchBox } from "@/features/qq/qq-navigation"
 import { isQqPath, settingsRoot, wyyHref } from "@/lib/music-platform"
+import { cn } from "@/lib/utils"
+import { SidebarNavigationGroup, SidebarNavigationLink, SidebarPlaylistArtwork, sidebarSections } from "./sidebar-navigation"
 import { SiteSearch } from "./site-search"
 import { usePageScroll } from "./use-page-scroll"
 import "./shell.css"
@@ -30,7 +30,6 @@ type NavItem = { label: string; path: string; icon: LucideIcon; preference?: Sid
 function NavigationLink({ item, children }: { item: NavItem; children?: ReactNode }) {
   const pathname = usePathname()
   const search = useSearchParams().toString()
-  const { isMobile, state, setOpenMobile } = useSidebar()
   const target = new URL(item.path, "https://music.local")
   const activePath = pathname.replace(/^\/(?:qq|wyy)(?=\/|$)/, "") || "/"
   const href = item.path === "/settings" ? settingsRoot(pathname) : wyyHref(item.path, pathname)
@@ -41,16 +40,9 @@ function NavigationLink({ item, children }: { item: NavItem; children?: ReactNod
       : activePath === item.path || (item.path !== "/" && activePath.startsWith(`${item.path}/`))
   const Icon = item.icon
 
-  return (
-    <SidebarMenuButton
-      render={<Link href={href} aria-label={item.label} aria-current={isActive ? "page" : undefined} onClick={() => setOpenMobile(false)} />}
-      isActive={isActive}
-      tooltip={!isMobile && state === "collapsed" ? item.label : undefined}
-    >
-      {children ?? <Icon aria-hidden="true" />}
-      <span>{item.label}</span>
-    </SidebarMenuButton>
-  )
+  return <SidebarNavigationLink href={href} label={item.label} active={isActive}>
+    {children ?? <Icon aria-hidden="true" />}
+  </SidebarNavigationLink>
 }
 
 function Navigation() {
@@ -58,14 +50,20 @@ function Navigation() {
   const library = useLibrary()
   const streamingEnabled = useStreamingEnabled()
   const playlists = useLibraryCollection("playlists")
-  const { isMobile, state, setOpenMobile } = useSidebar()
+  const { isMobile, state } = useSidebar()
   const collapsed = !isMobile && state === "collapsed"
-  const primary: NavItem[] = [
+  const discovery: NavItem[] = [
     { label: pageTitles.home, path: "/", icon: House },
-    { label: pageTitles.dailySongs, path: "/daily-songs", icon: CalendarDays, enabled: library.canManageLibrary },
-    { label: pageTitles.discover, path: "/discover", icon: Compass, preference: "discover" },
-    { label: pageTitles.personalFm, path: "/personal-fm", icon: Radio, preference: "personal-fm", enabled: Boolean(library.profile) },
     { label: pageTitles.radio, path: "/radio-hot", icon: AudioLines, preference: "radio-hot" },
+    { label: discoverSectionTitles.playlists, path: "/discover/playlists", icon: Compass, preference: "discover" },
+    { label: discoverSectionTitles.toplists, path: "/discover/toplists", icon: Trophy, preference: "discover" },
+    { label: discoverSectionTitles.new, path: "/discover/new", icon: Music, preference: "discover" },
+    { label: discoverSectionTitles.artists, path: "/discover/artists", icon: Users, preference: "discover" },
+    { label: discoverSectionTitles.mvs, path: "/discover/mvs", icon: Video, preference: "discover" },
+  ]
+  const recommendations: NavItem[] = [
+    { label: pageTitles.dailySongs, path: "/daily-songs", icon: CalendarDays, enabled: library.canManageLibrary },
+    { label: pageTitles.personalFm, path: "/personal-fm", icon: Radio, preference: "personal-fm", enabled: Boolean(library.profile) },
   ]
   const collection: NavItem[] = [
     { label: pageTitles.likedSongs, path: "/like-songs", icon: Heart },
@@ -93,56 +91,29 @@ function Navigation() {
   const likedPlaylists = playlists.data?.filter((item) => !item.ownerId || String(item.ownerId) !== String(profileId)) ?? []
 
   function playlistLinks(label: string, key: SidebarItem, items: typeof userPlaylists) {
-    const userGroup = key === "user-playlists"
-    const localMode = userGroup && preferences.playlistMode === "local"
     if (collapsed || preferences.sidebarHidden.includes(key)) return null
+    const actions = key === "user-playlists" && library.canManageLibrary && <CreatePlaylistButton compact />
     return (
-      <SidebarGroup>
-        <div className="flex items-center justify-between gap-2">
-          <SidebarGroupLabel>{localMode ? "本地歌单" : label}</SidebarGroupLabel>
-          {userGroup && <div className="flex items-center gap-1">
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button size="icon-xs" variant="ghost" aria-label="切换歌单来源" title="切换歌单来源" />}><MoreHorizontal /></DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuRadioGroup value={preferences.playlistMode} onValueChange={(value) => updatePreferences({ playlistMode: value === "local" ? "local" : "online" })}>
-                  <DropdownMenuRadioItem value="online" closeOnClick>在线歌单</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="local" closeOnClick>本地歌单</DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {!localMode && library.canManageLibrary && <CreatePlaylistButton compact />}
-          </div>}
-        </div>
-        <SidebarGroupContent>
-          <SidebarMenu>
-            {localMode ? <LocalPlaylistSidebar onNavigate={() => setOpenMobile(false)} /> : items.map((item) => (
-              <SidebarMenuItem key={item.id}>
-                <NavigationLink item={{ label: item.name, path: `/playlist?${new URLSearchParams({ id: item.id })}`, icon: ListMusic }}>
-                  {preferences.menuShowCover && item.image ? (
-                    <Avatar size="sm"><AvatarImage src={item.image} alt="" loading="lazy" /><AvatarFallback><ListMusic aria-hidden="true" /></AvatarFallback></Avatar>
-                  ) : <ListMusic aria-hidden="true" />}
-                </NavigationLink>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
+      <SidebarNavigationGroup label={label} actions={actions}>
+        {items.map((item) => (
+          <SidebarMenuItem key={item.id}>
+            <NavigationLink item={{ label: item.name, path: `/playlist?${new URLSearchParams({ id: item.id })}`, icon: ListMusic }}>
+              <SidebarPlaylistArtwork cover={preferences.menuShowCover ? item.image : undefined} />
+            </NavigationLink>
+          </SidebarMenuItem>
+        ))}
+      </SidebarNavigationGroup>
     )
   }
 
+  const recommendationLinks = links(recommendations)
   return (
     <nav aria-label="音乐导航">
-      <SidebarGroup>
-        <SidebarGroupContent><SidebarMenu>{links(primary)}</SidebarMenu></SidebarGroupContent>
-      </SidebarGroup>
-      <Separator />
-      <SidebarGroup>
-        <SidebarGroupLabel>音乐库</SidebarGroupLabel>
-        <SidebarGroupContent><SidebarMenu>{links(collection)}</SidebarMenu></SidebarGroupContent>
-      </SidebarGroup>
-      {!collapsed && !(preferences.sidebarHidden.includes("user-playlists") && preferences.sidebarHidden.includes("liked-playlists")) && <Separator />}
-      {playlistLinks("创建的歌单", "user-playlists", userPlaylists)}
-      {playlistLinks("收藏的歌单", "liked-playlists", likedPlaylists)}
+      <SidebarNavigationGroup label={sidebarSections.discover}>{links(discovery)}</SidebarNavigationGroup>
+      {recommendationLinks.length > 0 && <SidebarNavigationGroup label={sidebarSections.recommendations}>{recommendationLinks}</SidebarNavigationGroup>}
+      <SidebarNavigationGroup label={sidebarSections.library}>{links(collection)}</SidebarNavigationGroup>
+      {playlistLinks(sidebarSections.createdPlaylists, "user-playlists", userPlaylists)}
+      {playlistLinks(sidebarSections.savedPlaylists, "liked-playlists", likedPlaylists)}
     </nav>
   )
 }
@@ -155,14 +126,14 @@ function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
   return (
     <>
       <SidebarHeader className="flex-row items-center">
-        <SidebarMenu className="min-w-0 flex-1">
-          <SidebarMenuItem>
-            <SidebarMenuButton tooltip={compact ? appName : undefined}
-              render={<Link href={qq ? "/qq" : wyyHref("/", pathname)} aria-label={appName} onClick={() => setOpenMobile(false)} />}>
-              <Music aria-hidden="true" /><span>{appName}</span>
-            </SidebarMenuButton>
+        <SidebarMenu className={cn("min-w-0 flex-1", !compact && "flex-row items-center")}>
+          <SidebarMenuItem className="min-w-0">
+            <div className="flex h-8 min-w-0 items-center gap-2 px-2 text-sm" title={compact ? appName : undefined}>
+              <Music aria-hidden="true" className="size-4 shrink-0" />
+              <span className={compact ? "sr-only" : "truncate"}>{appName}</span>
+            </div>
           </SidebarMenuItem>
-          <SidebarMenuItem><MusicPlatformSwitch compact={compact} /></SidebarMenuItem>
+          <SidebarMenuItem className="shrink-0"><MusicPlatformSwitch compact={compact} /></SidebarMenuItem>
         </SidebarMenu>
         {mobile && (
           <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="关闭导航" />}>
@@ -171,7 +142,6 @@ function SidebarNavigation({ mobile = false }: { mobile?: boolean }) {
         )}
       </SidebarHeader>
       <SidebarContent>{qq ? <QqNavigation /> : <Navigation />}</SidebarContent>
-      <Separator />
       <SidebarFooter aria-label="账号与设置">
         <SidebarMenu>
           <SidebarMenuItem><NavigationLink item={{ label: pageTitles.settings, path: "/settings", icon: Settings2 }} /></SidebarMenuItem>
