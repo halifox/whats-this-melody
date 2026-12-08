@@ -2,9 +2,8 @@
 
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Album, Heart, ListMusic, LogOut, RefreshCw, Settings2 } from "lucide-react"
+import { LogOut, RefreshCw } from "lucide-react"
 import Image from "next/image"
-import Link from "next/link"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -171,7 +170,6 @@ export function QqAccountControl({ sidebar, onNavigate }: { sidebar?: boolean; o
   const account = useQqAccount()
   const client = useQueryClient()
   const openLogin = useQqLogin()
-  const refresh = useRefreshQqAccount()
   const isMobile = useIsMobile()
   const [confirm, setConfirm] = useState(false)
   const logout = useMutation({
@@ -199,14 +197,6 @@ export function QqAccountControl({ sidebar, onNavigate }: { sidebar?: boolean; o
           <span className="text-muted-foreground">UID {profile.id}</span></DropdownMenuLabel></DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={onNavigate} render={<Link href="/qq/library" />}><ListMusic />我的歌单</DropdownMenuItem>
-          <DropdownMenuItem onClick={onNavigate} render={<Link href="/qq/liked" />}><Heart />我喜欢的音乐</DropdownMenuItem>
-          <DropdownMenuItem onClick={onNavigate} render={<Link href="/qq/library?tab=albums" />}><Album />收藏的专辑</DropdownMenuItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem disabled={refresh.isPending} onClick={() => refresh.mutate()}><RefreshCw />检查登录状态</DropdownMenuItem>
-          <DropdownMenuItem onClick={onNavigate} render={<Link href="/qq/account" />}><Settings2 />QQ 音乐设置</DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onClick={() => setConfirm(true)}><LogOut />退出登录</DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
@@ -225,6 +215,7 @@ export function QqAccountControl({ sidebar, onNavigate }: { sidebar?: boolean; o
 export function QqAccount() {
   const account = useQqAccount()
   const openLogin = useQqLogin()
+  const refresh = useRefreshQqAccount()
   const vip = useQuery({
     queryKey: ["qq", "private", "vip", profileOf(account.data?.profile).id], enabled: account.signedIn, retry: false,
     queryFn: ({ signal }) => qqRequest("user/vip", {}, signal),
@@ -232,7 +223,12 @@ export function QqAccount() {
   const vipLabel = { green: "绿钻会员", super: "超级会员", free: "普通账号", unknown: "会员状态未知" }[String(vip.data?.vipLevel)]
   const quality = useSyncExternalStore(subscribeQqQuality, getQqQuality, () => "128")
   return <section className="flex min-w-0 flex-col gap-4">
-    <PageHeader title="QQ 音乐账号" description={vipLabel} actions={account.signedIn && <QqAccountControl />} />
+    <PageHeader title="QQ 音乐账号" description={vipLabel} actions={account.signedIn && <>
+      <Button variant="outline" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+        <RefreshCw data-icon="inline-start" />续期登录凭证
+      </Button>
+      <QqAccountControl />
+    </>} />
     {account.isPending ? <LoadingStatus label="正在恢复账号" /> : !account.signedIn && <LoginRequired onLogin={openLogin} />}
     <Card>
       <CardHeader><CardTitle><h2>默认播放音质</h2></CardTitle></CardHeader>

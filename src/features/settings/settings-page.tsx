@@ -8,9 +8,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, RotateCcw, Trash2 } from 'lucide-react'
 import { Children, cloneElement, isValidElement, useId, useState } from 'react'
 import type { ReactNode } from 'react'
+import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
@@ -34,7 +35,7 @@ import { usePlayer } from '@/features/player/player-context'
 import { StreamingServerSettings } from '@/features/streaming/server-settings'
 import { ipAddressSchema } from '@/features/netease/protocol/ip-address'
 import { isAiEnhancedQuality } from '@/features/netease/quality'
-import { settingsRoot } from '@/lib/music-platform'
+import { isQqPath, settingsRoot } from '@/lib/music-platform'
 import { AudioEngineSettings } from './audio-engine-settings'
 import { backgroundFileError, useBackgroundMedia, writeBackgroundMedia } from './background-media'
 import { clearSettingsData } from './clear-data'
@@ -142,7 +143,13 @@ async function resetSettings() {
 function GeneralSettings() {
   const preferences = usePreferences()
   const { suspendPersistence } = usePlayer()
+  const qq = isQqPath(usePathname())
   return <>
+    {qq && <Section title="账号">
+      <Setting title="企鹅账号" description="查看会员状态、续期登录凭证和设置默认音质。">
+        <Link href="/qq/account" className={buttonVariants({ size: "sm", variant: "outline" })}>管理企鹅账号</Link>
+      </Setting>
+    </Section>}
     <Section title={settingTitle('general-search')}>
       <Toggle title={settingTitle('general-search-history')} preference="showSearchHistory" />
       <Toggle title={settingTitle('general-hot-search')} preference="showHotSearch" />

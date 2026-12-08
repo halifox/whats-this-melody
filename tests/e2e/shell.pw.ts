@@ -440,7 +440,7 @@ test('mobile footer login opens one accessible login dialog after closing naviga
   await expect(page.getByRole('contentinfo', { name: '播放器' })).toBeInViewport()
 })
 
-test('signed-in sidebar footer keeps account identity, navigation and add-account actions on mobile', async ({ page }) => {
+test('signed-in mobile footer keeps account identity and account actions', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => localStorage.setItem('music.library.active', JSON.stringify({
     mode: 'cookie', profile: { id: '1', name: '页脚账号' },
@@ -455,14 +455,10 @@ test('signed-in sidebar footer keeps account identity, navigation and add-accoun
   const account = drawer.getByLabel('账号与设置').getByRole('button', { name: '账号菜单' })
   await expect(account.getByText('页脚账号', { exact: true })).toBeVisible()
   await expect(account.locator('[data-slot="avatar"]')).toBeVisible()
+  await expect(drawer.getByRole('link', { name: '我的收藏', exact: true })).toBeVisible()
+  await expect(drawer.getByRole('link', { name: '我喜欢的音乐', exact: true })).toBeVisible()
   await account.click()
-  await expect(page.getByRole('menuitem', { name: '添加账号', exact: true })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: '退出登录', exact: true })).toBeVisible()
-  await page.getByRole('menuitem', { name: '我的歌单', exact: true }).click()
-  await expect(page).toHaveURL(/\/like\/playlists$/)
-  await expect(drawer).toHaveCount(0)
-  await page.getByRole('button', { name: '打开导航' }).click()
-  await drawer.getByRole('button', { name: '账号菜单' }).click()
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['添加账号', '退出登录'])
   await page.getByRole('menuitem', { name: '添加账号', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '添加账号', exact: true })).toBeVisible()
   await expect(drawer).toHaveCount(0)

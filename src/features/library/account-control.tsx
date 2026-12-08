@@ -2,9 +2,8 @@
 
 import { neteaseAxios as axios } from "@/features/netease/protocol/client"
 import { useState } from "react"
-import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { Album, ChevronDown, EllipsisVertical, Heart, ListMusic, LogOut, Mic2, Plus, Trash2, UserRound } from "lucide-react"
+import { ChevronDown, EllipsisVertical, LogOut, Plus, Trash2, UserRound } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Spinner } from "@/components/ui/spinner"
@@ -51,19 +50,7 @@ export function AccountControl({ sidebar = false, onNavigate }: { sidebar?: bool
     }).then(({ data }) => data),
     enabled: menuOpen && Boolean(profile) && !isRestoring, staleTime: 300_000,
   })
-  const subscriptions = useQuery({
-    queryKey: ["library", profile?.id, mode, "profile-counts"],
-    queryFn: ({ signal }) => axios.get<{
-      code: number; createdPlaylistCount?: number; subPlaylistCount?: number; albumCount?: number; artistCount?: number
-    }>("/user/subcount", {
-      params: { timestamp: Date.now() }, signal, netease: { checkCode: "library" },
-    }).then(({ data }) => data),
-    enabled: menuOpen && Boolean(profile) && mode !== "uid" && !isRestoring, staleTime: 60_000,
-  })
-  const count = subscriptions.data
   const level = profileQuery.data?.level ?? profile?.level
-  const playlistCount = count?.createdPlaylistCount === undefined && count?.subPlaylistCount === undefined
-    ? undefined : (count.createdPlaylistCount ?? 0) + (count.subPlaylistCount ?? 0)
   const loginLabel = isRestoring ? "正在恢复账号…" : "登录"
   const trigger = sidebar
     ? <SidebarMenuButton size={profile ? "lg" : "default"} className="group-data-[collapsible=icon]:justify-center" aria-label={profile ? "账号菜单" : loginLabel} tooltip={profile ? profile.name : loginLabel} />
@@ -98,21 +85,6 @@ export function AccountControl({ sidebar = false, onNavigate }: { sidebar?: bool
               </span>}
               {mode === "uid" && <span className="text-muted-foreground">UID 登录，可浏览公开歌单</span>}
             </DropdownMenuLabel>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem onClick={onNavigate} render={<Link href="/wyy/like/playlists" />}>
-              <ListMusic />我的歌单{playlistCount != null && <span className="ml-auto text-muted-foreground">{playlistCount}</span>}
-            </DropdownMenuItem>
-            {mode !== "uid" && <>
-              <DropdownMenuItem onClick={onNavigate} render={<Link href="/wyy/like-songs" />}><Heart />我喜欢的音乐</DropdownMenuItem>
-              <DropdownMenuItem onClick={onNavigate} render={<Link href="/wyy/like/albums" />}>
-                <Album />收藏的专辑{count?.albumCount != null && <span className="ml-auto text-muted-foreground">{count.albumCount}</span>}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onNavigate} render={<Link href="/wyy/like/artists" />}>
-                <Mic2 />收藏的歌手{count?.artistCount != null && <span className="ml-auto text-muted-foreground">{count.artistCount}</span>}
-              </DropdownMenuItem>
-            </>}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           {mode !== "uid" && <SavedAccountMenu currentId={profile.id} />}
