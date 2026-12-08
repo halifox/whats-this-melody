@@ -1,3 +1,5 @@
+export const lastMusicPlatformCookie = "music-platform"
+
 export function isQqPath(pathname: string) {
   return pathname === "/qq" || pathname.startsWith("/qq/")
 }

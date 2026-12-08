@@ -1,7 +1,9 @@
+import { usePathname } from 'next/navigation'
 import { useEffect, useEffectEvent, useLayoutEffect } from 'react'
 import { usePlayer } from '@/features/player/player-context'
 import { reportClearDataResult } from '@/features/settings/clear-data'
 import { usePreferences } from '@/features/settings/preferences'
+import { isQqPath, lastMusicPlatformCookie } from '@/lib/music-platform'
 
 type Action = 'toggle' | 'previous' | 'next' | 'seekBack' | 'seekForward' | 'volumeUp' | 'volumeDown' | 'player' | 'queue' | 'close' | 'search'
 
@@ -25,6 +27,14 @@ export function shortcutAction(event: KeyboardEvent): Action | undefined {
 export function BrowserEffects() {
   const { theme, fontFamily } = usePreferences()
   const player = usePlayer()
+  const pathname = usePathname()
+
+  useLayoutEffect(() => {
+    const platform = isQqPath(pathname) ? 'qq' : /^\/wyy(?:\/|$)/.test(pathname) ? 'wyy' : null
+    if (!platform) return
+    const secure = window.location.protocol === 'https:' ? '; Secure' : ''
+    document.cookie = `${lastMusicPlatformCookie}=${platform}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
+  }, [pathname])
 
   useEffect(() => {
     // The toast provider subscribes to its manager in a parent effect.

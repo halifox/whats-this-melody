@@ -3,8 +3,27 @@ import { mountNeteaseFixture } from './netease-fixture'
 
 test.beforeEach(async ({ page }) => { await mountNeteaseFixture(page) })
 
+test('the root remembers the last visited platform and defaults to cloud', async ({ page }) => {
+  const firstVisit = await page.request.get('/', { maxRedirects: 0 })
+  expect(firstVisit.status()).toBe(307)
+  expect(firstVisit.headers().location).toBe('/wyy')
+  expect(firstVisit.headers()['cache-control']).toContain('no-store')
+
+  await page.goto('/qq/queue')
+  const penguin = page.getByRole('button', { name: '切换音乐平台（当前：企鹅）' })
+  await expect(penguin).toBeVisible()
+  await page.goto('/')
+  await expect(page).toHaveURL('/qq')
+
+  await penguin.click()
+  await page.getByRole('menuitem', { name: '云朵', exact: true }).click()
+  await expect(page.getByRole('button', { name: '切换音乐平台（当前：云朵）' })).toBeVisible()
+  await page.goto('/')
+  await expect(page).toHaveURL('/wyy')
+})
+
 test('unprefixed application paths return 404 without a redirect', async ({ request }) => {
-  for (const path of ['/', '/history', '/settings', '/search/songs?keyword=fixture', '/now-playing', '/500']) {
+  for (const path of ['/history', '/settings', '/search/songs?keyword=fixture', '/now-playing', '/500']) {
     const response = await request.get(path, { maxRedirects: 0 })
     expect(response.status(), path).toBe(404)
     expect(response.headers().location, path).toBeUndefined()
