@@ -2,7 +2,7 @@ import { createContext, useContext } from "react"
 
 export interface PersonalFmControls {
   refresh: () => void
-  trash: () => void
+  trash?: () => void
   busy: boolean
   error: Error | null
 }

@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { mountNeteaseFixture } from './netease-fixture'
 
-const guestNavigation = ['为我推荐', '播客电台', '歌单广场', '排行榜', '最新音乐', '歌手', 'MV', '我喜欢的音乐', '我的收藏', '最近播放']
+const guestNavigation = [
+  '为我推荐', '歌单广场', '排行榜', '最新音乐', '歌手', 'MV',
+  '每日推荐', '私人漫游', '我喜欢的音乐', '我的收藏', '我的云盘', '最近播放', '播客电台',
+]
 
 test.beforeEach(async ({ page }) => {
   await mountNeteaseFixture(page)
@@ -11,6 +14,8 @@ test('search, navigation, and theme preference survive normal application transi
   await page.goto('/')
   const navigation = page.getByRole('navigation', { name: '音乐导航' })
   await expect(navigation.getByRole('link')).toHaveText(guestNavigation)
+  const podcasts = navigation.locator(':scope > [aria-label="音乐库"] + [aria-label="播客"]')
+  await expect(podcasts.getByRole('link', { name: '播客电台', exact: true })).toBeVisible()
   await expect(page.getByText('这是什么旋律', { exact: true })).toBeVisible()
   await expect(page).toHaveTitle('为我推荐 | 这是什么旋律')
   await expect(navigation.getByRole('link', { name: '为我推荐', exact: true })).toHaveAttribute('aria-current', 'page')
@@ -50,6 +55,31 @@ test('search, navigation, and theme preference survive normal application transi
   await expect(page).toHaveTitle('最近播放 | 这是什么旋律')
 })
 
+test('guests can open account-dependent pages from the sidebar and reach the login dialog', async ({ page }) => {
+  await page.goto('/wyy')
+  const navigation = page.getByRole('navigation', { name: '音乐导航' })
+  const main = page.locator('#main-content')
+  const prompt = main.locator('[data-login-required]')
+  for (const [name, path, destination = path] of [
+    ['每日推荐', '/wyy/daily-songs'],
+    ['私人漫游', '/wyy/personal-fm'],
+    ['我喜欢的音乐', '/wyy/like-songs'],
+    ['我的云盘', '/wyy/cloud'],
+    ['我的收藏', '/wyy/like', '/like/playlists'],
+  ]) {
+    const link = navigation.getByRole('link', { name, exact: true })
+    await expect(link).toHaveAttribute('href', path)
+    await link.click()
+    await expect(page).toHaveURL(destination)
+    await expect(link).toHaveAttribute('aria-current', 'page')
+    await expect(main.getByRole('heading', { name, exact: true })).toBeVisible()
+    await expect(prompt).toHaveAttribute('data-slot', 'card')
+    await expect(prompt.getByText('登录后即可查看', { exact: true })).toBeVisible()
+  }
+  await prompt.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '登录网易云音乐' })).toBeVisible()
+})
+
 test('sleep timer survives navigation and reload and can be cancelled', async ({ page }) => {
   await page.goto('/')
   const legacyDeadline = Date.now() + 300_000
@@ -81,7 +111,10 @@ test('mobile navigation reaches settings and dismisses the drawer', async ({ pag
   const trigger = page.getByRole('button', { name: '打开导航' })
   await trigger.click()
   const drawer = page.getByRole('dialog')
-  await expect(drawer.getByRole('navigation', { name: '音乐导航' }).getByRole('link')).toHaveText(guestNavigation)
+  const navigation = drawer.getByRole('navigation', { name: '音乐导航' })
+  await expect(navigation.getByRole('link')).toHaveText(guestNavigation)
+  const podcasts = navigation.locator(':scope > [aria-label="音乐库"] + [aria-label="播客"]')
+  await expect(podcasts.getByRole('link', { name: '播客电台', exact: true })).toBeVisible()
   await expect(drawer.getByRole('link', { name: '设置', exact: true })).toHaveCount(1)
   await expect(drawer.getByLabel('账号与设置').getByRole('button', { name: '登录', exact: true })).toBeVisible()
   await expect(drawer.getByRole('link', { name: '正在播放', exact: true })).toHaveCount(0)
@@ -516,7 +549,7 @@ for (const width of [390, 1440]) {
 
     const artist = content.getByRole('region', { name: '歌手推荐', exact: true }).getByRole('listitem').first()
     const coverSize = (element: Element) => [element.clientWidth, element.clientHeight]
-    const playlistCoverSize = await firstCard.locator('[data-slot="card-content"] > div').evaluate(coverSize)
+    const playlistCoverSize = await firstCard.locator('[data-slot="card-content"] > .aspect-square').evaluate(coverSize)
     expect(await artist.locator('[data-slot="avatar"]').evaluate(coverSize)).toEqual(playlistCoverSize)
 
     await playlists.getByRole('button', { name: '展开专属歌单' }).click()

@@ -19,7 +19,9 @@ import { InputGroup, InputGroupInput, InputGroupAddon, InputGroupButton } from '
 import { Kbd } from '@/components/ui/kbd'
 import { toast } from '@/components/ui/toast'
 import { usePreferences } from '@/features/settings/preferences'
+import { QqError, field as qqField, qqRequest, rows } from '@/features/qq/qq-api'
 import { neteaseAxios as axios } from '@/lib/browser-http'
+import { isQqPath, wyyHref } from '@/lib/music-platform'
 import { localJsonStorage, onLocalStorageChange } from '@/lib/local-storage'
 
 const historyKey = 'music.search-history'
@@ -65,7 +67,8 @@ export function SiteSearch() {
   const search = useSearchParams().toString()
   const router = useRouter()
   const [committedKeyword] = useQueryState('keyword', keywordParser)
-  const searchPath = pathname.replace(/^\/wyy(?=\/)/, '')
+  const qq = isQqPath(pathname)
+  const searchPath = pathname.replace(/^\/(?:qq|wyy)(?=\/)/, '')
   const keyword = searchPath.startsWith('/search') ? committedKeyword : ''
   const syncKey = preferences.searchInputBehavior === 'sync' ? `${pathname}?${search}` : null
   const [focused, setFocused] = useState(false)
@@ -92,11 +95,11 @@ export function SiteSearch() {
   const defaultSearch = useQuery({
     queryKey: ['search-default', preferences.realIP, preferences.useRealIP],
     queryFn: ({ signal }) => axios.get<{ data?: { showKeyword?: string; realkeyword?: string } }>('/search/default', { signal }).then(({ data }) => data),
-    enabled: preferences.enableSearchKeyword,
+    enabled: !qq && preferences.enableSearchKeyword,
     staleTime: 60_000,
     retry: false,
   })
-  const defaultKeyword = preferences.enableSearchKeyword ? defaultSearch.data?.data : undefined
+  const defaultKeyword = !qq && preferences.enableSearchKeyword ? defaultSearch.data?.data : undefined
   const typed = input.trim()
 
   useEffect(() => { void useSearchHistory.persist.rehydrate() }, [])
@@ -107,22 +110,41 @@ export function SiteSearch() {
   }, [typed])
 
   const hot = useQuery({
-    queryKey: ['search-hot', preferences.realIP, preferences.useRealIP],
-    queryFn: ({ signal }) => axios.get<{ data?: HotTerm[] }>('/search/hot/detail', { signal }).then(({ data }) => data),
+    queryKey: ['search-hot', qq, preferences.realIP, preferences.useRealIP],
+    queryFn: async ({ signal }) => {
+      if (!qq) return axios.get<{ data?: HotTerm[] }>('/search/hot/detail', { signal }).then(({ data }) => data.data ?? [])
+      try {
+        const result = await qqRequest('search/hot', {}, signal)
+        return rows(result.hotkeys).map((item): HotTerm => ({ searchWord: qqField(item.keyword), content: qqField(item.description) || undefined }))
+      } catch (error) {
+        if (error instanceof QqError && error.status === 422) return []
+        throw error
+      }
+    },
     enabled: focused && !typed && preferences.showHotSearch,
     staleTime: 15 * 60 * 1000,
   })
   const suggestions = useQuery({
-    queryKey: ['search-suggestions', preferences.realIP, preferences.useRealIP, debounced],
-    queryFn: ({ signal }) => axios.get<{ result?: { allMatch?: { keyword: string }[] } }>(
-      '/search/suggest',
-      { params: { keywords: debounced, type: 'mobile' }, signal },
-    ).then(({ data }) => data),
+    queryKey: ['search-suggestions', qq, preferences.realIP, preferences.useRealIP, debounced],
+    queryFn: async ({ signal }) => {
+      if (!qq) return axios.get<{ result?: { allMatch?: { keyword: string }[] } }>(
+        '/search/suggest',
+        { params: { keywords: debounced, type: 'mobile' }, signal },
+      ).then(({ data }) => data.result?.allMatch ?? [])
+      try {
+        const result = await qqRequest('search/suggest', { keyword: debounced.slice(0, 60) }, signal)
+        return Array.isArray(result.suggestions) ? result.suggestions.flatMap((keyword) =>
+          typeof keyword === 'string' && keyword ? [{ keyword }] : []) : []
+      } catch (error) {
+        if (error instanceof QqError && error.status === 422) return []
+        throw error
+      }
+    },
     enabled: focused && Boolean(debounced) && preferences.enableSearchKeyword,
   })
-  const suggestionTerms = preferences.enableSearchKeyword && typed === debounced ? suggestions.data?.result?.allMatch?.slice(0, 8) ?? [] : []
-  const hotTerms = preferences.showHotSearch && Array.isArray(hot.data?.data)
-    ? hot.data.data.filter(({ searchWord }) => searchWord?.trim())
+  const suggestionTerms = preferences.enableSearchKeyword && typed === debounced ? suggestions.data?.slice(0, 8) ?? [] : []
+  const hotTerms = preferences.showHotSearch && Array.isArray(hot.data)
+    ? hot.data.filter(({ searchWord }) => searchWord?.trim())
     : []
   const groups: SearchGroup[] = []
   if (typed && suggestionTerms.length) {
@@ -141,13 +163,13 @@ export function SiteSearch() {
   }
 
   function submitSearch(value: string) {
-    const term = value.trim() || defaultKeyword?.realkeyword?.trim()
+    const term = (qq ? value.trim().slice(0, 60) : value.trim()) || defaultKeyword?.realkeyword?.trim()
     if (!term) return
     remember(term)
     setFocused(false)
     field.current?.blur()
     setInput(preferences.searchInputBehavior === 'clear' ? '' : term)
-    router.push(serializeSearch(pathname.startsWith('/wyy') ? '/wyy/search/songs' : '/search/songs', { keyword: term }))
+    router.push(serializeSearch(qq ? '/qq/search/songs' : wyyHref('/search/songs', pathname), { keyword: term }))
   }
 
   async function pasteClipboard(searchNow: boolean) {
@@ -198,7 +220,7 @@ export function SiteSearch() {
           setDismissed(false)
         }}>
         <Autocomplete.InputGroup render={<InputGroup />}>
-        <Autocomplete.Input render={<InputGroupInput />} ref={field} aria-label="搜索音乐" autoComplete="off" spellCheck={false}
+        <Autocomplete.Input render={<InputGroupInput />} ref={field} aria-label={qq ? "搜索 QQ 音乐" : "搜索音乐"} autoComplete="off" spellCheck={false}
           onContextMenu={(event) => {
             event.preventDefault()
             clipboardTrigger.current?.focus()
@@ -206,7 +228,7 @@ export function SiteSearch() {
             setDismissed(true)
             setClipboardMenu(true)
           }}
-          placeholder={defaultKeyword?.showKeyword || '搜索歌曲、歌手或播客'} data-shell-search
+          placeholder={defaultKeyword?.showKeyword || (qq ? '搜索歌曲、歌手或歌单' : '搜索歌曲、歌手或播客')} data-shell-search
           onKeyDown={(event) => {
             // The typeable popup keeps option navigation on the input; its separate action needs a Tab entry.
             if (event.key === 'Tab' && !event.shiftKey && !input && !dismissed && historyAction.current) {

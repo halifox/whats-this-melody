@@ -2,7 +2,7 @@
 
 import { PageHeader } from "@/features/shell/page-header"
 import { parseAsString, useQueryStates, parseAsStringLiteral } from "nuqs"
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
@@ -30,7 +30,7 @@ interface VideoCreator {
   userName?: string
 }
 
-interface VideoMetadata {
+export interface VideoMetadata {
   name?: string
   title?: string
   cover?: string
@@ -47,7 +47,7 @@ interface VideoMetadata {
   commentCount?: number
   shareCount?: number
   artistName?: string
-  artists?: { id: number; name: string }[]
+  artists?: { id: number | string; name: string }[]
   creator?: VideoCreator | VideoCreator[]
   videoGroup?: { id?: number; name: string }[]
   tags?: ({ name: string } | string)[]
@@ -63,7 +63,15 @@ interface VideoStats {
   shareCount?: number
 }
 
-function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv"; autoplay: boolean }) {
+export interface VideoSource {
+  provider: string
+  loadMetadata: (signal: AbortSignal) => Promise<VideoMetadata>
+  loadUrl: (signal: AbortSignal) => Promise<string | readonly string[]>
+  artistHref: (id: string | number) => string
+  actions: (title: string) => ReactNode
+}
+
+export function VideoDetail({ id, type, autoplay, source }: { id: string; type: "video" | "mv"; autoplay: boolean; source?: VideoSource }) {
   const player = usePlayer()
   const ref = useRef<HTMLVideoElement>(null)
   const restore = useRef({ position: 0, play: autoplay })
@@ -83,8 +91,9 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
   const [selected, setSelected] = useState<number>()
   const [failedUrl, setFailedUrl] = useState<string>()
   const detail = useQuery({
-    queryKey: ["video", type, id],
+    queryKey: ["video", type, id, source?.provider],
     queryFn: async ({ signal }) => {
+      if (source) return source.loadMetadata(signal)
       const { data: result } = await axios.get<{ data?: VideoMetadata }>(
         "/" + type + "/detail",
         { params: type === "mv" ? { mvid: id } : { id }, signal },
@@ -94,7 +103,8 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
     },
   })
   const stats = useQuery({
-    queryKey: ["video-stats", type, id],
+    queryKey: ["video-stats", type, id, source?.provider],
+    enabled: !source,
     queryFn: async ({ signal }) => {
       const { data } = await axios.get<VideoStats & { data?: VideoStats }>("/" + type + "/detail/info", {
         params: type === "mv" ? { mvid: id } : { vid: id },
@@ -115,10 +125,11 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
     ? selected
     : resolutions.find((item) => item <= 720) ?? resolutions.at(-1)
   const stream = useQuery({
-    queryKey: ["video-stream", type, id, resolution],
+    queryKey: ["video-stream", type, id, resolution, source?.provider],
     placeholderData: keepPreviousData,
     enabled: !!metadata,
     queryFn: async ({ signal }) => {
+      if (source) return source.loadUrl(signal)
       const { data: response } = await axios.get<VideoUrlResponse>(
         "/" + type + "/url",
         { params: { id, r: resolution, resolution: type === "video" ? resolution : undefined }, signal },
@@ -128,7 +139,8 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
       return url
     },
   })
-  const currentUrl = stream.data || retainedUrl
+  const currentSource = stream.data || retainedUrl
+  const currentUrl = typeof currentSource === "string" ? currentSource : currentSource?.[0]
   const name = metadata?.name || metadata?.title || (type === "mv" ? "MV" : "视频")
   const commentsType = type === "mv" ? 1 : 5
   const commentCount = stats.data?.commentCount ?? metadata?.commentCount
@@ -143,7 +155,8 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
     .map((tag) => typeof tag === "string" ? tag : tag?.name).filter(Boolean))]
   const creator = Array.isArray(metadata?.creator) ? metadata.creator[0] : metadata?.creator
   const date = metadata?.publishTime || metadata?.updateTime || metadata?.createTime
-  const streamError = stream.error && currentUrl ? new Error(`${resolution}p 清晰度加载失败，已保留当前画面。${stream.error.message}`) : stream.error
+  const streamName = resolution ? `${resolution}p 清晰度` : "视频"
+  const streamError = stream.error && currentUrl ? new Error(`${streamName}加载失败，已保留当前画面。${stream.error.message}`) : stream.error
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6">
       {!metadata && !detail.isPending && <PageHeader title={name} />}
@@ -152,17 +165,19 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
         <CardHeader>
           <PageHeader title={metadata ? name : <SkeletonLine className="w-40 sm:w-64" />} description={metadata ? <>
             {metadata.artists?.length
-              ? metadata.artists.map((artist) => <Link key={artist.id} className="hover:text-foreground hover:underline" href={`/artist?id=${artist.id}`}>{artist.name}</Link>)
+              ? metadata.artists.map((artist) => <Link key={artist.id} className="hover:text-foreground hover:underline"
+                href={source ? source.artistHref(artist.id) : `/artist?id=${artist.id}`}>{artist.name}</Link>)
               : (metadata.artistName || creator?.nickname || creator?.name || creator?.userName)}
             {date && <time>{typeof date === "number" ? new Date(date).toLocaleDateString("zh-CN") : date}</time>}
             {numbers.map(([value, label]) => typeof value === "number" && <span key={label}>{value.toLocaleString("zh-CN")} {label}</span>)}
           </> : <SkeletonLine className="w-32" />} />
-          <CardAction>{metadata ? <ResourceActions kind={type} id={id} name={name} /> : <Skeleton className="h-8 w-24" />}</CardAction>
+          <CardAction>{metadata ? (source ? source.actions(name) : <ResourceActions kind={type} id={id} name={name} />) : <Skeleton className="h-8 w-24" />}</CardAction>
         </CardHeader>
         <CardContent className="grid min-w-0 grid-cols-1 gap-3" aria-label="视频播放" aria-busy={detail.isPending || stream.isFetching}>
           <div className="relative aspect-video max-h-[70vh] overflow-hidden rounded-lg bg-muted">
             {currentUrl && <video key={currentUrl} ref={attachVideo} controls playsInline className="block size-full"
-              aria-label={name} src={currentUrl} poster={coverVisible ? secureMediaUrl(metadata?.cover || metadata?.coverUrl) : undefined}
+              aria-label={name} src={typeof currentSource === "string" ? currentUrl : undefined}
+              poster={coverVisible ? secureMediaUrl(metadata?.cover || metadata?.coverUrl) : undefined}
               onPlay={() => player.pause()}
               onError={() => setFailedUrl(currentUrl)}
               onLoadedMetadata={(event) => {
@@ -171,12 +186,12 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
                 if (restore.current.play) void video.play().catch(() => undefined)
                 restore.current = { position: 0, play: false }
               }}
-            />}
+            >{typeof currentSource !== "string" && currentSource?.map((url) => <source key={url} src={url} type="video/mp4" />)}</video>}
             {!currentUrl && (detail.isPending || stream.isPending
               ? <div role="status" aria-label="正在加载视频" className="size-full"><Skeleton className="size-full" /></div>
               : <div className="grid size-full place-items-center p-3"><MediaStatus error={streamError} retry={() => { void stream.refetch() }} /></div>)}
             {currentUrl && stream.isFetching && <p role="status" className="pointer-events-none absolute start-2 top-2 rounded-md bg-background px-2 py-1 text-sm">
-              正在加载 {resolution}p 清晰度，暂时保留当前画面
+              正在加载 {streamName}，暂时保留当前画面
             </p>}
             {currentUrl && streamError && <div className="absolute inset-x-2 top-2">
               <MediaStatus error={streamError} retry={() => { void stream.refetch() }} />
@@ -191,7 +206,7 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
               }}>重新加载</Button></AlertAction>
             </Alert>}
           </div>
-          <div role="group" aria-label="视频操作" className="flex min-w-0 flex-wrap items-center gap-2">
+          <div role="group" aria-label="视频操作" className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
             {resolution && resolutions.length > 1 && (
               <FieldGroup className="w-24">
                 <Field>
@@ -212,9 +227,9 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
                 </Field>
               </FieldGroup>
             )}
-            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/comment?${new URLSearchParams({ id, type: String(commentsType) })}`}>
+            {!source && <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/comment?${new URLSearchParams({ id, type: String(commentsType) })}`}>
               <MessageCircle data-icon="inline-start" />全部评论
-            </Link>
+            </Link>}
           </div>
           <MediaStatus error={stats.error} retry={() => { void stats.refetch() }} />
           {(metadata?.description || metadata?.desc) && <p className="whitespace-pre-wrap text-sm text-muted-foreground [overflow-wrap:anywhere]">{metadata.description || metadata.desc}</p>}
@@ -223,9 +238,9 @@ function VideoDetail({ id, type, autoplay }: { id: string; type: "video" | "mv";
           ))}</div>}
         </CardContent>
       </Card>}
-      <div hidden={detail.isPending || stats.isPending}>
+      {!source && <div hidden={detail.isPending || stats.isPending}>
         <CommentPanel id={id} type={commentsType} video showAvatars={coverVisible} />
-      </div>
+      </div>}
     </div>
   )
 }

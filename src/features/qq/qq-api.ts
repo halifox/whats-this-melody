@@ -62,7 +62,10 @@ export function qqTrack(item: QqData): PlayerTrack | undefined {
   const albumName = field(album.name, album.title, song.albumname)
   const duration = Number(song.interval ?? song.duration)
   const numericId = Number(song.id ?? song.songid ?? song.songId)
-  const mediaId = field(record(song.file).media_mid, song.media_mid)
+  const file = record(song.file)
+  const mediaId = field(file.media_mid, song.media_mid)
+  const qualityId = Number(file.size_flac) > 0 ? "flac" : Number(file.size_320mp3) > 0 ? "320" : Number(file.size_128mp3) > 0 ? "128" : undefined
+  const quality = qqQualities.find(({ id }) => id === qualityId)?.label
   return {
     id, title, source: "qq",
     artists: rows(song.singer ?? song.singers ?? song.artists).map((artist) => ({
@@ -72,6 +75,8 @@ export function qqTrack(item: QqData): PlayerTrack | undefined {
     album: albumName ? { id: albumId || undefined, name: albumName } : undefined,
     cover: mediaUrl(field(song.cover, song.coverUrl, album.pic, album.picUrl)) ?? image("T002", albumId),
     duration: duration > 0 ? duration : undefined,
+    catalogQuality: quality,
+    catalogNonAiQuality: quality,
     mvId: field(record(song.mv).vid, song.vid, song.vid_id) || undefined,
     qqSongId: Number.isSafeInteger(numericId) && numericId > 0 ? numericId : undefined,
     qqMediaId: /^[a-z0-9]{14}$/i.test(mediaId) ? mediaId : undefined,
@@ -98,7 +103,7 @@ export function qqEntry(kind: CatalogKind, item: QqData): (CatalogEntry & { id: 
     id, name,
     picUrl: mediaUrl(cover) ?? (kind === "artist" ? image("T001", id) : kind === "album" ? image("T002", id) : undefined),
     description: field(item.desc, item.description, item.intro) || undefined,
-    artistName: field(item.singerName, item.singer_name, item.singername, creator.nick, creator.name)
+    artistName: field(item.singerName, item.singer_name, item.singername, creator.nick, creator.nickname, creator.name)
       || rows(item.singer ?? item.singers).map((singer) => field(singer.name)).filter(Boolean).join(" / ") || undefined,
     trackCount: Number(item.songNum ?? item.songCount ?? item.song_cnt ?? item.songnum ?? item.song_num ?? item.trackCount ?? item.totalNum) || undefined,
   }

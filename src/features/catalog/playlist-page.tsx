@@ -9,7 +9,6 @@ import { useLibrary } from "@/features/library/library-context"
 import { changePlaylistTracks } from "@/features/library/library-mutations"
 import { PlaylistSortButton } from "@/features/library/playlist-sort-button"
 import type { PlayerTrack } from "@/features/player/engine/player"
-import { useCoverVisible, usePreferences } from "@/features/settings/preferences"
 import { neteaseAxios as axios } from "@/lib/browser-http"
 import { toNeteaseTrack } from "@/lib/netease"
 import { getNeteaseCookie } from "@/lib/netease-session"
@@ -17,11 +16,8 @@ import { CatalogState, CatalogTracks } from "./catalog-content"
 import { catalogCover } from "./catalog-model"
 import { fetchPlaylistTracks, type PlaylistDetail } from "./playlist-queries"
 import { ResourceActions } from "./resource-actions"
-import { EnqueuePlaylistButton, ResourceHeader, ResourceHeaderSkeleton, ResourceSongSections, ResourceTags } from "./resource-header"
-
-function formattedDate(timestamp?: number) {
-  return timestamp ? new Date(timestamp).toLocaleDateString("zh-CN") : undefined
-}
+import { ResourceSongSections, ResourceTags } from "./resource-header"
+import { PlaylistDetailHeader, PlaylistDetailHeaderSkeleton } from "./playlist-detail-header"
 
 export function PlaylistPage() {
   const [id] = useQueryState("id", parseAsString)
@@ -32,8 +28,6 @@ export function PlaylistPage() {
 function PlaylistDetails({ id }: { id: string }) {
   const { profile, mode, canManageLibrary, isRestoring } = useLibrary()
   const cookie = mode === "uid" ? "" : getNeteaseCookie()
-  const { playlistPageElements } = usePreferences()
-  const showCover = useCoverVisible("list")
   const queryClient = useQueryClient()
   const playlist = useQuery({
     queryKey: ["playlist", id, "details", profile?.id, mode],
@@ -54,7 +48,6 @@ function PlaylistDetails({ id }: { id: string }) {
   })
   const tracks = (songs.data ?? []).map((song) => ({ ...toNeteaseTrack(song), playlistId: id }))
   const owner = info?.creator?.userId ?? info?.userId
-  const date = formattedDate(info?.updateTime || info?.createTime)
   const canEdit = canManageLibrary && owner != null && String(owner) === profile?.id
   const isPrivate = info?.privacy === 10
   const songList = <CatalogState pending={songs.isPending} fallback={<CatalogTracks loading playAllInHeader filterable />} error={songs.error} retry={songs.refetch}>
@@ -73,7 +66,7 @@ function PlaylistDetails({ id }: { id: string }) {
       {!info && !playlist.isPending && <PageHeader title="歌单" />}
       <CatalogState pending={playlist.isPending} error={info ? undefined : playlist.error} empty={!info}
         retry={playlist.refetch} fallback={<>
-          <ResourceHeaderSkeleton label="歌单" showCover={showCover} description={playlistPageElements.description} actions={4} />
+          <PlaylistDetailHeaderSkeleton />
           <ResourceSongSections id={id} type={2} loading>
             <CatalogTracks loading playAllInHeader filterable />
           </ResourceSongSections>
@@ -82,20 +75,16 @@ function PlaylistDetails({ id }: { id: string }) {
           <AlertDescription>{playlist.error.message}</AlertDescription>
           <AlertAction><Button variant="outline" size="sm" onClick={() => void playlist.refetch()}>重试</Button></AlertAction>
         </Alert>}
-        {info && <ResourceHeader
+        {info && <PlaylistDetailHeader
           name={info.name}
           cover={catalogCover(info)}
-          showCover={showCover}
-          description={playlistPageElements.description ? info.description : undefined}
-          details={<>
-            {playlistPageElements.creator && info.creator?.nickname && <span>{info.creator.nickname}</span>}
-            {playlistPageElements.time && date && <time>{date}</time>}
-            <span>{info.trackCount ?? tracks.length} 首</span>
-            {playlistPageElements.tags && info.tags && <ResourceTags tags={info.tags} />}
-          </>}
+          creator={info.creator?.nickname}
+          updatedAt={info.updateTime || info.createTime}
+          description={info.description}
+          trackCount={info.trackCount}
+          tags={info.tags && <ResourceTags tags={info.tags} />}
           tracks={tracks}
           actions={<>
-            <EnqueuePlaylistButton tracks={tracks} />
             <PlaylistLibraryActions playlistId={id} ownerId={owner == null ? undefined : String(owner)} subscribed={info.subscribed}
               name={info.name} description={info.description} tags={info.tags} privacy={info.privacy} />
             {canEdit && tracks.length > 1 && <PlaylistSortButton playlistId={id} tracks={tracks} />}

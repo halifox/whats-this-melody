@@ -44,11 +44,11 @@ type SearchResponse = {
 const limit = 50
 const tabs = Object.fromEntries(Object.entries(searchTypes).map(([key, { label }]) => [key, label]))
 
-type RelatedMatch = { entry: CatalogEntry; kind: "artist" | "album"; description: string }
+export type RelatedMatch = { entry: CatalogEntry; kind: "artist" | "album"; description: string; href?: string }
 
 function RelatedCatalogItem({ match }: { match?: RelatedMatch }) {
   const cover = match && catalogCover(match.entry)
-  return <Item variant="muted" size="sm" render={match ? <Link href={catalogHref(match.kind, match.entry.id)} /> : undefined}>
+  return <Item variant="muted" size="sm" render={match ? <Link href={match.href ?? catalogHref(match.kind, match.entry.id)} /> : undefined}>
     <ItemMedia>
       {!match ? <Skeleton className="size-8 rounded-sm" />
         : match.kind === "artist" ? <ArtistAvatar url={cover} className="rounded-sm" />
@@ -62,6 +62,21 @@ function RelatedCatalogItem({ match }: { match?: RelatedMatch }) {
     </ItemContent>
     <ItemActions>{match ? <ChevronRightIcon aria-hidden /> : <Skeleton className="size-4" />}</ItemActions>
   </Item>
+}
+
+export function RelatedCatalogResults({ pending, matches }: { pending: boolean; matches: RelatedMatch[] }) {
+  if (!pending && !matches.length) return null
+  return <aside aria-busy={pending || undefined}>
+    <Card size="sm">
+      <CardHeader><CardTitle><h2>相关歌手与专辑</h2></CardTitle></CardHeader>
+      <CardContent>
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+          {pending && [0, 1, 2, 3].map((index) => <li key={index} aria-hidden="true"><RelatedCatalogItem /></li>)}
+          {matches.map((match) => <li key={`${match.kind}-${match.entry.id}`} className="min-w-0"><RelatedCatalogItem match={match} /></li>)}
+        </ul>
+      </CardContent>
+    </Card>
+  </aside>
 }
 
 export function SearchPage({ section = "songs" }: { section?: Category }) {
@@ -130,21 +145,7 @@ export function SearchPage({ section = "songs" }: { section?: Category }) {
             <LoadMore more={results.hasNextPage} busy={results.isFetchingNextPage} failed={results.isFetchNextPageError} load={results.fetchNextPage} />
           </CatalogState>
         </div>
-        {(relatedPending || related.length > 0) && (
-          <aside aria-busy={relatedPending || undefined}>
-            <Card size="sm">
-              <CardHeader><CardTitle><h2>相关歌手与专辑</h2></CardTitle></CardHeader>
-              <CardContent>
-                <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
-                  {relatedPending && [0, 1, 2, 3].map((index) => <li key={index} aria-hidden="true"><RelatedCatalogItem /></li>)}
-                  {related.map((match) => <li key={`${match.kind}-${match.entry.id}`} className="min-w-0">
-                    <RelatedCatalogItem match={match} />
-                  </li>)}
-                </ul>
-              </CardContent>
-            </Card>
-          </aside>
-        )}
+        <RelatedCatalogResults pending={relatedPending} matches={related} />
       </div>
     </section>
   )

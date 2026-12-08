@@ -7,11 +7,24 @@ import { useSearchParams } from "next/navigation"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { LoadingStatus } from "@/components/ui/loading-status"
 import { CatalogGrid, CatalogState, CatalogTracks, type CatalogKind } from "@/features/catalog/catalog-content"
+import { LoadMore } from "@/features/catalog/catalog-pagination"
 import { PageHeader } from "@/features/shell/page-header"
 import { CatalogNavigation } from "@/features/shell/catalog-navigation"
 import { field, qqDetailPath, qqEntries, qqEntry, qqRequest, qqTracks, record, rows } from "./qq-api"
 import { QqAccount } from "./qq-account"
-import { QqCloud, QqLibrary, QqOwnedPlaylist, QqPrivateTracks, QqSubscription, QqTrackActions } from "./qq-library"
+import { QqCloud, QqLibrary, QqPrivateTracks, QqSubscription, QqTrackActions } from "./qq-library"
+import { PlaylistDetailHeader } from "@/features/catalog/playlist-detail-header"
+import { ResourceActions } from "@/features/catalog/resource-actions"
+import { EnqueuePlaylistButton, ResourceHeader, ResourceHeaderSkeleton, ResourceSongSections } from "@/features/catalog/resource-header"
+import { VideoDetail } from "@/features/media/video"
+import { useCoverVisible } from "@/features/settings/preferences"
+import { RelatedCatalogResults, type RelatedMatch } from "@/features/catalog/search-page"
+import { pageTitles } from "@/lib/page-titles"
+import { cn } from "@/lib/utils"
+import { QqArtists, QqHome, QqMvs, QqNewMusic, QqPlaylists, QqToplists } from "./qq-discovery"
+import { QqComments } from "./qq-comments"
+import { QqPlaylistPage } from "./qq-playlist-page"
+import { QqFmPage } from "./qq-fm"
 
 type Params = Parameters<typeof qqRequest>[1]
 type CollectionKind = CatalogKind | "songs" | "toplist"
@@ -32,7 +45,7 @@ function QqResults({ kind, items, pending }: { kind: CollectionKind; items: unkn
     const tracks = qqTracks(items)
     return <CatalogState empty={!pending && !tracks.length}>
       <CatalogTracks loading={pending} tracks={tracks} filterable={tracks.length > 15}
-        trackActions={(track) => <QqTrackActions track={track} />} />
+        trackActions={(track, onPlay) => <QqTrackActions track={track} onPlay={onPlay} />} />
     </CatalogState>
   }
   const cardKind = kind === "toplist" ? "playlist" : kind
@@ -40,30 +53,6 @@ function QqResults({ kind, items, pending }: { kind: CollectionKind; items: unkn
   return <CatalogState empty={!pending && !entries.length}>
     <CatalogGrid kind={cardKind} entries={entries} loadingCount={pending ? 6 : 0} href={(item) => qqDetailPath(kind, item.id)} />
   </CatalogState>
-}
-
-function Shelf({ title, href, path, dataKey, kind, params }: {
-  title: string; href?: string; path: string; dataKey: string; kind: CollectionKind; params?: Params
-}) {
-  const query = useQqData(path, params)
-  return <section aria-label={title} className="flex flex-col gap-3">
-    <div className="flex items-center justify-between gap-2">
-      <h2 className="text-xl font-semibold">{title}</h2>
-      {href && <Link className={buttonVariants({ size: "sm", variant: "ghost" })} href={href}>查看全部</Link>}
-    </div>
-    <CatalogState error={query.error} retry={query.refetch}>
-      <QqResults kind={kind} items={query.data?.[dataKey]} pending={query.isPending} />
-    </CatalogState>
-  </section>
-}
-
-function QqHall() {
-  return <div className="flex flex-col gap-8">
-    <PageHeader title="QQ 音乐馆" />
-    <Shelf title="推荐歌单" href="/qq/playlists" path="recommend/playlists" dataKey="playlists" kind="playlist" params={{ limit: 6 }} />
-    <Shelf title="新碟上架" href="/qq/new" path="recommend/new-albums" dataKey="albums" kind="album" params={{ limit: 6 }} />
-    <Shelf title="精选 MV" href="/qq/mvs" path="mv/list" dataKey="mvs" kind="video" params={{ limit: 6 }} />
-  </div>
 }
 
 function QqSearch({ section }: { section: keyof typeof searchSections }) {
@@ -75,18 +64,38 @@ function QqSearch({ section }: { section: keyof typeof searchSections }) {
     queryFn: ({ signal, pageParam }) => qqRequest("search", { keyword, type, page: pageParam, limit: 20 }, signal),
     getNextPageParam: (last, _pages, page) => last.more === true && rows(last.items).length ? page + 1 : undefined,
   })
+  const related = useQuery({
+    queryKey: ["qq", "related-search", keyword], enabled: Boolean(keyword) && section === "songs", retry: false,
+    queryFn: async ({ signal }): Promise<RelatedMatch[]> => {
+      const kinds = [["singer", "artist", "歌手"], ["album", "album", "专辑"]] as const
+      const results = await Promise.allSettled(kinds.map(([type]) => qqRequest("search", { keyword, type, page: 1, limit: 2 }, signal)))
+      return results.flatMap((result, index) => {
+        if (result.status !== "fulfilled") return []
+        const [, kind, description] = kinds[index]
+        return qqEntries(kind, result.value.items).slice(0, 2).map((entry) => ({
+          entry, kind, description, href: qqDetailPath(kind, entry.id),
+        }))
+      })
+    },
+  })
   const params = new URLSearchParams(keyword ? { keyword } : {})
   const hotWords = rows(hot.data?.items ?? hot.data?.hotkeys ?? hot.data?.keywords)
     .map((entry) => field(entry.keyword, entry.searchWord, entry.query, entry.name)).filter(Boolean)
-  return <div className="flex flex-col gap-4">
-    <PageHeader title={keyword ? `搜索「${keyword}」` : "搜索 QQ 音乐"} />
+  const total = search.data?.pages[0]?.total
+  return <div className="flex flex-col gap-5">
+    <PageHeader title={keyword ? `搜索「${keyword}」` : "搜索 QQ 音乐"} description={keyword &&
+      <span className="min-h-5">{typeof total === "number" && `共 ${total.toLocaleString()} 个结果`}</span>} />
     {keyword ? <>
       <CatalogNavigation root="/qq/search" tabs={searchSections} active={section} query={params} />
-      <CatalogState error={search.data ? undefined : search.error} retry={search.refetch}>
-        <QqResults kind={kind} items={search.data?.pages.flatMap((result) => rows(result.items))} pending={search.isPending} />
-      </CatalogState>
-      <More available={search.hasNextPage} busy={search.isFetchingNextPage} load={search.fetchNextPage} />
-      {search.data && search.isFetchNextPageError && <p role="alert">未能加载下一页，可以重试。</p>}
+      <div className={cn("grid items-start gap-5", section === "songs" && "xl:grid-cols-[minmax(0,1fr)_16rem]")}>
+        <div className="flex min-w-0 flex-col gap-4">
+          <CatalogState error={search.data ? undefined : search.error} retry={search.refetch}>
+            <QqResults kind={kind} items={search.data?.pages.flatMap((result) => rows(result.items))} pending={search.isPending} />
+            <LoadMore more={search.hasNextPage} busy={search.isFetchingNextPage} failed={search.isFetchNextPageError} load={search.fetchNextPage} />
+          </CatalogState>
+        </div>
+        {section === "songs" && <RelatedCatalogResults pending={related.isPending} matches={related.data ?? []} />}
+      </div>
     </> : <CatalogState pending={hot.isPending} fallback={<LoadingStatus label="正在加载热搜" />} error={hot.error} retry={hot.refetch} empty={!hotWords.length}>
       <div className="flex flex-wrap gap-2">{[...new Set(hotWords)].map((word) =>
         <Link className={buttonVariants({ variant: "outline" })} key={word} href={`/qq/search/songs?${new URLSearchParams({ keyword: word })}`}>{word}</Link>
@@ -119,48 +128,6 @@ function PagedResults({ path, params, dataKey, kind, paging = "offset" }: {
   </>
 }
 
-function QqPlaylists() {
-  const categories = useQqData("recommend/categories")
-  const params = useSearchParams()
-  const selection = params.get("category") ?? ""
-  const filters = [{ id: "", name: "推荐" }, ...rows(categories.data?.groups).flatMap((group) => rows(group.categories)).flatMap((category) => {
-    const id = field(category.id)
-    const name = field(category.name)
-    return id && name ? [{ id, name }] : []
-  })]
-  return <div className="flex flex-col gap-4">
-    <PageHeader title="分类歌单" />
-    <CatalogState pending={categories.isPending} fallback={<LoadingStatus label="正在加载歌单分类" />} error={categories.error} retry={categories.refetch}>
-      <nav className="flex flex-wrap gap-2" aria-label="歌单分类">
-        {filters.map(({ id, name }) => {
-          const query = new URLSearchParams(params.toString())
-          if (id) query.set("category", id)
-          else query.delete("category")
-          return <Link className={buttonVariants({ variant: selection === id ? "secondary" : "outline" })}
-            key={id} href={query.size ? `/qq/playlists?${query}` : "/qq/playlists"} scroll={false}
-            aria-current={selection === id ? "true" : undefined}>{name}</Link>
-        })}
-      </nav>
-    </CatalogState>
-    {selection ? <PagedResults path="recommend/category-playlists" params={{ id: selection }} dataKey="playlists" kind="playlist" paging="page" />
-      : <Shelf title="推荐歌单" path="recommend/playlists" dataKey="playlists" kind="playlist" />}
-  </div>
-}
-
-function QqToplists() {
-  const query = useQqData("recommend/toplists")
-  const groups = rows(query.data?.groups)
-  return <div className="flex flex-col gap-6">
-    <PageHeader title="排行榜" />
-    <CatalogState pending={query.isPending} fallback={<LoadingStatus label="正在加载排行榜" />} error={query.error} retry={query.refetch} empty={!groups.length}>
-      {groups.map((group) => <section key={field(group.id)} className="flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">{field(group.name)}</h2>
-        <QqResults kind="toplist" items={group.toplists} />
-      </section>)}
-    </CatalogState>
-  </div>
-}
-
 function Resource({ title, description, children, actions }: {
   title: string; description?: string; children: ReactNode; actions?: ReactNode
 }) {
@@ -170,15 +137,20 @@ function Resource({ title, description, children, actions }: {
   </div>
 }
 
-function QqDetail({ kind, id }: { kind: "playlist" | "album" | "artist" | "toplist" | "mv"; id: string }) {
+function QqDetail({ kind, id }: { kind: "album" | "artist" | "toplist"; id: string }) {
   const request: Record<typeof kind, [string, Params]> = {
-    playlist: [`getSongListDetail/${encodeURIComponent(id)}`, { disstid: id }],
-    album: ["getAlbumInfo", { albummid: id }], artist: ["singer/detail", { mid: id }],
-    toplist: ["recommend/toplist", { id, limit: 1 }], mv: ["mv/detail", { vid: id }],
+    album: ["getAlbumInfo", { albummid: id }],
+    artist: ["singer/detail", { mid: id }],
+    toplist: ["recommend/toplist", { id, limit: 100 }],
   }
   const [path, params] = request[kind]
-  const query = useQqData(path, params)
-  const video = useQqData("mv/url", { vid: id }, kind === "mv")
+  const query = useQqData(path, params, kind !== "toplist")
+  const ranking = useInfiniteQuery({
+    queryKey: ["qq", "ranking", id], enabled: kind === "toplist", initialPageParam: 0, retry: false,
+    queryFn: ({ signal, pageParam }) => qqRequest("recommend/toplist", { id, offset: pageParam, limit: 100 }, signal),
+    getNextPageParam: (last, _pages, offset) => last.more === true && rows(last.songs).length ? offset + rows(last.songs).length : undefined,
+  })
+  const showCover = useCoverVisible(kind === "artist" ? "artistDetail" : "list")
   const view = useSearchParams()
   const tab = view.get("tab")
   const artistTab = tab === "albums" || tab === "mvs" ? tab : "songs"
@@ -193,16 +165,40 @@ function QqDetail({ kind, id }: { kind: "playlist" | "album" | "artist" | "topli
     getNextPageParam: (last, _pages, offset) => last.more && last.items.length ? offset + last.items.length : undefined,
   })
   const response = record(query.data?.response)
-  const playlist = rows(response.cdlist)[0] ?? {}
   const album = record(response.data)
-  const entry = kind === "playlist" ? playlist : kind === "album" ? album : record(query.data?.[{ artist: "singer", toplist: "toplist", mv: "mv" }[kind]])
-  const meta = qqEntry(kind === "toplist" ? "playlist" : kind === "mv" ? "video" : kind, { id, ...entry })
-  return <CatalogState pending={query.isPending} fallback={<LoadingStatus label="正在加载详情" />} error={query.error} retry={query.refetch}>
-    <Resource title={meta?.name || field(entry.title, entry.name, entry.dissname) || "QQ 音乐详情"} description={field(entry.desc, entry.description, entry.intro) || undefined}
-      actions={kind === "playlist" || kind === "album" ? <QqSubscription kind={kind} id={id} /> : undefined}>
-      {kind === "playlist" && <QqResults kind="songs" items={playlist.songlist} />}
-      {kind === "album" && <QqResults kind="songs" items={album.list} />}
-      {kind === "toplist" && <PagedResults path="recommend/toplist" params={{ id }} dataKey="songs" kind="songs" />}
+  const entry = kind === "album" ? album : record(kind === "artist" ? query.data?.singer : ranking.data?.pages[0]?.toplist)
+  const meta = qqEntry(kind === "toplist" ? "playlist" : kind, { ...entry, id })
+  const title = meta?.name || field(entry.title, entry.name) || ({ album: "专辑", artist: "歌手", toplist: "排行榜" }[kind])
+  const description = field(entry.desc, entry.description, entry.intro).replace(/<br\s*\/?>/gi, "\n")
+  const albumCommentId = field(album.id, album.albumId, album.albumid)
+  const songs = qqTracks(kind === "album" ? album.list : ranking.data?.pages.flatMap((page) => rows(page.songs)))
+  const count = field(entry.trackCount, entry.songCount, entry.total)
+  const actions = <ResourceActions id={id} name={title} />
+  const detail = kind === "toplist" ? ranking : query
+
+  return <div className="flex min-w-0 flex-col gap-5">
+    <CatalogState pending={detail.isPending} fallback={<ResourceHeaderSkeleton label={title} showCover={showCover} description actions={kind === "artist" ? 1 : 4} />}
+      error={detail.data ? undefined : detail.error} retry={detail.refetch} empty={!meta}>
+      {kind === "toplist" ? <PlaylistDetailHeader name={title} cover={meta?.picUrl} description={description}
+        tracks={songs} trackCount={count ? Number(count) : undefined} actions={actions} />
+        : <ResourceHeader name={title} cover={meta?.picUrl} showCover={showCover} artist={kind === "artist"} description={description}
+          details={<>
+            {meta?.artistName && <span>{meta.artistName}</span>}
+            {field(album.aDate, album.publishDate, album.publishTime) && <time>{field(album.aDate, album.publishDate, album.publishTime)}</time>}
+            {kind === "album" && <span>{songs.length} 首</span>}
+          </>}
+          tracks={kind === "album" ? songs : undefined}
+          actions={<>{kind === "album" && <><EnqueuePlaylistButton tracks={songs} /><QqSubscription kind="album" id={id} /></>}{actions}</>}
+        />}
+      {kind === "album" && (/^[1-9]\d*$/.test(albumCommentId)
+        ? <ResourceSongSections id={id} type={3} root="/qq/album" comments={<QqComments id={albumCommentId} kind="album" />}>
+          <CatalogTracks tracks={songs} filterable playAllInHeader trackActions={(track, onPlay) => <QqTrackActions track={track} onPlay={onPlay} />} />
+        </ResourceSongSections>
+        : <CatalogTracks tracks={songs} filterable playAllInHeader trackActions={(track, onPlay) => <QqTrackActions track={track} onPlay={onPlay} />} />)}
+      {kind === "toplist" && <>
+        <CatalogTracks tracks={songs} filterable playAllInHeader trackActions={(track, onPlay) => <QqTrackActions track={track} onPlay={onPlay} />} />
+        <LoadMore more={ranking.hasNextPage} busy={ranking.isFetchingNextPage} failed={ranking.isFetchNextPageError} load={ranking.fetchNextPage} />
+      </>}
       {kind === "artist" && <>
         <CatalogNavigation root="/qq/artist" tabs={artistSections} active={artistTab} label="歌手内容"
           query={new URLSearchParams(view.toString())} queryTab={{ name: "tab", defaultValue: "songs" }} />
@@ -214,21 +210,39 @@ function QqDetail({ kind, id }: { kind: "playlist" | "album" | "artist" | "topli
           {artistAlbums.data && artistAlbums.isFetchNextPageError && <p role="alert">未能加载下一页，可以重试。</p>}
         </> : <PagedResults path={`singer/${artistTab}`} params={{ mid: id }} dataKey={artistTab} kind={artistTab === "songs" ? "songs" : "video"} />}
       </>}
-      {kind === "mv" && <CatalogState pending={video.isPending} fallback={<LoadingStatus label="正在加载 MV" />} error={video.error} retry={video.refetch}>
-        <QqVideo files={video.data?.files} title={meta?.name} />
-      </CatalogState>}
-    </Resource>
-  </CatalogState>
+    </CatalogState>
+  </div>
 }
 
-function QqVideo({ files, title }: { files: unknown; title?: string }) {
-  const sources = rows(files).flatMap((file) => Array.isArray(file.urls) ? file.urls : [])
-    .filter((url): url is string => typeof url === "string" && /^https?:\/\//.test(url))
-  return <CatalogState empty={!sources.length}>
-    <video aria-label={title ?? "音乐视频"} className="aspect-video w-full rounded-md bg-black" controls playsInline preload="metadata">
-      {sources.map((url) => <source key={url} src={url.replace(/^http:/, "https:")} type="video/mp4" />)}
-    </video>
-  </CatalogState>
+function QqMvDetail({ id }: { id: string }) {
+  return <VideoDetail id={id} type="mv" autoplay={false} source={{
+    provider: "qq",
+    artistHref: (id) => qqDetailPath("artist", id),
+    actions: (name) => <ResourceActions id={id} name={name} />,
+    loadMetadata: async (signal) => {
+      const mv = record((await qqRequest("mv/detail", { vid: id }, signal)).mv)
+      const info = qqEntry("video", { ...mv, id })
+      if (!info) throw new Error("未找到 MV 详情")
+      return {
+        name: info.name, cover: info.picUrl, description: info.description,
+        publishTime: typeof mv.publishTime === "number" && mv.publishTime > 0 ? mv.publishTime * 1000 : undefined,
+        playCount: typeof mv.playCount === "number" ? mv.playCount : undefined,
+        artists: rows(mv.singers).flatMap((singer) => {
+          const id = field(singer.mid, singer.singerMid)
+          const name = field(singer.name, singer.singerName)
+          return id && name ? [{ id, name }] : []
+        }),
+        artistName: info.artistName,
+      }
+    },
+    loadUrl: async (signal) => {
+      const { files } = await qqRequest("mv/url", { vid: id }, signal)
+      const urls = rows(files).flatMap((file) => Array.isArray(file.urls) ? file.urls : [])
+        .filter((url): url is string => typeof url === "string" && /^https?:\/\//i.test(url))
+      if (!urls.length) throw new Error("没有可用的视频播放地址")
+      return [...new Set(urls.map((url) => url.replace(/^http:/i, "https:")))]
+    },
+  }} />
 }
 
 function QqSong({ id }: { id: string }) {
@@ -237,40 +251,18 @@ function QqSong({ id }: { id: string }) {
   const info = record(section.track_info)
   const tracks = qqTracks([info])
   const track = tracks[0]
-  return <CatalogState pending={song.isPending} fallback={<LoadingStatus label="正在加载歌曲" />} error={song.error} retry={song.refetch} empty={!track}>
-    {track && <Resource title={track.title} description={track.artists.map(({ name }) => name).join(" · ")}>
-      <QqResults kind="songs" items={[info]} />
-      {track.qqSongId && <QqComments id={track.qqSongId} />}
-    </Resource>}
-  </CatalogState>
-}
-
-function QqComments({ id }: { id: number }) {
-  const comments = useInfiniteQuery({
-    queryKey: ["qq", "comment", id], initialPageParam: { page: 0, cursor: "" }, retry: false,
-    queryFn: ({ signal, pageParam }) => qqRequest("comment/list", { id, ...pageParam }, signal),
-    getNextPageParam: (last, _pages, previous) => {
-      const cursor = field(last.nextCursor)
-      return cursor && cursor !== previous.cursor && record(last.data).morecomment !== 0
-        ? { page: previous.page + 1, cursor } : undefined
-    },
-  })
-  const items = comments.data?.pages.flatMap((page, index) => {
-    const data = record(page.data)
-    const latest = rows(record(data.comment).commentlist)
-    return index === 0 ? [...rows(record(data.hot_comment).commentlist), ...latest] : latest
-  }) ?? []
-  const unique = [...new Map(items.map((item, index) => [field(item.rootcommentid, item.commentid) || String(index), item]))]
-  return <section className="flex flex-col gap-3" aria-label="歌曲评论">
-    <h2 className="text-lg font-semibold">歌曲评论</h2>
-    <CatalogState pending={comments.isPending} fallback={<LoadingStatus label="正在加载评论" />}
-      error={comments.error && !comments.data && !("status" in comments.error && comments.error.status === 422) ? comments.error : undefined}
-      empty={!unique.length} retry={comments.refetch}>
-      <ul className="divide-y">{unique.map(([key, item]) => <li key={key} className="flex flex-col gap-1 py-3">
-        <p className="text-sm font-medium">{field(item.nick, item.rootcommentnick)}</p>
-        <p className="wrap-anywhere whitespace-pre-wrap text-sm">{field(item.rootcommentcontent)}</p>
-      </li>)}</ul>
-      <More available={comments.hasNextPage} busy={comments.isFetchingNextPage} load={comments.fetchNextPage} />
+  return <section className="flex min-w-0 flex-col gap-5">
+    <CatalogState pending={song.isPending} fallback={<ResourceHeaderSkeleton label="歌曲" actions={3} />}
+      error={song.error} retry={song.refetch} empty={!track}>
+      {track && <>
+        <ResourceHeader name={track.title} cover={track.cover} tracks={tracks}
+          details={track.artists.map(({ name, id }, index) => id
+            ? <Link key={id} className="hover:underline" href={qqDetailPath("artist", id)}>{name}</Link>
+            : <span key={index}>{name}</span>)}
+          actions={<><EnqueuePlaylistButton tracks={tracks} /><ResourceActions id={track.id} name={track.title} /></>} />
+        <CatalogTracks tracks={tracks} playAllInHeader trackActions={(track, onPlay) => <QqTrackActions track={track} onPlay={onPlay} />} />
+        {track.qqSongId && <QqComments id={track.qqSongId} />}
+      </>}
     </CatalogState>
   </section>
 }
@@ -278,27 +270,26 @@ function QqComments({ id }: { id: number }) {
 export function QqPage({ section }: { section: string }) {
   const params = useSearchParams()
   const id = params.get("id")?.trim()
-  if (section === "playlist" && id && params.get("owned") === "1") return <QqOwnedPlaylist id={id} title={params.get("title") ?? undefined} />
   if (section === "search" || section.startsWith("search/")) return <QqSearch section={(section.split("/")[1] ?? "songs") as keyof typeof searchSections} />
   switch (section) {
-    case "": return <QqHall />
+    case "": return <QqHome />
     case "playlists": return <QqPlaylists />
     case "toplists": return <QqToplists />
-    case "new": return <Resource title="新歌新碟">
-      <Shelf title="新歌速递" path="recommend/new-songs" dataKey="songs" kind="songs" />
-      <Shelf title="新碟上架" path="recommend/new-albums" dataKey="albums" kind="album" />
-    </Resource>
-    case "artists": return <Resource title="歌手"><PagedResults path="singer/list" dataKey="singers" kind="artist" /></Resource>
+    case "new": return <QqNewMusic />
+    case "artists": return <QqArtists />
     case "cloud": return <QqCloud />
-    case "song": return id ? <QqSong id={id} /> : <Resource title="缺少歌曲编号"><Link href="/qq">返回音乐馆</Link></Resource>
-    case "mvs": return <Resource title="音乐视频"><PagedResults path="mv/list" dataKey="mvs" kind="video" /></Resource>
-    case "daily": return <QqPrivateTracks title="每日 30 首" path="user/daily-songs" />
-    case "fm": return <QqPrivateTracks title="私人 FM" path="user/personal-fm" />
-    case "liked": return <QqPrivateTracks title="我喜欢" path="user/liked-songs" />
+    case "song": return id ? <QqSong id={id} /> : <Resource title="缺少歌曲编号"><Link href="/qq">返回首页</Link></Resource>
+    case "mvs": return <QqMvs />
+    case "daily": return <QqPrivateTracks title={pageTitles.dailySongs} path="user/daily-songs" />
+    case "fm": return <QqFmPage />
+    case "liked": return <QqPrivateTracks title={pageTitles.likedSongs} path="user/liked-songs" />
     case "account": return <QqAccount />
     case "library": return <QqLibrary />
-    case "playlist": case "album": case "artist": case "toplist": case "mv":
-      return id ? <QqDetail key={`${section}:${id}`} kind={section} id={id} /> : <Resource title="缺少资源编号"><Link href="/qq">返回音乐馆</Link></Resource>
+    case "playlist": return id ? <QqPlaylistPage key={id} id={id} ownedHint={params.get("owned") === "1"} title={params.get("title") ?? undefined} />
+      : <Resource title="缺少资源编号"><Link href="/qq">返回首页</Link></Resource>
+    case "mv": return id ? <QqMvDetail key={id} id={id} /> : <Resource title="缺少资源编号"><Link href="/qq">返回首页</Link></Resource>
+    case "album": case "artist": case "toplist":
+      return id ? <QqDetail key={`${section}:${id}`} kind={section} id={id} /> : <Resource title="缺少资源编号"><Link href="/qq">返回首页</Link></Resource>
     default: return null
   }
 }

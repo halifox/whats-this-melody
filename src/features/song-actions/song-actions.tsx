@@ -35,6 +35,7 @@ export interface PlaylistActions {
 }
 
 export interface SongActionOptions extends PlaylistActions {
+  likeAction?: ReactNode
   onImportToCloud?: (track: PlayerTrack) => void | Promise<void>
   onMatchCloudTrack?: (track: PlayerTrack) => void | Promise<void>
   onDislike?: (track: PlayerTrack) => void | Promise<void>
@@ -61,7 +62,7 @@ function CloudImportMenuItem({ track }: { track: PlayerTrack }) {
 }
 
 export function SongActions({
-  track, onAddToPlaylist, onRemoveFromPlaylist, onImportToCloud, onMatchCloudTrack, onDislike,
+  track, onAddToPlaylist, onRemoveFromPlaylist, onImportToCloud, onMatchCloudTrack, onDislike, likeAction,
   contextMenu = false, onPlay,
 }: SongActionOptions & { track: PlayerTrack; contextMenu?: boolean; onPlay?: () => void }) {
   const player = usePlayer()
@@ -111,7 +112,7 @@ export function SongActions({
       visible("enqueue") && <DropdownMenuItem key="enqueue" onClick={() => { player.enqueue(track); updateFeedback("已加入播放队列") }}><ListEnd />加入播放队列</DropdownMenuItem>,
     ],
     [
-      visible("like") && song && library && <DropdownMenuItem key="like" onClick={() => { void run(() => library.toggleSongLike(track.id)) }}><Heart />{library.likedSongIds.has(track.id) ? "取消喜欢" : "喜欢歌曲"}</DropdownMenuItem>,
+      visible("like") && (likeAction ?? (song && library && <DropdownMenuItem key="like" onClick={() => { void run(() => library.toggleSongLike(track.id)) }}><Heart />{library.likedSongIds.has(track.id) ? "取消喜欢" : "喜欢歌曲"}</DropdownMenuItem>)),
       visible("addToPlaylist") && canAddToPlaylist && (
         <DropdownMenuItem key="addToPlaylist" onClick={() => {
           const origin = triggerRef.current

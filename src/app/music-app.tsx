@@ -10,6 +10,7 @@ import { PersonalFmProvider } from '@/features/media/personal-fm'
 import { usePlayerAppearance } from '@/features/now-playing/player-appearance-preferences'
 import { NeteaseScrobblePlayback } from '@/features/netease-scrobble'
 import { QqLoginProvider } from "@/features/qq/qq-account"
+import { QqFmProvider } from "@/features/qq/qq-fm"
 import { resolveQqUrl } from '@/features/qq/qq-api'
 import { PlayerProvider } from '@/features/player/player-context'
 import type { PlayerTrack } from '@/features/player/player-context'
@@ -53,7 +54,7 @@ function PlaybackApp({ children }: { children: ReactNode }) {
         <StreamingServerPlaybackGuard />
         <LastfmPlayback />
         <NeteaseScrobblePlayback />
-        <QqLoginProvider><AppShell timer={<SleepTimer />}>{children}</AppShell></QqLoginProvider>
+        <QqLoginProvider><QqFmProvider><AppShell timer={<SleepTimer />}>{children}</AppShell></QqFmProvider></QqLoginProvider>
       </PersonalFmProvider>
     </LibraryProvider>
   </PlayerProvider>

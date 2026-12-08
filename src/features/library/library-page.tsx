@@ -1,7 +1,7 @@
 'use client'
 
 import { pageTitles } from "@/lib/page-titles"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -22,6 +22,19 @@ function itemUrl(kind: LibraryKind, item: LibraryItem) {
   return `${detailPath[kind]}${kind === "artists" ? "/songs" : ""}?${params}`
 }
 
+export function PlaylistCollectionToolbar({ owned, onChange, actions }: {
+  owned: boolean; onChange: (owned: boolean) => void; actions?: ReactNode
+}) {
+  return <div className="flex flex-wrap items-center justify-between gap-2">
+    <ToggleGroup aria-label="歌单归属" variant="outline" value={[owned ? "owned" : "saved"]}
+      onValueChange={([value]) => { if (value) onChange(value === "owned") }}>
+      <ToggleGroupItem value="owned">我创建的</ToggleGroupItem>
+      <ToggleGroupItem value="saved">我收藏的</ToggleGroupItem>
+    </ToggleGroup>
+    {actions}
+  </div>
+}
+
 export function LibraryPage({ kind }: { kind: LibraryKind }) {
   const { profile, mode, canManageLibrary } = useLibrary()
   const collection = useLibraryCollection(kind)
@@ -40,14 +53,8 @@ export function LibraryPage({ kind }: { kind: LibraryKind }) {
 
   return <LibraryAccess title={pageTitles.collection} publicOnly={kind === "playlists"}>
     <CatalogNavigation root="/like" tabs={tabs} active={kind} />
-    {kind === "playlists" && <div className="flex flex-wrap items-center justify-between gap-2">
-      <ToggleGroup aria-label="歌单归属" variant="outline" value={[owned ? "owned" : "saved"]}
-        onValueChange={([value]) => { if (value) setOwned(value === "owned") }}>
-        <ToggleGroupItem value="owned">我创建的</ToggleGroupItem>
-        <ToggleGroupItem value="saved">我收藏的</ToggleGroupItem>
-      </ToggleGroup>
-      {canManageLibrary && <CreatePlaylistButton />}
-    </div>}
+    {kind === "playlists" && <PlaylistCollectionToolbar owned={owned} onChange={setOwned}
+      actions={canManageLibrary && <CreatePlaylistButton />} />}
     {collection.isFetching && !collection.isPending && <div role="status" className="sr-only">正在刷新收藏…</div>}
     {collection.error && collection.data && <Alert variant="destructive">
       <AlertDescription className="wrap-anywhere">{collection.error.message}</AlertDescription>

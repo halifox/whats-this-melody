@@ -10,6 +10,7 @@ import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle } from
 import { PlayerScrollArea } from "./player-scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { CommentPanel } from "@/features/media/comments";
+import { QqComments } from "@/features/qq/qq-comments";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -283,10 +284,11 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
   const lines = useFilteredLyrics(lyrics);
   const offset = useLyricClockOffset(current, outputLatency);
   const online = !current?.source || current.source === "netease" || current.source === "radio";
-  const commentsAvailable = online && appearance.showComments;
+  const qqCommentId = current?.source === "qq" ? current.qqSongId : undefined;
+  const commentsAvailable = (online || Boolean(qqCommentId)) && appearance.showComments;
   const commentId = current?.commentId ?? current?.id ?? "";
   const commentType = current?.commentType === 4 ? 4 : 0;
-  const commentCount = useSongCommentCount(commentId, commentType, commentsAvailable && appearance.showCommentCount);
+  const commentCount = useSongCommentCount(commentId, commentType, online && commentsAvailable && appearance.showCommentCount);
   const showComments = commentsAvailable && commentsOpen && !focus;
   const commentMode = compact || (!lines.length && !lyrics.isPending) ? "fullscreen" : appearance.commentDisplayMode;
   const showTrack = !focus && (showComments ? commentMode === "right" : !compact || mobilePage === "track");
@@ -435,7 +437,7 @@ export function NowPlaying({ onClose }: { onClose: () => void }) {
         {showComments && <section id={commentsId} aria-label="歌曲评论" data-comment-layout={commentMode}
           className={cn("min-w-0", commentMode === "fullscreen" && "lg:col-span-2", commentMode === "right" && "lg:col-start-2")}>
           <PlayerScrollArea label="评论列表" className="h-[52dvh] lg:h-[65dvh]">
-            <CommentPanel id={commentId} type={commentType} />
+            {qqCommentId ? <QqComments key={qqCommentId} id={qqCommentId} /> : <CommentPanel id={commentId} type={commentType} />}
           </PlayerScrollArea>
         </section>}
         {showLyrics && <section className={cn("min-w-0", !focus && "lg:col-start-2")} aria-label="歌词">

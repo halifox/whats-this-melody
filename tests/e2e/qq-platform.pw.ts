@@ -69,9 +69,7 @@ test("QQ search shortcut and recent playback work inside the QQ sidebar", async 
   await page.goto("/qq")
   const navigation = page.getByRole("navigation", { name: "QQ 音乐导航" })
   await expect(navigation).toBeVisible()
-  await expect(navigation.getByRole("group", { name: "创建的歌单" })).toHaveCount(0)
-  await expect(navigation.getByRole("group", { name: "收藏的歌单" })).toHaveCount(0)
-  const search = page.getByRole("searchbox", { name: "搜索 QQ 音乐" })
+  const search = page.getByRole("combobox", { name: "搜索 QQ 音乐" })
   await page.keyboard.press("/")
   await expect(search).toBeFocused()
   await search.fill("夜曲")
@@ -83,6 +81,87 @@ test("QQ search shortcut and recent playback work inside the QQ sidebar", async 
   await expect(navigation).toBeVisible()
 })
 
+for (const width of [390, 1440]) {
+  test(`QQ guests can use every sidebar entry at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mountQqProxy(page)
+    await page.goto("/qq")
+
+    const mobile = width === 390
+    const drawer = page.getByRole("dialog", { name: "音乐导航", exact: true })
+    const navigation = page.getByRole("navigation", { name: "QQ 音乐导航" })
+    const main = page.locator("#main-content")
+    const prompt = main.locator("[data-login-required]")
+    const login = page.getByRole("dialog", { name: "登录 QQ 音乐", exact: true })
+    const entries = [
+      ["为我推荐", "/qq"], ["歌单广场", "/qq/playlists"], ["排行榜", "/qq/toplists"],
+      ["最新音乐", "/qq/new"], ["歌手", "/qq/artists"], ["MV", "/qq/mvs"],
+      ["每日推荐", "/qq/daily", true], ["私人漫游", "/qq/fm", true],
+      ["我喜欢的音乐", "/qq/liked", true], ["我的收藏", "/qq/library", true],
+      ["我的云盘", "/qq/cloud", true], ["最近播放", "/qq/history"],
+    ] as const
+
+    for (const [label, path, requiresLogin] of entries) {
+      if (mobile) await page.getByRole("button", { name: "打开导航" }).click()
+      const link = navigation.getByRole("link", { name: label, exact: true })
+      await expect(link).toBeVisible()
+      await link.click()
+      await expect(page).toHaveURL(path)
+      if (path !== "/qq") await expect(main.getByRole("heading", { name: label, exact: true, level: 1 })).toBeVisible()
+      if (mobile) await expect(drawer).toHaveCount(0)
+      else await expect(link).toHaveAttribute("aria-current", "page")
+      if (requiresLogin) {
+        await expect(prompt).toHaveAttribute("data-slot", "card")
+        await expect(prompt.getByText("登录后即可查看", { exact: true })).toBeVisible()
+        await prompt.getByRole("button", { name: "登录", exact: true }).click()
+        await expect(login).toBeVisible()
+        await login.getByRole("button", { name: "关闭", exact: true }).click()
+      } else {
+        await expect(prompt).toHaveCount(0)
+      }
+    }
+
+    if (mobile) await page.getByRole("button", { name: "打开导航" }).click()
+    const created = navigation.getByRole("group", { name: "创建的歌单", exact: true })
+    const saved = navigation.getByRole("group", { name: "收藏的歌单", exact: true })
+    await expect(created).toBeVisible()
+    await expect(saved).toBeVisible()
+    await expect(created.getByRole("link")).toHaveCount(0)
+    await expect(saved.getByRole("link")).toHaveCount(0)
+    await created.getByRole("button", { name: "新建歌单", exact: true }).click()
+    if (mobile) await expect(drawer).toHaveCount(0)
+    await expect(login).toBeVisible()
+    await expect(page.getByRole("dialog", { name: "新建歌单", exact: true })).toHaveCount(0)
+  })
+}
+
+test("QQ account, owned playlists, and the add-to-playlist dialog share the guest login card", async ({ page }) => {
+  const song = { mid: "00130QSx4Vttvz", id: 97, name: "游客验收歌曲" }
+  await mountQqProxy(page, (method) => method === "DoSearchForQQMusicLite" ? searchData(song) : undefined)
+  const main = page.locator("#main-content")
+  const login = page.getByRole("dialog", { name: "登录 QQ 音乐", exact: true })
+
+  for (const path of ["/qq/account", "/qq/playlist?id=51&owned=1"]) {
+    await page.goto(path)
+    const prompt = main.locator("[data-login-required]")
+    await expect(prompt).toHaveAttribute("data-slot", "card")
+    await expect(prompt.getByText("登录后即可查看", { exact: true })).toBeVisible()
+    await prompt.getByRole("button", { name: "登录", exact: true }).click()
+    await expect(login).toBeVisible()
+  }
+
+  await page.goto("/qq/search/songs?keyword=游客验收歌曲")
+  await main.getByRole("button", { name: "游客验收歌曲 的操作" }).click()
+  await page.getByRole("menuitem", { name: "添加到歌单", exact: true }).click()
+  const picker = page.getByRole("dialog", { name: "添加到歌单", exact: true })
+  const prompt = picker.locator("[data-login-required]")
+  await expect(prompt).toHaveAttribute("data-slot", "card")
+  await expect(prompt.getByText("登录后即可添加到歌单", { exact: true })).toBeVisible()
+  await prompt.getByRole("button", { name: "登录", exact: true }).click()
+  await expect(picker).toHaveCount(0)
+  await expect(login).toBeVisible()
+})
+
 test("QQ category and artist views survive refresh and browser back", async ({ page }) => {
   await mountQqProxy(page, (method) => ({
     get_hot_category: { category: [{ group_id: 1, group_name: "曲风", items: [{ item_id: 64, item_name: "轻音乐" }] }] },
@@ -91,12 +170,80 @@ test("QQ category and artist views survive refresh and browser back", async ({ p
     GetAlbumList: { albumList: [{ mid: "003w5X133vYBWj", name: "测试专辑" }] },
   })[method])
 
+  await page.goto("/qq/playlists")
+  await page.getByRole("combobox", { name: "歌单分类" }).click()
+  await page.getByRole("option", { name: "轻音乐" }).click()
+  await expect(page).toHaveURL("/qq/playlists?category=64")
+  await expect(page.getByRole("link", { name: "轻音乐合集" })).toBeVisible()
+
   await page.goto("/qq/artist?id=0025NhlN2yWrP4")
   await page.getByRole("navigation", { name: "歌手内容" }).getByRole("link", { name: "专辑", exact: true }).click()
   await expect(page.getByRole("link", { name: "测试专辑", exact: true })).toBeVisible()
   await expect(page).toHaveURL("/qq/artist?id=0025NhlN2yWrP4&tab=albums")
   await page.reload()
   await expect(page.getByRole("link", { name: "测试专辑", exact: true })).toBeVisible()
+})
+
+test("QQ personal FM uses the shared player card and plays the next batch", async ({ page }) => {
+  const tracks = [
+    { mid: "00130QSx4Vttvz", name: "第一批 FM 歌曲" },
+    { mid: "0039MnYb0qxYhV", name: "第二批 FM 歌曲" },
+  ]
+  const audio = "https://media.qq.test/personal-fm.wav"
+  const requested: number[] = []
+  await page.route(audio, (route) => route.fulfill({
+    contentType: "audio/wav", headers: { "Access-Control-Allow-Origin": "*" }, body: createToneWav(),
+  }))
+  await seedQqAccount(page)
+  await mountQqProxy(page, (method, params) => {
+    if (method === "GetRadarSong") {
+      const page = Number(params.Page)
+      requested.push(page)
+      return { VecSongs: [{ Track: tracks[page - 1] }], HasMore: page === 1 }
+    }
+    if (method === "UrlGetVkey") return playbackData(String((Array.isArray(params.songmid) ? params.songmid : [])[0]), audio)
+  })
+  await page.goto("/qq/fm")
+  const main = page.locator("#main-content")
+  await main.getByRole("button", { name: "开始收听" }).click()
+  await expect(main.getByRole("heading", { name: tracks[0].name })).toBeVisible()
+  await main.getByRole("button", { name: "下一首" }).click()
+  await expect(main.getByRole("heading", { name: tracks[1].name })).toBeVisible()
+  expect(requested).toEqual([1, 2])
+  await main.getByRole("button", { name: "返回普通播放" }).click()
+  await expect(main.getByRole("button", { name: "开始收听" })).toBeVisible()
+})
+
+test("QQ album and MV detail render the shared resource controls", async ({ page }) => {
+  const album = "003w5X133vYBWj"
+  const video = "testmv001"
+  const media = "https://media.qq.test/shared-mv.mp4"
+  await page.route(media, (route) => route.fulfill({ status: 200, contentType: "video/mp4", body: "" }))
+  await mountQqProxy(page, (method) => {
+    if (method === "get_video_info_batch") {
+      return { [video]: { vid: video, name: "企鹅 MV 详情", desc: "视频简介", playcnt: 16 } }
+    }
+    if (method === "GetMvUrls") {
+      return { [video]: { mp4: [{ code: 0, filetype: 1, url: [media] }] } }
+    }
+  })
+  await page.route("**/api/qq-proxy/**/fcg_v8_album_info_cp.fcg", (route) => route.fulfill({
+    headers: { [qqProxyHeaders.status]: "200" },
+    json: { code: 0, data: {
+      mid: album, name: "企鹅专辑详情", singername: "测试歌手",
+      list: [{ mid: "00130QSx4Vttvz", name: "专辑验收歌曲" }],
+    } },
+  }))
+  await page.goto(`/qq/album?id=${album}`)
+  const content = page.locator("#main-content")
+  await expect(content.getByRole("heading", { name: "企鹅专辑详情" })).toBeVisible()
+  await expect(content.getByRole("button", { name: "加入播放队列" })).toBeVisible()
+  await expect(content.getByRole("searchbox", { name: "筛选当前列表" })).toBeVisible()
+  await page.goto(`/qq/mv?id=${video}`)
+  await expect(content.getByRole("heading", { name: "企鹅 MV 详情" })).toBeVisible()
+  await expect(content.getByText("16 次播放")).toBeVisible()
+  await expect(content.locator("video source")).toHaveAttribute("src", media)
+  await expect(content.getByRole("button", { name: "更多操作" })).toBeVisible()
 })
 
 test("QQ mobile login requests a QR through the Axios relay and closes cleanly", async ({ page }) => {
@@ -114,21 +261,59 @@ test("QQ mobile login requests a QR through the Axios relay and closes cleanly",
 })
 
 test("QQ sidebar links group account playlists and open their details on desktop and mobile", async ({ page }) => {
+  const cover = "https://media.qq.test/playlist-cover.png"
+  const audio = "https://media.qq.test/playlist-cover-tone.wav"
+  const songs = [
+    { mid: "00130QSx4Vttvz", id: 97, name: "收藏歌单测试歌曲", cover, singer: [{ name: "测试歌手" }], interval: 180, file: { size_flac: 3000 } },
+    { mid: "0039MnYb0qxYhV", id: 98, name: "第二首歌", interval: 240 },
+  ]
+  const ownedOffsets: number[] = []
+  await page.route(cover, (route) => route.fulfill({ contentType: "image/png", body: qqPng }))
+  await page.route(audio, (route) => route.fulfill({
+    contentType: "audio/wav", headers: { "Access-Control-Allow-Origin": "*" }, body: createToneWav(),
+  }))
   await seedQqAccount(page)
-  await mountQqProxy(page, (method) => {
+  await mountQqProxy(page, (method, param) => {
     switch (method) {
       case "GetPlaylistByUin": return { v_playlist: [
         { tid: 51, dirid: 13, dirType: 0, title: "自建验收歌单" },
         { tid: 52, dirId: 201, dirType: 0, title: "我喜欢" },
       ] }
       case "CgiGetPlaylistFavInfo": return { v_list: [{ tid: 53, dirid: 14, title: "收藏验收歌单" }] }
-      case "CgiGetDiss": return { songlist: [], total_song_num: 0 }
+      case "CgiGetDiss": {
+        const offset = Number(param.song_begin)
+        if (Number(param.disstid) === 51) ownedOffsets.push(offset)
+        return {
+          dirinfo: { title: "自建验收歌单", dir_show: 2, picurl: cover },
+          songlist: songs.slice(offset, offset + 1), total_song_num: 2,
+        }
+      }
+      case "IsPlaylistFan": return { m_fan: { 53: true } }
+      case "IsSongFanByMid": return { m_fan: { [songs[0].mid]: false } }
+      case "UrlGetVkey": return playbackData(songs[0].mid, audio)
     }
   })
   await page.route("**/api/qq-proxy/**/fcg_ucc_getcdinfo_byids_cp.fcg", (route) => route.fulfill({
     headers: { [qqProxyHeaders.status]: "200" },
-    json: { code: 0, cdlist: [{ dissid: 53, dissname: "收藏验收歌单", songlist: [] }] },
+    json: { code: 0, cdlist: [{
+      dissid: 53, dissname: "收藏验收歌单", logo: cover, nick: "歌单创建者", desc: "第一行<br/>第二行", tags: [{ name: "流行" }],
+      songlist: songs, total_song_num: 2,
+    }] },
   }))
+  await page.route("**/api/qq-proxy/**/fcg_global_comment_h5.fcg", async (route) => {
+    const encoded = route.request().headers()[qqProxyHeaders.query]
+    const query = new URLSearchParams(String(decodeQqHeader(encoded)))
+    expect(query.get("biztype")).toBe("3")
+    expect(query.get("topid")).toBe("53")
+    await route.fulfill({
+      headers: { [qqProxyHeaders.status]: "200" },
+      json: {
+        code: 0, morecomment: 0,
+        hot_comment: { commentlist: [{ rootcommentid: "2", nick: "热门用户", rootcommentcontent: "热门评论样例", praisenum: 3 }] },
+        comment: { commenttotal: 2, commentlist: [{ rootcommentid: "1", nick: "评论用户", rootcommentcontent: "歌单评论样例", time: 1730000000 }] },
+      },
+    })
+  })
   await page.goto("/qq/history")
   const navigation = page.getByRole("navigation", { name: "QQ 音乐导航" })
   const created = navigation.getByRole("group", { name: "创建的歌单" })
@@ -137,11 +322,18 @@ test("QQ sidebar links group account playlists and open their details on desktop
   const saved = favorites.getByRole("link", { name: "收藏验收歌单" })
   await expect(owned).toBeVisible()
   await expect(saved).toHaveAttribute("href", "/qq/playlist?id=53")
-  await expect(navigation.getByRole("link", { name: "我喜欢", exact: true })).toHaveCount(1)
+  await expect(navigation.getByRole("link", { name: "我喜欢的音乐", exact: true })).toHaveCount(1)
   await owned.click()
   await expect(page).toHaveURL(/\/qq\/playlist\?id=51&owned=1&title=/)
   await expect(owned).toHaveAttribute("aria-current", "page")
   await expect(page.getByRole("heading", { name: "自建验收歌单" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "管理歌单" })).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "详情内容" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "播放 第二首歌" })).toHaveCount(0)
+  await page.getByRole("button", { name: "加入播放队列" }).click()
+  await expect(page.getByRole("button", { name: "播放 第二首歌" })).toBeVisible()
+  expect(ownedOffsets[0]).toBe(0)
+  expect(ownedOffsets.filter((offset) => offset > 0)).toEqual([1])
 
   await page.goto("/qq/settings/appearance")
   const showCreated = page.locator('[data-setting-name="创建的歌单"]').getByRole("switch")
@@ -166,15 +358,63 @@ test("QQ sidebar links group account playlists and open their details on desktop
   await expect(page).toHaveURL("/qq/playlist?id=53")
   await expect(page.getByRole("heading", { name: "收藏验收歌单" })).toBeVisible()
   await expect(drawer).toBeHidden()
+  const main = page.locator("#main-content")
+  const header = main.locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "收藏验收歌单" }) })
+  await expect(header.getByText("歌单创建者")).toBeVisible()
+  await expect(header.getByText("2 首", { exact: true })).toBeVisible()
+  await expect(header.getByText("流行", { exact: true })).toBeVisible()
+  await expect(header.locator(`img[src="${cover}"]`)).toBeVisible()
+  await expect(header.getByRole("region", { name: "收藏验收歌单简介" }).locator("p")).toHaveJSProperty("textContent", "第一行\n第二行")
+  await expect(header.getByRole("button", { name: "播放全部" })).toBeEnabled()
+  await header.getByRole("button", { name: "加入播放队列" }).click()
+  await expect(header.getByRole("button", { name: "取消收藏" })).toHaveAttribute("aria-pressed", "true")
+  await expect(header.getByRole("button", { name: "更多操作" })).toBeVisible()
+  const songList = main.getByRole("list", { name: "歌曲" })
+  await expect(songList.getByText("测试歌手")).toBeVisible()
+  await expect(songList.getByText("无损 · FLAC", { exact: true })).toBeVisible()
+  await main.getByRole("searchbox", { name: "筛选当前列表" }).fill("测试歌手")
+  await expect(songList.getByRole("listitem")).toHaveCount(1)
+  const song = songList.getByRole("button", { name: "播放 收藏歌单测试歌曲", exact: true })
+  await song.locator(`img[src="${cover}"]`).click()
+  await expect(song).toHaveAttribute("aria-current", "true")
+  await expect(page.getByRole("contentinfo", { name: "播放器" }).getByRole("button", { name: "暂停", exact: true })).toBeVisible()
+  await main.getByRole("button", { name: "批量操作" }).click()
+  const batch = page.getByRole("dialog", { name: "批量操作" })
+  await batch.getByRole("button", { name: "全选", exact: true }).click()
+  await batch.getByRole("button", { name: "添加到歌单" }).click()
+  await expect(page.getByRole("dialog", { name: "添加到歌单" }).getByRole("button", { name: "添加到「自建验收歌单」" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  await main.getByRole("navigation", { name: "详情内容" }).getByRole("link", { name: "评论" }).click()
+  const comments = main.getByRole("region", { name: "歌单评论" })
+  await expect(comments).toHaveAttribute("data-slot", "card")
+  await expect(comments.getByRole("heading", { name: "评论 2" })).toBeVisible()
+  const hotComment = comments.getByRole("listitem").filter({ hasText: "热门评论样例" })
+  await expect(hotComment).toHaveAttribute("data-slot", "item")
+  await expect(hotComment.getByLabel("3 赞")).toBeVisible()
+  await expect(comments.getByText("歌单评论样例")).toBeVisible()
+  await comments.getByRole("button", { name: "最热" }).click()
+  await expect(comments.getByText("歌单评论样例")).toHaveCount(0)
+  await comments.getByRole("button", { name: "最新" }).click()
+  await comments.getByRole("button", { name: "评论过滤" }).click()
+  const commentFilter = page.getByRole("dialog", { name: "评论过滤" })
+  await commentFilter.getByRole("textbox", { name: "评论排除规则" }).fill("歌单评论样例")
+  await commentFilter.getByRole("button", { name: "保存评论规则" }).click()
+  await expect(comments.getByText("最新评论已被过滤")).toBeVisible()
+  await expect(hotComment).toBeVisible()
+  await main.getByRole("navigation", { name: "详情内容" }).getByRole("link", { name: "歌曲" }).click()
+  await expect(songList.getByRole("listitem")).toHaveCount(1)
 })
 
 test("QQ favorites, temporary playlist edits, and audio quality use the account's current state", async ({ page }) => {
-  const song = { mid: "00130QSx4Vttvz", id: 97, name: "验收歌曲" }
+  const cover = "https://media.qq.test/song-cover.png"
+  const song = { mid: "00130QSx4Vttvz", id: 97, name: "验收歌曲", cover }
   const audio = "https://media.qq.test/qq-account-tone.wav"
   const playlist = { tid: 51, dirid: 13, dirType: 0, title: "" }
   let liked = false
   let inPlaylist = false
   const qualityRequests: string[] = []
+  await page.route(cover, (route) => route.fulfill({ contentType: "image/png", body: qqPng }))
   await page.route(audio, (route) => route.fulfill({
     contentType: "audio/wav", headers: { "Access-Control-Allow-Origin": "*" }, body: createToneWav(),
   }))
@@ -222,28 +462,29 @@ test("QQ favorites, temporary playlist edits, and audio quality use the account'
   await page.goto("/qq/library")
   const library = page.locator("#main-content")
   const created = page.getByRole("group", { name: "创建的歌单" })
-  await page.getByRole("button", { name: "新建歌单" }).click()
+  await library.getByRole("button", { name: "新建歌单" }).click()
   await page.getByRole("textbox", { name: "歌单名称" }).fill("临时验收歌单")
   await page.getByRole("button", { name: "保存" }).click()
   await expect(library.getByRole("link", { name: "临时验收歌单", exact: true })).toBeVisible()
   await expect(created.getByRole("link", { name: "临时验收歌单", exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "改名", exact: true }).click()
+  await library.getByRole("link", { name: "临时验收歌单", exact: true }).click()
+  await page.getByRole("button", { name: "管理歌单" }).click()
+  await page.getByRole("menuitem", { name: "编辑歌单" }).click()
   await page.getByRole("textbox", { name: "歌单名称" }).fill("临时歌单已改名")
   await page.getByRole("button", { name: "保存" }).click()
   await expect(created.getByRole("link", { name: "临时歌单已改名", exact: true })).toBeVisible()
 
   await page.goto("/qq/search/songs?keyword=验收歌曲")
-  const actions = page.getByRole("button", { name: "验收歌曲 的 QQ 音乐收藏操作" })
+  const actions = page.getByRole("button", { name: "验收歌曲 的操作" })
   await actions.click()
-  await page.getByRole("button", { name: "添加到我喜欢" }).click()
+  await page.getByRole("menuitem", { name: "喜欢歌曲" }).click()
   await expect.poll(() => liked).toBe(true)
-  await expect(page.getByRole("dialog", { name: "验收歌曲", exact: true })).toBeHidden()
   await actions.click()
-  await page.getByRole("button", { name: "添加到 临时歌单已改名" }).click()
+  await page.getByRole("menuitem", { name: "添加到歌单" }).click()
+  await page.getByRole("dialog", { name: "添加到歌单" }).getByRole("button", { name: "添加到「临时歌单已改名」" }).click()
   await expect.poll(() => inPlaylist).toBe(true)
-  await expect(page.getByRole("dialog", { name: "验收歌曲", exact: true })).toBeHidden()
 
-  await page.getByRole("button", { name: "播放 验收歌曲", exact: true }).click()
+  await page.getByRole("button", { name: "播放 验收歌曲", exact: true }).locator(`img[src="${cover}"]`).click()
   await expect.poll(() => qualityRequests.at(-1)).toBe("128")
   const bar = page.getByRole("contentinfo", { name: "播放器" })
   const unlike = bar.getByRole("button", { name: "取消喜欢", exact: true })
@@ -273,20 +514,23 @@ test("QQ favorites, temporary playlist edits, and audio quality use the account'
 
   await page.goto("/qq/liked")
   await actions.click()
-  await page.getByRole("button", { name: "从我喜欢中移除" }).click()
+  await page.getByRole("menuitem", { name: "取消喜欢" }).click()
   await expect.poll(() => liked).toBe(false)
   await expect(page.getByText("暂无内容", { exact: true })).toBeVisible()
   await page.goto("/qq/library")
   await library.getByRole("link", { name: "临时歌单已改名", exact: true }).click()
-  await actions.click()
-  await page.getByRole("button", { name: "从当前歌单移除" }).click()
+  await page.getByRole("button", { name: "验收歌曲 的操作" }).click()
+  await page.getByRole("menuitem", { name: "从当前列表移除" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "移除 1 首歌曲" }).click()
   await expect.poll(() => inPlaylist).toBe(false)
-  await page.goto("/qq/library")
-  await page.getByRole("button", { name: "删除", exact: true }).click()
-  await page.getByRole("button", { name: "取消", exact: true }).click()
-  await expect(library.getByRole("link", { name: "临时歌单已改名", exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "删除", exact: true }).click()
-  await page.getByRole("button", { name: "删除歌单", exact: true }).click()
+  await page.getByRole("button", { name: "管理歌单" }).click()
+  await page.getByRole("menuitem", { name: "删除歌单" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "取消", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "临时歌单已改名" })).toBeVisible()
+  await page.getByRole("button", { name: "管理歌单" }).click()
+  await page.getByRole("menuitem", { name: "删除歌单" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click()
+  await expect(page).toHaveURL("/qq/library")
   await expect(page.getByRole("link", { name: "临时歌单已改名", exact: true })).toHaveCount(0)
 })
 
@@ -367,7 +611,7 @@ test("switches the catalog without recreating the shared QQ playback session", a
   const penguinNavigation = page.getByRole("navigation", { name: "QQ 音乐导航" })
   await expect(penguinNavigation.getByRole("group", { name: "发现音乐", exact: true }).getByRole("link", { name: "MV", exact: true })).toBeVisible()
   await expect(penguinNavigation.getByRole("group", { name: "音乐库", exact: true }).getByRole("link", { name: "最近播放", exact: true })).toBeVisible()
-  await expect(page.getByRole("link", { name: "私人 FM", exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "私人漫游", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "播客", exact: true })).toHaveCount(0)
   await page.getByRole("button", { name: "播放 QQ 验收音轨", exact: true }).click()
   const elapsed = (sameElement: boolean) => page.evaluate(({ source, same }) => {
@@ -408,7 +652,7 @@ test("QQ catalog navigation renders native keyboard-accessible links without Bas
   })
   await mountQqProxy(page)
   await page.goto("/qq")
-  const more = page.getByRole("link", { name: "查看全部", exact: true }).first()
+  const more = page.getByRole("link", { name: "浏览歌单广场", exact: true }).first()
   await expect(more).toBeVisible()
   await expect(more).toHaveAttribute("href", "/qq/playlists")
   await more.focus()

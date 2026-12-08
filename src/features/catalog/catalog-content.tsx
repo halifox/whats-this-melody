@@ -37,11 +37,11 @@ export type { CatalogEntry, CatalogKind } from "./catalog-model"
 export function Cover({ url, className }: { url?: string; className?: string }) {
   const [failedUrl, setFailedUrl] = useState<string>()
   return (
-    <div className={cn("grid shrink-0 place-items-center overflow-hidden rounded-md bg-muted text-muted-foreground", className)}>
+    <span className={cn("grid shrink-0 place-items-center overflow-hidden rounded-md bg-muted text-muted-foreground", className)}>
       {url && failedUrl !== url
         ? <img alt="" src={url} className="size-full object-cover" loading="lazy" decoding="async" onError={() => setFailedUrl(url)} />
         : <Disc3Icon className="size-1/3 opacity-40" aria-hidden />}
-    </div>
+    </span>
   )
 }
 
@@ -234,6 +234,7 @@ export function CatalogTracks({
   streaming = false,
   showPlayAll = true,
   playAllInHeader = false,
+  onAddToPlaylist,
   onRemoveFromPlaylist,
   trackActions,
   songActionOptions,
@@ -247,6 +248,7 @@ export function CatalogTracks({
   streaming?: boolean
   showPlayAll?: boolean
   playAllInHeader?: boolean
+  onAddToPlaylist?: TrackCallback
   onRemoveFromPlaylist?: TrackCallback
   trackActions?: (track: PlayerTrack, onPlay: () => void) => ReactNode
   songActionOptions?: (track: PlayerTrack) => SongActionOptions
@@ -279,7 +281,8 @@ export function CatalogTracks({
   const currentIndex = findCurrent(visible)
   const canLocate = currentIndex !== -1 || (Boolean(keyword) && findCurrent(sorted) !== -1)
   const showCover = !hiddenCovers?.includes("list") && !hiddenCovers?.includes(coverScope)
-  const showQuality = showSongQuality && !streaming && !isQqPath(pathname)
+  const showQuality = showSongQuality && !streaming && (!isQqPath(pathname) ||
+    tracks.some((track) => disableAiAudio ? track.catalogNonAiQuality : track.catalogQuality))
   const label = (value: string) => trackListLabel(value, hideBracketedContent)
 
   useEffect(() => {
@@ -310,12 +313,11 @@ export function CatalogTracks({
       : name
   }
 
-  function nameCell(text: ReactNode, track?: PlayerTrack) {
-    const coverClass = "size-9 sm:size-10"
-    return <div className="flex min-w-0 items-center gap-2">
-      {showCover && (track
-        ? <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className={coverClass} />
-        : <Skeleton className={cn("shrink-0", coverClass)} />)}
+  const trackCoverClass = "absolute start-0 top-1/2 size-9 -translate-y-1/2 sm:size-10"
+
+  function nameCell(text: ReactNode) {
+    return <div className={cn("relative flex min-w-0 items-center", showCover && "min-h-9 ps-11 sm:min-h-10 sm:ps-12")}>
+      {showCover && loading && <Skeleton className={trackCoverClass} />}
       <div className="grid min-w-0 flex-1 gap-0.5">{text}</div>
     </div>
   }
@@ -369,17 +371,20 @@ export function CatalogTracks({
       </Badge>
     )
     const onPlay = () => { void play(track, visible) }
-    const options = { onRemoveFromPlaylist, ...songActionOptions?.(track) }
+    const options = { onAddToPlaylist, onRemoveFromPlaylist, ...songActionOptions?.(track) }
     const operations = showSongOperations && (trackActions
       ? trackActions(track, onPlay)
       : <SongActions track={track} {...options} onPlay={onPlay} />)
     const trackName = nameCell(<>
       <div className="flex min-w-0 items-start gap-1">
         <button type="button" aria-label={`播放 ${track.title}`} aria-current={isCurrent || undefined}
-          className="min-h-6 min-w-0 truncate rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          className="min-h-6 min-w-0 rounded-sm text-left text-base font-normal hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           onClick={onPlay}>
-          {label(track.title) || "未知曲目"}
-          {!hideBracketedContent && !!track.aliases?.length && <span className="ml-2 text-xs text-muted-foreground">({track.aliases.join(" / ")})</span>}
+          {showCover && <Cover url={track.source === "streaming" ? resolveStreamingArtwork(track) : track.cover} className={trackCoverClass} />}
+          <span className="block truncate">
+            {label(track.title) || "未知曲目"}
+            {!hideBracketedContent && !!track.aliases?.length && <span className="ml-2 text-xs text-muted-foreground">({track.aliases.join(" / ")})</span>}
+          </span>
         </button>
         <div className="flex max-w-[calc(100%-1.25rem)] shrink-0 flex-wrap items-center gap-1 py-0.5 empty:hidden max-sm:gap-x-0.5 max-sm:*:px-0.5 sm:max-w-[calc(100%-2rem)]">
           <CatalogTrackTags track={track} />
@@ -397,7 +402,7 @@ export function CatalogTracks({
       </div>}
       {isMobile && showSongAlbum && <p className="min-h-4 truncate text-xs text-muted-foreground">{renderAlbum(track)}</p>}
       {isMobile && qualityBadge}
-    </>, track)
+    </>)
     const duration = track.duration !== undefined && formatTime(track.duration)
     const fileSize = track.fileSize !== undefined && formatTrackFileSize(track.fileSize)
     const row = renderRow(key, index + 1, trackName, {
@@ -419,7 +424,8 @@ export function CatalogTracks({
             <Button disabled={!first} onClick={() => { if (first) void play(first, visible) }}>
               <PlayIcon data-icon="inline-start" />{playAllInHeader ? "播放当前列表" : "播放全部"}
             </Button>}
-          {(loading ? !streaming : first && first.source !== "streaming") && showSongOperations && <BatchSongActions tracks={visible} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
+          {(loading ? !streaming : first && first.source !== "streaming") && showSongOperations &&
+            <BatchSongActions tracks={visible} onAddToPlaylist={onAddToPlaylist} onRemoveFromPlaylist={onRemoveFromPlaylist} />}
         </div>
         <div className={cn("ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden",
           filterable && "flex-1 basis-52 sm:flex-none")}>

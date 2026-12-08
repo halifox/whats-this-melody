@@ -17,7 +17,7 @@ import { PlayerBar } from "@/features/now-playing/player-bar"
 import { updatePreferences, usePreferences, type SidebarItem } from "@/features/settings/preferences"
 import { useStreamingEnabled } from "@/features/streaming/servers"
 import { QqAccountControl } from "@/features/qq/qq-account"
-import { MusicPlatformSwitch, QqNavigation, QqSearchBox } from "@/features/qq/qq-navigation"
+import { MusicPlatformSwitch, QqNavigation } from "@/features/qq/qq-navigation"
 import { isQqPath, settingsRoot, wyyHref } from "@/lib/music-platform"
 import { cn } from "@/lib/utils"
 import { SidebarNavigationGroup, SidebarNavigationLink, SidebarPlaylistArtwork, sidebarSections } from "./sidebar-navigation"
@@ -54,7 +54,6 @@ function Navigation() {
   const collapsed = !isMobile && state === "collapsed"
   const discovery: NavItem[] = [
     { label: pageTitles.home, path: "/", icon: House },
-    { label: pageTitles.radio, path: "/radio-hot", icon: AudioLines, preference: "radio-hot" },
     { label: discoverSectionTitles.playlists, path: "/discover/playlists", icon: Compass, preference: "discover" },
     { label: discoverSectionTitles.toplists, path: "/discover/toplists", icon: Trophy, preference: "discover" },
     { label: discoverSectionTitles.new, path: "/discover/new", icon: Music, preference: "discover" },
@@ -62,13 +61,13 @@ function Navigation() {
     { label: discoverSectionTitles.mvs, path: "/discover/mvs", icon: Video, preference: "discover" },
   ]
   const recommendations: NavItem[] = [
-    { label: pageTitles.dailySongs, path: "/daily-songs", icon: CalendarDays, enabled: library.canManageLibrary },
-    { label: pageTitles.personalFm, path: "/personal-fm", icon: Radio, preference: "personal-fm", enabled: Boolean(library.profile) },
+    { label: pageTitles.dailySongs, path: "/daily-songs", icon: CalendarDays },
+    { label: pageTitles.personalFm, path: "/personal-fm", icon: Radio, preference: "personal-fm" },
   ]
   const collection: NavItem[] = [
     { label: pageTitles.likedSongs, path: "/like-songs", icon: Heart },
     { label: pageTitles.collection, path: "/like", icon: Star, preference: "like" },
-    { label: pageTitles.cloud, path: "/cloud", icon: Cloud, preference: "cloud", enabled: library.canManageLibrary },
+    { label: pageTitles.cloud, path: "/cloud", icon: Cloud, preference: "cloud" },
     { label: pageTitles.streaming, path: "/streaming", icon: ArrowDownWideNarrow, enabled: streamingEnabled },
     { label: pageTitles.history, path: "/history", icon: History, preference: "history" },
   ]
@@ -106,12 +105,13 @@ function Navigation() {
     )
   }
 
-  const recommendationLinks = links(recommendations)
+  const podcastLinks = links([{ label: pageTitles.radio, path: "/radio-hot", icon: AudioLines, preference: "radio-hot" }])
   return (
     <nav aria-label="音乐导航">
       <SidebarNavigationGroup label={sidebarSections.discover}>{links(discovery)}</SidebarNavigationGroup>
-      {recommendationLinks.length > 0 && <SidebarNavigationGroup label={sidebarSections.recommendations}>{recommendationLinks}</SidebarNavigationGroup>}
+      <SidebarNavigationGroup label={sidebarSections.recommendations}>{links(recommendations)}</SidebarNavigationGroup>
       <SidebarNavigationGroup label={sidebarSections.library}>{links(collection)}</SidebarNavigationGroup>
+      {podcastLinks.length > 0 && <SidebarNavigationGroup label={sidebarSections.podcasts}>{podcastLinks}</SidebarNavigationGroup>}
       {playlistLinks(sidebarSections.createdPlaylists, "user-playlists", userPlaylists)}
       {playlistLinks(sidebarSections.savedPlaylists, "liked-playlists", likedPlaylists)}
     </nav>
@@ -248,7 +248,7 @@ function Toolbar({ timer }: { timer: ReactNode }) {
           <Button variant="ghost" size="icon-sm" title="前进" aria-label="前进" disabled={!historyDirections.forward} onClick={() => router.forward()}><ArrowRight aria-hidden="true" /></Button>
         </div>
         <div className="shrink-0 md:hidden"><MusicPlatformSwitch compact /></div>
-        {isQqPath(pathname) ? <QqSearchBox /> : <SiteSearch />}
+        <SiteSearch key={isQqPath(pathname) ? "qq" : "wyy"} />
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         {timer}

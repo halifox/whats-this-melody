@@ -21,6 +21,7 @@ interface SongListProps {
   onMatch?: (track: PlayerTrack) => void
   onDislike?: (track: PlayerTrack) => Promise<void>
   showFileSize?: boolean
+  renderActions?: (track: PlayerTrack, onPlay: () => void) => ReactNode
 }
 
 function LibrarySongRowActions({ track, onPlay, onRemove, onMatch, onDislike }: {
@@ -40,9 +41,9 @@ function LibrarySongRowActions({ track, onPlay, onRemove, onMatch, onDislike }: 
   </>
 }
 
-export function LibrarySongList({ tracks = [], pending, refreshing, error, retry, commands, onRemove, onMatch, onDislike, showFileSize }: SongListProps) {
-  const trackActions = (track: PlayerTrack, onPlay: () => void) => <LibrarySongRowActions track={track} onPlay={onPlay}
-    onRemove={onRemove} onMatch={onMatch} onDislike={onDislike} />
+export function LibrarySongList({ tracks = [], pending, refreshing, error, retry, commands, onRemove, onMatch, onDislike, showFileSize, renderActions }: SongListProps) {
+  const trackActions = renderActions ?? ((track: PlayerTrack, onPlay: () => void) => <LibrarySongRowActions track={track} onPlay={onPlay}
+    onRemove={onRemove} onMatch={onMatch} onDislike={onDislike} />)
   return (
     <Card className="gap-3">
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">

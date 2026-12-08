@@ -40,6 +40,16 @@ export const getOwnedPlaylistSongs: OperationHandler = async (request) => {
   const songs = Array.isArray(data.songlist) ? data.songlist : [];
   const total = typeof data.total_song_num === 'number' ? data.total_song_num : songs.length;
   const playCount = request.query('playCount') === '1' ? playCountOf(data, dirid) : undefined;
+  const playlist = isDictionary(data.dirinfo) ? {
+    title: data.dirinfo.title,
+    desc: data.dirinfo.desc,
+    picurl: data.dirinfo.picurl,
+    host_nick: data.dirinfo.host_nick,
+    dir_show: data.dirinfo.dir_show,
+    ctime: data.dirinfo.ctime,
+    mtime: data.dirinfo.mtime,
+    tag: data.dirinfo.tag,
+  } : undefined;
   return {
     status: 200,
     headers: {},
@@ -48,6 +58,7 @@ export const getOwnedPlaylistSongs: OperationHandler = async (request) => {
       songs,
       total,
       more: data.hasmore === true || Number(data.hasmore) === 1 || offset + songs.length < total,
+      ...(playlist && { playlist }),
       ...(playCount === undefined ? {} : { play_cnt: playCount }),
     },
   };

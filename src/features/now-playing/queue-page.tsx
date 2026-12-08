@@ -7,11 +7,10 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { PageHeader } from "@/features/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia } from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemGroup } from "@/components/ui/item";
 import { usePlayer } from "@/features/player/player-context";
 import { cn } from "cn";
-import { Artwork } from "./track-display";
-import { artistNames } from "./track-text";
+import { TrackPlaybackButton } from "./track-display";
 import { trackRowKeys } from "./track-row-keys";
 
 type Drag = { pointer: number; from: number; to: number; startY: number; y: number; active: boolean; queue: ReturnType<typeof usePlayer>["queue"] };
@@ -142,12 +141,8 @@ export function QueuePage() {
         className={cn("flex-nowrap gap-2", preview?.from === itemIndex && "opacity-50", preview?.to === itemIndex && "ring-2 ring-primary")}>
         <Button size="icon-sm" variant="ghost" className="shrink-0 touch-none cursor-grab active:cursor-grabbing" aria-label={`拖动 ${track.title}`} aria-describedby={instructionsId}
           onPointerDown={(event) => startDrag(event, itemIndex)} onPointerMove={moveDrag} onPointerUp={(event) => endDrag(event)} onPointerCancel={(event) => endDrag(event, true)} onLostPointerCapture={(event) => { if (drag.current?.pointer === event.pointerId) { drag.current = null; setPreview(null); } }}><GripVertical /></Button>
-        <ItemMedia><Artwork track={track} className="size-9 sm:size-10" /></ItemMedia>
         <ItemContent className="min-w-0">
-          <button type="button" className="grid min-w-0 gap-0.5 text-left text-base font-normal" aria-label={`${track.title} ${artistNames(track)}`} aria-current={itemIndex === index ? "true" : undefined} onClick={() => { void playAt(itemIndex); }}>
-            <span className="truncate">{track.title}</span>
-            <span className="truncate text-xs text-muted-foreground">{artistNames(track)}</span>
-          </button>
+          <TrackPlaybackButton track={track} current={itemIndex === index} onPlay={() => { void playAt(itemIndex); }} />
         </ItemContent>
         <ItemActions className="shrink-0 gap-0">
           <Button size="icon-sm" variant="ghost" disabled={itemIndex === 0} aria-label={`上移 ${track.title}`} onClick={(event) => moveFocused(event, itemIndex, itemIndex - 1)}><ArrowUp /></Button>

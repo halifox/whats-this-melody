@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ComponentProps } from "react";
 import { CircleAlert, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -46,9 +46,10 @@ async function downloadTrack(track: PlayerTrack, options: { quality: SongLevel; 
   }
 }
 
-export function DownloadTracksButton({ tracks, compact = false, open, onOpenChange, hideTrigger }: {
+export function DownloadTracksButton({ tracks, compact = false, size = compact ? "icon" : "default", open, onOpenChange, hideTrigger }: {
   tracks: readonly PlayerTrack[];
   compact?: boolean;
+  size?: ComponentProps<typeof Button>["size"];
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   hideTrigger?: boolean;
@@ -82,7 +83,9 @@ export function DownloadTracksButton({ tracks, compact = false, open, onOpenChan
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {!hideTrigger && <DialogTrigger aria-label="下载歌曲" title="下载歌曲" disabled={!tracks.length} render={<Button variant="outline" size={compact ? "icon" : "default"} />}><Download data-icon={compact ? undefined : "inline-start"} />{!compact && "下载"}</DialogTrigger>}
+      {!hideTrigger && <DialogTrigger aria-label="下载歌曲" title="下载歌曲" disabled={!tracks.length} render={<Button variant="outline" size={size} />}>
+        <Download data-icon={compact ? undefined : "inline-start"} />{!compact && "下载"}
+      </DialogTrigger>}
       <DialogContent>
         <DialogHeader><DialogTitle>下载歌曲</DialogTitle><DialogDescription>共 {tracks.length} 首歌曲，文件将由浏览器保存。</DialogDescription></DialogHeader>
         <FieldGroup className="gap-4">

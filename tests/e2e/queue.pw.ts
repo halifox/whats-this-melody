@@ -32,7 +32,7 @@ for (const width of [320, 1440]) {
       const style = getComputedStyle(element)
       return { fontSize: style.fontSize, fontWeight: style.fontWeight, color: style.color }
     }
-    const rowText = currentRow.getByRole('button', { name: '当前歌曲 测试歌手', exact: true }).locator('span')
+    const rowText = currentRow.getByRole('button', { name: '当前歌曲 测试歌手', exact: true }).locator('span.truncate')
     expect(await rowText.nth(0).evaluate(typography)).toEqual(await bar.getByText('当前歌曲', { exact: true }).evaluate(typography))
     expect(await rowText.nth(1).evaluate(typography)).toEqual(await bar.getByText('测试歌手', { exact: true }).evaluate(typography))
     const metrics = await main.evaluate((element) => ({ width: element.clientWidth, scroll: element.scrollWidth }))

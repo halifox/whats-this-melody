@@ -121,7 +121,11 @@ test("discovers NetEase MVs from the sidebar, filters and paginates them", async
 
 test("catalog parity uses detail links, keeps resource metadata and moves actions to details", async ({ page }) => {
   const media = "data:audio/wav;base64," + createToneWav().toString("base64")
+  const cover = "https://media.catalog.test/cover.svg"
   let playlistRequests = 0
+  await page.route(cover, (route) => route.fulfill({
+    contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="red"/></svg>',
+  }))
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -136,13 +140,13 @@ test("catalog parity uses detail links, keeps resource metadata and moves action
   await mountNeteaseFixture(page, ({ path, data }) => {
     switch (path) {
       case "/xeapi/playlist/list":
-        return { code: 200, playlists: [{ id: 630, name: "歌单卡片", trackCount: 1, playCount: 23456 }] }
+        return { code: 200, playlists: [{ id: 630, name: "歌单卡片", coverImgUrl: cover, trackCount: 1, playCount: 23456 }] }
       case "/xeapi/toplist/detail":
         return { code: 200, list: [{ id: 630, name: "官方榜卡片", ToplistType: "S", tracks: [{ first: "榜单歌曲", second: "作曲者" }] }] }
       case "/xeapi/v6/playlist/detail":
         if (data.id !== "630") return { code: 200 }
         playlistRequests += 1
-        return { code: 200, playlist: { id: 630, name: "歌单卡片", trackCount: 1, tracks: [{ id: 42, name: "歌单测试曲", dt: 9000 }] } }
+        return { code: 200, playlist: { id: 630, name: "歌单卡片", trackCount: 1, tracks: [{ id: 42, name: "歌单测试曲", dt: 9000, al: { picUrl: cover } }] } }
       case "/xeapi/album/new":
         return { code: 200, albums: [{ id: 631, name: "专辑卡片", size: 7, publishTime: Date.UTC(2025, 0, 2), artists: [{ name: "作曲者" }] }] }
       case "/xeapi/v1/album/631":
@@ -172,9 +176,20 @@ test("catalog parity uses detail links, keeps resource metadata and moves action
   const player = page.getByRole("contentinfo", { name: "播放器" })
   await expect(playlist).toContainText("1 首")
   await expect(playlist.locator("..").getByRole("button")).toHaveCount(0)
-  await playlist.click()
+  await playlist.locator(`img[src="${cover}"]`).click()
+  await expect(page).toHaveURL(/\/playlist\?id=630$/)
   await expect(page.getByRole("heading", { name: "歌单卡片", exact: true })).toBeVisible()
   await expect(player.getByRole("button", { name: "播放", exact: true })).toBeDisabled()
+  await page.getByRole("button", { name: "批量操作", exact: true }).click()
+  const batch = page.getByRole("dialog", { name: "批量操作" })
+  const download = batch.getByRole("button", { name: "下载歌曲" })
+  const footerButtonHeight = await batch.getByRole("button", { name: "导出 CSV" })
+    .evaluate((button) => getComputedStyle(button).height)
+  await expect(download).toHaveCSS("height", footerButtonHeight)
+  await expect(download).toBeDisabled()
+  await batch.getByRole("button", { name: "全选", exact: true }).click()
+  await expect(download).toBeEnabled()
+  await batch.getByRole("button", { name: "关闭" }).click()
   const copyActions = [["复制名称", "歌单卡片"], ["复制 ID", "630"], ["复制分享链接", "https://music.163.com/#/playlist?id=630"]]
   for (const [label, text] of copyActions) {
     await page.getByRole("button", { name: "更多操作", exact: true }).click()
@@ -182,9 +197,14 @@ test("catalog parity uses detail links, keeps resource metadata and moves action
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem("test-clipboard"))).toBe(text)
     await expect(page.locator('[data-slot="dropdown-menu-content"]')).toHaveCount(0)
   }
-  await page.getByRole("button", { name: "播放全部", exact: true }).click()
+  const song = page.getByRole("button", { name: "播放 歌单测试曲", exact: true })
+  await song.locator(`img[src="${cover}"]`).click()
+  await expect(song).toHaveAttribute("aria-current", "true")
   await expect(player.getByRole("button", { name: "暂停", exact: true })).toBeVisible()
   await expect(player.getByText("歌单测试曲", { exact: true })).toBeVisible()
+  await player.getByRole("button", { name: "暂停", exact: true }).click()
+  await song.getByText("歌单测试曲", { exact: true }).click()
+  await expect(player.getByRole("button", { name: "暂停", exact: true })).toBeVisible()
   expect(playlistRequests).toBe(1)
 
   await page.goto("/discover/toplists")

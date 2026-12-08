@@ -7,11 +7,15 @@ import Image from "next/image"
 import Link from "next/link"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { LoadingStatus } from "@/components/ui/loading-status"
 import { SidebarMenuButton } from "@/components/ui/sidebar"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { toast } from "@/components/ui/toast"
 import { AccountLoginButton, AccountTriggerIdentity } from "@/features/library/account-control"
+import { LoginRequired } from "@/features/library/library-access"
 import { AccountLoginDialog, QrLoginCard } from "@/features/library/login-dialog"
 import { PageHeader } from "@/features/shell/page-header"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -220,20 +224,27 @@ export function QqAccountControl({ sidebar, onNavigate }: { sidebar?: boolean; o
 
 export function QqAccount() {
   const account = useQqAccount()
+  const openLogin = useQqLogin()
   const vip = useQuery({
     queryKey: ["qq", "private", "vip", profileOf(account.data?.profile).id], enabled: account.signedIn, retry: false,
     queryFn: ({ signal }) => qqRequest("user/vip", {}, signal),
   })
   const vipLabel = { green: "绿钻会员", super: "超级会员", free: "普通账号", unknown: "会员状态未知" }[String(vip.data?.vipLevel)]
   const quality = useSyncExternalStore(subscribeQqQuality, getQqQuality, () => "128")
-  return <div className="flex flex-col items-start gap-6">
-    <PageHeader title="QQ 音乐账号" description={vipLabel} actions={<QqAccountControl />} />
-    <section className="flex flex-col gap-3" aria-label="QQ 音乐播放设置">
-      <h2 className="text-lg font-semibold">默认播放音质</h2>
-      <div className="flex flex-wrap gap-2">
-        {qqQualities.map(({ id, label }) => <Button key={id} variant={id === quality ? "secondary" : "outline"} aria-pressed={id === quality}
-          onClick={() => setQqQuality(id)}>{label}</Button>)}
-      </div>
-    </section>
-  </div>
+  return <section className="flex min-w-0 flex-col gap-4">
+    <PageHeader title="QQ 音乐账号" description={vipLabel} actions={account.signedIn && <QqAccountControl />} />
+    {account.isPending ? <LoadingStatus label="正在恢复账号" /> : !account.signedIn && <LoginRequired onLogin={openLogin} />}
+    <Card>
+      <CardHeader><CardTitle><h2>默认播放音质</h2></CardTitle></CardHeader>
+      <CardContent>
+        <ToggleGroup aria-label="默认播放音质" variant="outline" className="max-w-full flex-wrap" value={[quality]}
+          onValueChange={([value]) => {
+            const next = qqQualities.find(({ id }) => id === value)
+            if (next) setQqQuality(next.id)
+          }}>
+          {qqQualities.map(({ id, label }) => <ToggleGroupItem key={id} value={id}>{label}</ToggleGroupItem>)}
+        </ToggleGroup>
+      </CardContent>
+    </Card>
+  </section>
 }

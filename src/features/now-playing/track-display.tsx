@@ -4,7 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { Music2 } from "lucide-react";
 import type { PlayerTrack } from "@/features/player/engine/player";
-import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
+import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import { artistNames } from "./track-text";
 
 const CoverMotion = lazy(() => import("@/features/cover-motion").then((module) => ({ default: module.CoverMotion })));
@@ -20,22 +20,31 @@ export function Artwork({ track, className = "", motion = false }: { track?: Pla
   );
 }
 
-export function TrackListItem({ track, current, onPlay, children }: {
+type TrackPlaybackProps = {
   track: PlayerTrack;
   current?: boolean;
   onPlay: () => void;
-  children: ReactNode;
-}) {
+};
+
+export function TrackPlaybackButton({ track, current, onPlay }: TrackPlaybackProps) {
   const artist = artistNames(track);
   return (
+    <button type="button" className="flex min-w-0 items-center gap-2 text-left text-base font-normal"
+      aria-label={`${track.title} ${artist}`} aria-current={current ? "true" : undefined} onClick={onPlay}>
+      <Artwork track={track} className="size-9 sm:size-10" />
+      <span className="grid min-w-0 gap-0.5">
+        <span className="truncate">{track.title}</span>
+        <span className="truncate text-xs text-muted-foreground">{artist}</span>
+      </span>
+    </button>
+  );
+}
+
+export function TrackListItem({ track, current, onPlay, children }: TrackPlaybackProps & { children: ReactNode }) {
+  return (
     <Item role="listitem" variant={current ? "muted" : "outline"} size="sm" className="flex-nowrap gap-2">
-      <ItemMedia><Artwork track={track} className="size-9 sm:size-10" /></ItemMedia>
       <ItemContent className="min-w-0">
-        <button type="button" className="grid min-w-0 gap-0.5 text-left text-base font-normal"
-          aria-label={`${track.title} ${artist}`} aria-current={current ? "true" : undefined} onClick={onPlay}>
-          <span className="truncate">{track.title}</span>
-          <span className="truncate text-xs text-muted-foreground">{artist}</span>
-        </button>
+        <TrackPlaybackButton track={track} current={current} onPlay={onPlay} />
       </ItemContent>
       <ItemActions className="shrink-0">{children}</ItemActions>
     </Item>

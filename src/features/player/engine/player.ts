@@ -253,6 +253,7 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     playing: boolean;
   } | undefined;
   let fmContinuation: (() => void | Promise<void>) | undefined;
+  let qqFmContinuation: typeof fmContinuation;
   let fmRefreshing = false;
 
   let lastSave = 0;
@@ -753,14 +754,15 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
 
   async function continueFm() {
     if (fmRefreshing) return;
-    if (!fmContinuation) {
+    const continuation = getState().current?.source === "qq" ? qqFmContinuation : fmContinuation;
+    if (!continuation) {
       pause();
       return;
     }
     fmRefreshing = true;
     const token = request;
     try {
-      await fmContinuation();
+      await continuation();
     } catch {
       if (token === request) {
         pause();
@@ -907,7 +909,10 @@ export function createPlayer({ audio, resolveURL, storage, preferences = () => (
     exitFm,
     playHeartbeat,
     exitHeartbeat,
-    setFmContinuation(handler: typeof fmContinuation) { fmContinuation = handler; },
+    setFmContinuation(handler: typeof fmContinuation, source?: "qq") {
+      if (source === "qq") qqFmContinuation = handler;
+      else fmContinuation = handler;
+    },
     next: () => step(1),
     previous: () => step(-1),
     setRepeat(repeat: Repeat) {

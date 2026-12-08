@@ -11,6 +11,7 @@ export const sidebarSections = {
   discover: pageTitles.discover,
   recommendations: "为你推荐",
   library: "音乐库",
+  podcasts: "播客",
   createdPlaylists: "创建的歌单",
   savedPlaylists: "收藏的歌单",
 } as const

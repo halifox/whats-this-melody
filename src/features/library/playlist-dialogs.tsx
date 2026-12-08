@@ -180,6 +180,23 @@ export function PlaylistForm({ playlist, close, afterCreate }: {
   )
 }
 
+export function PlaylistPickerList({ items, pending, choose }: {
+  items: readonly { id: string; name: string }[]; pending: boolean; choose: (id: string) => void
+}) {
+  if (!items.length) return null
+  return <ItemGroup className="max-h-72 gap-2 overflow-y-auto">
+    {items.map((item) => <Item key={item.id} variant="outline" size="sm" role="listitem" className="flex-nowrap">
+      <ItemMedia variant="icon"><ListMusic /></ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="max-w-full truncate" title={item.name}>{item.name}</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <Button size="sm" variant="ghost" aria-label={`添加到「${item.name}」`} disabled={pending} onClick={() => choose(item.id)}>添加</Button>
+      </ItemActions>
+    </Item>)}
+  </ItemGroup>
+}
+
 export function AddToPlaylistDialog({ tracks, close, returnFocus }: {
   tracks: readonly PlayerTrack[]
   close: () => void
@@ -234,17 +251,7 @@ export function AddToPlaylistDialog({ tracks, close, returnFocus }: {
               <EmptyTitle>暂无可添加的歌单</EmptyTitle>
             </EmptyHeader>
           </Empty>}
-          {own.length > 0 && <ItemGroup className="max-h-72 gap-2 overflow-y-auto">
-            {own.map((item) => <Item key={item.id} variant="outline" size="sm" role="listitem" className="flex-nowrap">
-              <ItemMedia variant="icon"><ListMusic /></ItemMedia>
-              <ItemContent className="min-w-0">
-                <ItemTitle className="max-w-full truncate" title={item.name}>{item.name}</ItemTitle>
-              </ItemContent>
-              <ItemActions>
-                <Button size="sm" variant="ghost" aria-label={`添加到「${item.name}」`} disabled={pending} onClick={() => void choose(item.id)}>添加</Button>
-              </ItemActions>
-            </Item>)}
-          </ItemGroup>}
+          <PlaylistPickerList items={own} pending={pending} choose={(id) => void choose(id)} />
           <DialogFooter><Button variant="outline" disabled={pending} onClick={() => setCreating(true)}>
             <Plus data-icon="inline-start" />新建歌单
           </Button></DialogFooter>

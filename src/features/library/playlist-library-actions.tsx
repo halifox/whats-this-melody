@@ -23,6 +23,21 @@ export function CreatePlaylistButton({ compact }: { compact?: boolean }) {
   </>
 }
 
+export function PlaylistManagementMenu({ onEdit, onDelete }: { onEdit: () => void; onDelete?: () => void }) {
+  return <DropdownMenu>
+    <DropdownMenuTrigger render={<Button variant="outline" />}><Ellipsis data-icon="inline-start" />管理歌单</DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      <DropdownMenuGroup><DropdownMenuItem onClick={onEdit}><Pencil />编辑歌单</DropdownMenuItem></DropdownMenuGroup>
+      {onDelete && <>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem variant="destructive" onClick={onDelete}><Trash2 />删除歌单</DropdownMenuItem>
+        </DropdownMenuGroup>
+      </>}
+    </DropdownMenuContent>
+  </DropdownMenu>
+}
+
 const subscriptionPaths: Record<LibraryKind, string> = {
   playlists: "/playlist/subscribe", albums: "/album/sub", artists: "/artist/sub", videos: "/mv/sub", radios: "/dj/sub",
 }
@@ -101,18 +116,7 @@ export function PlaylistLibraryActions({ playlistId, ownerId, subscribed, name, 
   }
 
   return <>
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" />}><Ellipsis data-icon="inline-start" />管理歌单</DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuGroup><DropdownMenuItem onClick={() => setDialog("edit")}><Pencil />编辑歌单</DropdownMenuItem></DropdownMenuGroup>
-        {!liked && <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}><Trash2 />删除歌单</DropdownMenuItem>
-          </DropdownMenuGroup>
-        </>}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <PlaylistManagementMenu onEdit={() => setDialog("edit")} onDelete={liked ? undefined : () => setDialog("delete")} />
     {dialog === "edit" && <Dialog open onOpenChange={(open) => { if (!open) setDialog(null) }}>
       <DialogContent>
         <PlaylistForm playlist={{ id, name: name ?? item?.name, description: description ?? item?.description, tags: tags ?? item?.tags, privacy: privacy ?? item?.privacy, nameLocked: liked }} close={() => setDialog(null)} />

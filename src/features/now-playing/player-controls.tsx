@@ -11,6 +11,7 @@ import { toast } from "@/components/ui/toast";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { effectiveNeteaseQuality, isAiEnhancedQuality } from "@/lib/netease-quality";
 import { neteaseAxios as axios } from "@/lib/browser-http";
+import { pageTitles } from "@/lib/page-titles";
 import { usePersonalFm } from "@/features/media/personal-fm-context";
 import { usePlayer } from "@/features/player/player-context";
 import { songLevels, updatePreferences, usePreferences, type SongLevel } from "@/features/settings/preferences";
@@ -24,10 +25,12 @@ import { useFilteredLyrics, useTrackLyrics } from "./lyric-query";
 function FmTransportActions({ expanded }: { expanded: boolean }) {
   const { exitFm } = usePlayer();
   const { trash, refresh, busy } = usePersonalFm();
+  const trashLabel = `移出${pageTitles.personalFm}`;
+  const exitLabel = `退出${pageTitles.personalFm}`;
   return <>
-    <Button variant="ghost" size="icon" disabled={busy} aria-label="移出私人 FM" title="移出私人 FM" onClick={trash}><ThumbsDown /></Button>
+    <Button variant="ghost" size="icon" disabled={busy} aria-label={trashLabel} title={trashLabel} onClick={trash}><ThumbsDown /></Button>
     {expanded && <Button variant="ghost" size="icon" disabled={busy} aria-label="换一批" title="换一批" onClick={refresh}><RefreshCw /></Button>}
-    <Button variant="ghost" size="icon" aria-label="退出私人 FM" title="退出私人 FM" onClick={() => { void exitFm(); }}><LogOut /></Button>
+    <Button variant="ghost" size="icon" aria-label={exitLabel} title={exitLabel} onClick={() => { void exitFm(); }}><LogOut /></Button>
   </>;
 }
 

@@ -142,7 +142,7 @@ function BatchSongSelection({ tracks, onAddToPlaylist, onRemoveFromPlaylist }: B
             <Trash2 data-icon="inline-start" />移除
           </Button>
         )}
-        <DownloadTracksButton tracks={downloadable} />
+        <DownloadTracksButton tracks={downloadable} size="sm" />
         <Button size="sm" variant="outline" disabled={!selected.length} onClick={() => {
           void run(() => saveFile(new Blob([tracksToCsv(selected)], { type: "text/csv;charset=utf-8" }), "music-songs.csv"), "已导出 CSV")
         }}>

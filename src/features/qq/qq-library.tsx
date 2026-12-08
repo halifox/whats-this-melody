@@ -2,17 +2,26 @@
 
 import { useState, type ReactNode } from "react"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Heart, ListPlus, LogIn } from "lucide-react"
-import Link from "next/link"
+import { Heart, Plus } from "lucide-react"
 import { useSearchParams } from "next/navigation"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { LoadingStatus } from "@/components/ui/loading-status"
 import { toast } from "@/components/ui/toast"
-import { CatalogGrid, CatalogState, CatalogTracks } from "@/features/catalog/catalog-content"
-import { PageHeader } from "@/features/shell/page-header"
+import { CatalogGrid, CatalogState } from "@/features/catalog/catalog-content"
+import { CatalogNavigation } from "@/features/shell/catalog-navigation"
+import { LoadMore } from "@/features/catalog/catalog-pagination"
+import { LibraryAccessView, LoginRequired } from "@/features/library/library-access"
+import { PlaylistCollectionToolbar } from "@/features/library/library-page"
+import { PlaylistPickerList } from "@/features/library/playlist-dialogs"
+import { SongActions } from "@/features/song-actions"
+import { LibrarySongList } from "@/features/library/library-song-list"
+import { useCoverVisible } from "@/features/settings/preferences"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { pageTitles } from "@/lib/page-titles"
 import { useQqAccount, useQqLogin } from "./qq-account"
 import type { PlayerTrack } from "@/features/player/player-context"
 import { field, qqDetailPath, qqEntries, qqRequest, qqTracks, record, rows, type QqData } from "./qq-api"
@@ -20,33 +29,26 @@ import { field, qqDetailPath, qqEntries, qqRequest, qqTracks, record, rows, type
 function QqLibraryAccess({ title, children }: { title: string; children: ReactNode }) {
   const account = useQqAccount()
   const openLogin = useQqLogin()
-  return <div className="flex flex-col gap-4">
-    <PageHeader title={title} />
-    <CatalogState pending={account.isPending} fallback={<LoadingStatus label="正在检查账号" />} error={account.error} retry={account.refetch}>
-      {account.signedIn ? children : <Button className="self-start" onClick={openLogin}>
-        <LogIn data-icon="inline-start" />登录 QQ 音乐
-      </Button>}
-    </CatalogState>
-  </div>
+  return <CatalogState error={account.error} retry={account.refetch}>
+    <LibraryAccessView title={title} pending={account.isPending} signedIn={account.signedIn}
+      openLogin={openLogin}>{children}</LibraryAccessView>
+  </CatalogState>
 }
 
 function PrivateTrackList({ path }: { path: string }) {
-  const fm = path === "user/personal-fm"
   const query = useInfiniteQuery({
-    queryKey: ["qq", "private", path], initialPageParam: fm ? 1 : 0, retry: false,
-    queryFn: ({ signal, pageParam }) => qqRequest(path, fm ? { page: pageParam } : { offset: pageParam, limit: 100 }, signal),
-    getNextPageParam: (last, _pages, page) => fm ? Number(last.nextPage) || undefined
-      : last.more === true && rows(last.songs).length ? page + rows(last.songs).length : undefined,
+    queryKey: ["qq", "private", path], initialPageParam: 0, retry: false,
+    queryFn: ({ signal, pageParam }) => qqRequest(path, { offset: pageParam, limit: 100 }, signal),
+    getNextPageParam: (last, _pages, offset) => last.more === true && rows(last.songs).length
+      ? offset + rows(last.songs).length : undefined,
   })
   const tracks = qqTracks(query.data?.pages.flatMap((page) => rows(page.songs)))
   return <>
-    <CatalogState error={query.data ? undefined : query.error} retry={query.refetch} empty={!query.isPending && tracks.length === 0}>
-      <CatalogTracks tracks={tracks} loading={query.isPending} trackActions={(track) => <QqTrackActions track={track} liked={path === "user/liked-songs"} />} />
-    </CatalogState>
-    {query.hasNextPage && <Button variant="outline" className="self-center" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-      {query.isFetchingNextPage ? "加载中" : fm ? "加载下一批推荐" : "加载更多"}
-    </Button>}
-    {query.data && query.isFetchNextPageError && <p role="alert">未能加载下一批，可以重试。</p>}
+    <LibrarySongList tracks={tracks} pending={query.isPending} refreshing={query.isFetching}
+      error={query.error} retry={query.refetch}
+      renderActions={(track, onPlay) => <QqTrackActions track={track} onPlay={onPlay} liked={path === "user/liked-songs"} />} />
+    <LoadMore more={query.hasNextPage} busy={query.isFetchingNextPage}
+      failed={query.isFetchNextPageError} load={query.fetchNextPage} />
   </>
 }
 
@@ -54,7 +56,7 @@ export function QqPrivateTracks({ title, path }: { title: string; path: string }
   return <QqLibraryAccess title={title}><PrivateTrackList path={path} /></QqLibraryAccess>
 }
 
-function useQqWrite() {
+export function useQqWrite() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ path, body }: { path: string; body: QqData }) => qqRequest(path, {}, undefined, body),
@@ -85,7 +87,7 @@ export function useQqUserPlaylists(accountId: string | undefined, enabled = true
   })
 }
 
-function PlaylistEditor({ playlist, onClose }: { playlist?: QqData; onClose: () => void }) {
+export function QqPlaylistEditor({ playlist, onClose }: { playlist?: QqData; onClose: () => void }) {
   const write = useQqWrite()
   const name = field(playlist?.title, playlist?.dirName, playlist?.dir_name, playlist?.diss_name, playlist?.name)
   const id = field(playlist?.tid, playlist?.id)
@@ -106,58 +108,62 @@ function PlaylistEditor({ playlist, onClose }: { playlist?: QqData; onClose: () 
   </form>
 }
 
+export function QqCreatePlaylistButton({ compact, onLogin }: { compact?: boolean; onLogin?: () => void }) {
+  const [open, setOpen] = useState(false)
+  const { signedIn } = useQqAccount()
+  const openLogin = useQqLogin()
+
+  function createPlaylist() {
+    if (signedIn) setOpen(true)
+    else {
+      onLogin?.()
+      openLogin()
+    }
+  }
+
+  return <>
+    <Button variant="outline" size={compact ? "icon-sm" : "default"} aria-label="新建歌单" onClick={createPlaylist}>
+      <Plus data-icon={compact ? undefined : "inline-start"} />{!compact && "新建歌单"}
+    </Button>
+    {open && <Dialog open onOpenChange={setOpen}>
+      <DialogContent><DialogHeader><DialogTitle>新建歌单</DialogTitle></DialogHeader>
+        <QqPlaylistEditor onClose={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>}
+  </>
+}
+
 function Collection() {
   const tab = useSearchParams().get("tab") === "albums" ? "albums" : "playlists"
-  const [editor, setEditor] = useState<QqData | true>()
-  const [deleting, setDeleting] = useState<QqData>()
+  const [owned, setOwned] = useState(true)
   const { accountId } = useQqAccount(tab === "playlists")
+  const showCover = useCoverVisible("like")
   const playlists = useQqUserPlaylists(accountId, tab === "playlists")
   const albums = useInfiniteQuery({
-    queryKey: ["qq", "private", "albums"], enabled: tab === "albums", retry: false, initialPageParam: 0,
+    queryKey: ["qq", "private", "albums", accountId], enabled: tab === "albums", retry: false, initialPageParam: 0,
     queryFn: ({ signal, pageParam }) => qqRequest("user/albums", { offset: pageParam, limit: 50 }, signal),
     getNextPageParam: (last, _pages, offset) => last.more === true && rows(last.albums).length ? offset + rows(last.albums).length : undefined,
   })
-  const write = useQqWrite()
-  const owned = (playlists.data ?? []).filter(isOwnedPlaylist)
+  const playlistItems = (playlists.data ?? []).filter((item) => (isOwnedPlaylist(item) || isQqLikedSongsPlaylist(item)) === owned)
+  const albumItems = qqEntries("album", albums.data?.pages.flatMap((page) => rows(page.albums)))
+  const playlistEntries = qqEntries("playlist", playlistItems)
   return <>
-    <div className="flex flex-wrap items-center gap-2">
-      <Link className={buttonVariants({ variant: tab === "playlists" ? "secondary" : "outline" })} href="/qq/library"
-        aria-current={tab === "playlists" ? "page" : undefined}>歌单</Link>
-      <Link className={buttonVariants({ variant: tab === "albums" ? "secondary" : "outline" })} href="/qq/library?tab=albums"
-        aria-current={tab === "albums" ? "page" : undefined}>专辑</Link>
-      {tab === "playlists" && <Button variant="outline" onClick={() => setEditor(true)}><ListPlus data-icon="inline-start" />新建歌单</Button>}
-    </div>
-    {tab === "playlists" ? <CatalogState pending={playlists.isPending} fallback={<LoadingStatus label="正在加载歌单" />} error={playlists.error} retry={playlists.refetch}>
-      <CatalogGrid kind="playlist" entries={qqEntries("playlist", playlists.data)} href={(entry) => {
-        const isOwned = owned.some((item) => field(item.tid, item.id) === String(entry.id))
-        return qqLibraryPlaylistHref(entry, isOwned)
-      }} />
-      {owned.length > 0 && <section className="flex flex-col gap-2" aria-label="管理自建歌单">
-        <h2 className="text-lg font-semibold">管理自建歌单</h2>
-        {owned.map((entry) => <div key={field(entry.tid, entry.id)} className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate">{field(entry.title, entry.dirName, entry.dir_name, entry.diss_name, entry.name)}</span>
-          <Button variant="outline" size="sm" onClick={() => setEditor(entry)}>改名</Button>
-          <Button variant="outline" size="sm" onClick={() => setDeleting(entry)}>删除</Button>
-        </div>)}
-      </section>}
-    </CatalogState> : <CatalogState pending={albums.isPending} fallback={<LoadingStatus label="正在加载专辑" />} error={albums.error} retry={albums.refetch}>
-      <CatalogGrid kind="album" entries={qqEntries("album", albums.data?.pages.flatMap((page) => rows(page.albums)))} href={(entry) => qqDetailPath("album", entry.id)} />
-      {albums.hasNextPage && <Button variant="outline" disabled={albums.isFetchingNextPage} onClick={() => void albums.fetchNextPage()}>加载更多</Button>}
+    <CatalogNavigation root="/qq/library" tabs={{ playlists: "歌单", albums: "专辑" }} active={tab}
+      queryTab={{ name: "tab", defaultValue: "playlists" }} />
+    {tab === "playlists" ? <>
+      <PlaylistCollectionToolbar owned={owned} onChange={setOwned} actions={<QqCreatePlaylistButton />} />
+      <CatalogState pending={playlists.isPending} fallback={<CatalogGrid kind="playlist" loadingCount={6} hideCover={!showCover} />}
+        error={playlists.error} retry={playlists.refetch} empty={!playlistEntries.length}>
+        <CatalogGrid kind="playlist" entries={playlistEntries} hideCover={!showCover} href={(entry) => {
+          const item = playlistItems.find((item) => field(item.tid, item.id) === String(entry.id))
+          return item && isQqLikedSongsPlaylist(item) ? "/qq/liked" : qqLibraryPlaylistHref(entry, owned)
+        }} />
+      </CatalogState>
+    </> : <CatalogState pending={albums.isPending} fallback={<CatalogGrid kind="album" loadingCount={6} hideCover={!showCover} />}
+      error={albums.error} retry={albums.refetch} empty={!albumItems.length}>
+      <CatalogGrid kind="album" entries={albumItems} hideCover={!showCover} href={(entry) => qqDetailPath("album", entry.id)} />
+      <LoadMore more={albums.hasNextPage} busy={albums.isFetchingNextPage} failed={albums.isFetchNextPageError} load={albums.fetchNextPage} />
     </CatalogState>}
-    <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open) setEditor(undefined) }}>
-      <DialogContent><DialogHeader><DialogTitle>{editor === true ? "新建 QQ 音乐歌单" : "修改歌单名称"}</DialogTitle></DialogHeader>
-        {editor && <PlaylistEditor playlist={editor === true ? undefined : editor} onClose={() => setEditor(undefined)} />}
-      </DialogContent>
-    </Dialog>
-    <Dialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open && !write.isPending) setDeleting(undefined) }}>
-      <DialogContent><DialogHeader><DialogTitle>删除 QQ 音乐歌单</DialogTitle>
-        <DialogDescription>此操作会删除账号中的自建歌单。</DialogDescription></DialogHeader>
-        <DialogFooter><Button variant="outline" disabled={write.isPending} onClick={() => setDeleting(undefined)}>取消</Button>
-          <Button variant="destructive" disabled={write.isPending} onClick={() => {
-            if (deleting) write.mutate({ path: "user/playlist/delete", body: { tid: field(deleting.tid, deleting.id) } }, { onSuccess: () => setDeleting(undefined) })
-          }}>删除歌单</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
   </>
 }
 
@@ -176,7 +182,7 @@ export function isOwnedPlaylist(item: QqData) {
 }
 
 export function QqLibrary() {
-  return <QqLibraryAccess title="我的收藏"><Collection /></QqLibraryAccess>
+  return <QqLibraryAccess title={pageTitles.collection}><Collection /></QqLibraryAccess>
 }
 
 function useQqSongLike(track: PlayerTrack, enabled: boolean, liked = false) {
@@ -214,62 +220,75 @@ export function QqSongLikeButton({ track }: { track: PlayerTrack }) {
     }}><Heart className={liked ? "fill-current text-primary" : undefined} /></Button>
 }
 
-export function QqTrackActions({ track, liked = false, removeFrom }: { track: PlayerTrack; liked?: boolean; removeFrom?: string }) {
-  const [open, setOpen] = useState(false)
-  const account = useQqAccount(open)
+export function QqSongLikeMenuItem({ track, liked }: { track: PlayerTrack; liked?: boolean }) {
+  const account = useQqAccount()
   const openLogin = useQqLogin()
+  const like = useQqSongLike(track, account.signedIn, liked)
+  return <DropdownMenuItem disabled={account.isPending || (account.signedIn && !like.canToggle)}
+    onClick={() => account.signedIn ? like.toggle() : openLogin()}>
+    <Heart className={like.currentLiked ? "fill-current text-primary" : undefined} />{like.currentLiked ? "取消喜欢" : "喜欢歌曲"}
+  </DropdownMenuItem>
+}
+
+export function useQqPlaylistTrackChanges() {
   const write = useQqWrite()
-  const playlists = useQqUserPlaylists(account.accountId, open)
-  const like = useQqSongLike(track, open && account.signedIn, liked)
-  const busy = write.isPending || like.isPending
-  const id = track.qqSongId
-  if (!id) return null
-  return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger render={<Button size="icon-sm" variant="ghost" aria-label={`${track.title} 的 QQ 音乐收藏操作`} />}>
-      <Heart className={like.currentLiked ? "fill-current text-primary" : undefined} />
-    </DialogTrigger>
+  return {
+    pending: write.isPending,
+    async change(tid: string, op: "add" | "del", tracks: readonly PlayerTrack[]) {
+      const songs = tracks.map((track) => {
+        if (!track.qqSongId) throw new Error("部分歌曲缺少 QQ 音乐曲目编号")
+        return { id: track.qqSongId, type: 0 }
+      })
+      for (let offset = 0; offset < songs.length; offset += 100) {
+        await write.mutateAsync({ path: "user/playlist/tracks", body: { tid, op, songs: songs.slice(offset, offset + 100) } })
+      }
+    },
+  }
+}
+
+export function QqAddTracksDialog({ tracks, close }: { tracks: readonly PlayerTrack[]; close: () => void }) {
+  const account = useQqAccount()
+  const openLogin = useQqLogin()
+  const playlists = useQqUserPlaylists(account.accountId)
+  const changes = useQqPlaylistTrackChanges()
+  const [creating, setCreating] = useState(false)
+  const [error, setError] = useState("")
+  const items = qqEntries("playlist", playlists.data?.filter(isOwnedPlaylist))
+  return <Dialog open onOpenChange={(open) => { if (!open && !changes.pending) close() }}>
     <DialogContent>
-      <DialogHeader><DialogTitle>{track.title}</DialogTitle></DialogHeader>
-      <Link className={buttonVariants({ variant: "ghost" })} href={`/qq/song?id=${track.id}`} onClick={() => setOpen(false)}>歌曲信息与评论</Link>
-      {account.signedIn ? <div className="flex flex-col gap-2">
-        <Button variant="outline" disabled={busy || !like.canToggle} onClick={() => like.toggle(() => setOpen(false))}>
-          {like.currentLiked ? "从我喜欢中移除" : "添加到我喜欢"}
-        </Button>
-        {like.error && <p role="alert" className="text-sm text-muted-foreground">无法检查红心状态</p>}
-        {removeFrom && <Button variant="outline" disabled={busy} onClick={() => write.mutate({
-          path: "user/playlist/tracks", body: { tid: removeFrom, op: "del", songs: [{ id, type: 0 }] },
-        }, { onSuccess: () => setOpen(false) })}>从当前歌单移除</Button>}
-        <CatalogState pending={playlists.isPending} fallback={<LoadingStatus label="正在加载自建歌单" />} error={playlists.error} retry={playlists.refetch}>
-          {playlists.data?.filter(isOwnedPlaylist).map((playlist) => {
-            const tid = field(playlist.tid, playlist.id)
-            return <Button key={tid} variant="outline" disabled={busy} onClick={() => write.mutate({
-              path: "user/playlist/tracks", body: { tid, op: "add", songs: [{ id, type: 0 }] },
-            }, { onSuccess: () => setOpen(false) })}>添加到 {field(playlist.title, playlist.dirName, playlist.dir_name, playlist.diss_name, playlist.name)}</Button>
-          })}
+      <DialogHeader>
+        <DialogTitle>{creating ? "新建歌单" : "添加到歌单"}</DialogTitle>
+        <DialogDescription>已选择 {tracks.length} 首歌曲</DialogDescription>
+      </DialogHeader>
+      {account.signedIn ? creating ? <>
+        <Button variant="outline" onClick={() => setCreating(false)}>返回选择歌单</Button>
+        <QqPlaylistEditor onClose={() => setCreating(false)} />
+      </> : <>
+        <CatalogState pending={playlists.isPending} fallback={<LoadingStatus label="正在加载自建歌单" />}
+          error={playlists.error} retry={playlists.refetch} empty={!items.length}>
+          <PlaylistPickerList items={items} pending={changes.pending} choose={(tid) => {
+            setError("")
+            void changes.change(tid, "add", tracks).then(close).catch((error: unknown) => setError(error instanceof Error ? error.message : "添加失败，请重试"))
+          }} />
         </CatalogState>
-      </div> : account.isPending ? <LoadingStatus label="正在检查登录状态" />
-        : <Button onClick={() => { setOpen(false); openLogin() }}>登录 QQ 音乐</Button>}
+        {error && <p role="alert">{error}</p>}
+        <DialogFooter><Button variant="outline" disabled={changes.pending} onClick={() => setCreating(true)}>
+          <Plus data-icon="inline-start" />新建歌单
+        </Button></DialogFooter>
+      </> : account.isPending ? <LoadingStatus label="正在检查账号" /> : (
+        <LoginRequired onLogin={() => { close(); openLogin() }} message="登录后即可添加到歌单" />
+      )}
     </DialogContent>
   </Dialog>
 }
 
-function OwnedTracks({ id }: { id: string }) {
-  const query = useInfiniteQuery({
-    queryKey: ["qq", "private", "playlist-detail", id], initialPageParam: 0, retry: false,
-    queryFn: ({ signal, pageParam }) => qqRequest("user/playlist-detail", { tid: id, offset: pageParam, limit: 100 }, signal),
-    getNextPageParam: (last, _pages, offset) => last.more === true && rows(last.songs).length ? offset + rows(last.songs).length : undefined,
-  })
+export function QqTrackActions({ track, onPlay, liked }: { track: PlayerTrack; onPlay?: () => void; liked?: boolean }) {
+  const [adding, setAdding] = useState<readonly PlayerTrack[]>([])
   return <>
-    <CatalogState error={query.error} retry={query.refetch}>
-      <CatalogTracks tracks={qqTracks(query.data?.pages.flatMap((page) => rows(page.songs)))} loading={query.isPending}
-        trackActions={(track) => <QqTrackActions track={track} removeFrom={id} />} />
-    </CatalogState>
-    {query.hasNextPage && <Button variant="outline" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>加载更多</Button>}
+    <SongActions track={track} onPlay={onPlay} onAddToPlaylist={track.qqSongId ? setAdding : undefined}
+      likeAction={track.qqSongId ? <QqSongLikeMenuItem key="like" track={track} liked={liked} /> : undefined} />
+    {adding.length > 0 && <QqAddTracksDialog tracks={adding} close={() => setAdding([])} />}
   </>
-}
-
-export function QqOwnedPlaylist({ id, title }: { id: string; title?: string }) {
-  return <QqLibraryAccess title={title || "我的歌单"}><OwnedTracks id={id} /></QqLibraryAccess>
 }
 
 function CloudTracks() {
@@ -281,20 +300,26 @@ function CloudTracks() {
   const entries = query.data?.pages.flatMap((page) => rows(page.data)) ?? []
   const playable = qqTracks(entries.filter((item) => item.playable === true).map((item) => record(item.song)))
   const files = entries.filter((item) => item.playable !== true)
-  return <CatalogState error={query.data ? undefined : query.error} retry={query.refetch} empty={!query.isPending && !entries.length}>
-    {(query.isPending || playable.length > 0) && <CatalogTracks tracks={playable} loading={query.isPending} />}
-    {files.length > 0 && <section className="flex flex-col gap-3" aria-label="云盘文件">
-      <h2 className="text-lg font-semibold">仅可查看的文件</h2>
-      <ul className="divide-y">{files.map((item, index) => <li key={`${field(item.fileName)}:${index}`} className="wrap-anywhere py-2">
+  return <>
+    {query.data && <Card>
+      <CardHeader className="flex flex-wrap items-baseline justify-between gap-2">
+        <CardTitle><h2>存储空间</h2></CardTitle>
+        <CardDescription>{field(query.data.pages[0]?.count) || entries.length} 个文件</CardDescription>
+      </CardHeader>
+    </Card>}
+    <LibrarySongList tracks={playable} pending={query.isPending} refreshing={query.isFetching} error={query.error} retry={query.refetch} renderActions={(track, onPlay) => <QqTrackActions track={track} onPlay={onPlay} />} />
+    {files.length > 0 && <Card aria-label="云盘文件">
+      <CardHeader><CardTitle><h2>仅可查看的文件</h2></CardTitle></CardHeader>
+      <CardContent><ul className="divide-y">{files.map((item, index) => <li key={`${field(item.fileName)}:${index}`} className="wrap-anywhere py-2">
         {field(item.fileName, record(item.song).name) || "未命名文件"}
-      </li>)}</ul>
-    </section>}
-    {query.hasNextPage && <Button variant="outline" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>加载更多</Button>}
-  </CatalogState>
+      </li>)}</ul></CardContent>
+    </Card>}
+    <LoadMore more={query.hasNextPage} busy={query.isFetchingNextPage} failed={query.isFetchNextPageError} load={query.fetchNextPage} />
+  </>
 }
 
 export function QqCloud() {
-  return <QqLibraryAccess title="QQ 音乐云盘"><CloudTracks /></QqLibraryAccess>
+  return <QqLibraryAccess title={pageTitles.cloud}><CloudTracks /></QqLibraryAccess>
 }
 
 export function QqSubscription({ kind, id }: { kind: "playlist" | "album"; id: string }) {
@@ -311,13 +336,15 @@ export function QqSubscription({ kind, id }: { kind: "playlist" | "album"; id: s
     },
   })
   if (account.isPending || (account.signedIn && status.isPending)) return null
-  if (!account.signedIn) return <Button variant="outline" onClick={openLogin}>登录后收藏</Button>
+  if (!account.signedIn) return <Button variant="outline" onClick={openLogin}>
+    <Heart data-icon="inline-start" />{kind === "playlist" ? "收藏歌单" : "登录后收藏"}
+  </Button>
   if (status.data !== "subscribed" && status.data !== "not-subscribed") return null
   const subscribed = status.data === "subscribed"
-  return <Button variant="outline" disabled={write.isPending} onClick={() => {
+  return <Button variant="outline" aria-pressed={subscribed} disabled={write.isPending} onClick={() => {
     write.mutate({
       path: `user/${kind}/subscribe`,
       body: { [kind === "playlist" ? "tid" : "id"]: id, subscribed: !subscribed },
     }, { onSuccess: () => cache.invalidateQueries({ queryKey }) })
-  }}><Heart data-icon="inline-start" />{subscribed ? "取消收藏" : `收藏${kind === "album" ? "专辑" : "歌单"}`}</Button>
+  }}><Heart data-icon="inline-start" className={subscribed ? "fill-current text-primary" : undefined} />{subscribed ? "取消收藏" : `收藏${kind === "album" ? "专辑" : "歌单"}`}</Button>
 }

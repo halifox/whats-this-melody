@@ -36,7 +36,7 @@ const indexParser = createParser({
   serialize: String,
 }).withDefault(0)
 
-function Filter<Value extends string>({
+export function Filter<Value extends string>({
   label,
   options,
   value,
@@ -58,20 +58,21 @@ function Filter<Value extends string>({
   )
 }
 
-type PlaylistCategory = { name: string; category?: number; hot?: boolean }
-type PlaylistCategoryGroup = { label: string; items: PlaylistCategory[] }
+type PlaylistCategory = { name: string; id?: string; category?: number; hot?: boolean }
+export type PlaylistCategoryGroup = { label: string; items: PlaylistCategory[] }
 type PlaylistCategories = { categories?: Record<string, string>; sub?: PlaylistCategory[]; tags?: PlaylistCategory[] }
 
-function PlaylistCategoryFilter({ groups, value, onChange, pending }: {
+export function PlaylistCategoryFilter({ groups, value, onChange, pending }: {
   groups: PlaylistCategoryGroup[]
   value: string
   onChange: (value: string) => void
   pending: boolean
 }) {
-  const selected = groups.flatMap(({ items }) => items).find(({ name }) => name === value)
+  const categoryValue = (item: PlaylistCategory) => item.id ?? item.name
+  const selected = groups.flatMap(({ items }) => items).find((item) => categoryValue(item) === value)
   return (
     <Combobox items={groups} value={selected ?? null} itemToStringLabel={(item) => item.name}
-      itemToStringValue={(item) => item.name} onValueChange={(next) => { if (next) onChange(next.name) }}>
+      itemToStringValue={categoryValue} onValueChange={(next) => { if (next) onChange(categoryValue(next)) }}>
       <ComboboxInput className="w-40 min-w-0 max-w-full" aria-label="歌单分类" placeholder="歌单分类" aria-busy={pending} />
       <ComboboxContent>
         <ComboboxEmpty>没有匹配的选项</ComboboxEmpty>
@@ -82,7 +83,7 @@ function PlaylistCategoryFilter({ groups, value, onChange, pending }: {
               {group.label && <ComboboxLabel>{group.label}</ComboboxLabel>}
               <ComboboxCollection>
                 {(item: PlaylistCategory) => (
-                  <ComboboxItem value={item} key={item.name}>
+                  <ComboboxItem value={item} key={categoryValue(item)}>
                     {item.name}
                     {item.hot && <Flame aria-label="热门分类" className="text-muted-foreground" />}
                   </ComboboxItem>
@@ -156,6 +157,35 @@ function DiscoverPlaylists() {
   )
 }
 
+export function FeaturedToplists({ title, entries = [], loading, showCover, href }: {
+  title: string
+  entries?: (CatalogEntry & { tracks?: { first: string; second: string }[] })[]
+  loading?: boolean
+  showCover: boolean
+  href?: (entry: CatalogEntry) => string
+}) {
+  const previewClass = "flex min-w-0 list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground"
+  return <section className="@container flex flex-col gap-3" aria-busy={loading || undefined}>
+    <h2 className="text-xl font-semibold">{title}</h2>
+    {loading && <span role="status" className="sr-only">正在加载排行榜</span>}
+    <ul className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-5" aria-hidden={loading || undefined}>
+      {loading ? Array.from({ length: 4 }, (_, index) => <li key={index} className="min-w-0">
+        <CatalogCardSkeleton kind="playlist" coverVisible={showCover}>
+          <div className={previewClass}>{[0, 1, 2].map((row) => <SkeletonLine key={row} className="w-4/5" />)}</div>
+        </CatalogCardSkeleton>
+      </li>) : entries.map((entry) => <li key={entry.id} className="min-w-0">
+        <CatalogCard entry={entry} kind="playlist" coverVisible={showCover} detailHref={href?.(entry)}>
+          {!!entry.tracks?.length && <ol className={previewClass}>
+            {entry.tracks.slice(0, 3).map(({ first, second }, index) => <li className="min-w-0" key={index}>
+              <span className="block truncate">{[first, second].filter(Boolean).join(" · ")}</span>
+            </li>)}
+          </ol>}
+        </CatalogCard>
+      </li>)}
+    </ul>
+  </section>
+}
+
 function DiscoverToplists() {
   const coverVisible = useCoverVisible("toplist")
   const top = useQuery({
@@ -169,43 +199,11 @@ function DiscoverToplists() {
   const official = entries.filter((entry) => entry.ToplistType !== undefined)
   const other = entries.filter((entry) => entry.ToplistType === undefined)
 
-  const officialGridClass = "grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-5"
-  const officialSectionClass = "@container flex flex-col gap-3"
-  const previewClass = "flex min-w-0 list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground"
+
   return (
-    <CatalogState pending={top.isPending} fallback={<section className={officialSectionClass} aria-busy="true">
-      <h2 className="text-xl font-semibold">官方榜</h2>
-      <span role="status" className="sr-only">正在加载排行榜</span>
-      <ul className={officialGridClass} aria-hidden="true">
-        {[0, 1, 2, 3].map((index) => <li key={index} className="min-w-0">
-          <CatalogCardSkeleton kind="playlist" coverVisible={coverVisible}>
-            <div className={previewClass}>{[0, 1, 2].map((row) => <SkeletonLine key={row} className="w-4/5" />)}</div>
-          </CatalogCardSkeleton>
-        </li>)}
-      </ul>
-    </section>} error={top.error} empty={!entries.length} retry={top.refetch}>
-      {official.length > 0 && (
-        <section className={officialSectionClass}>
-          <h2 className="text-xl font-semibold">官方榜</h2>
-          <ul className={officialGridClass}>
-            {official.map((entry) => (
-              <li key={entry.id} className="min-w-0">
-                <CatalogCard entry={entry} kind="playlist" coverVisible={coverVisible}>
-                  {!!entry.tracks?.length && (
-                    <ol className={previewClass}>
-                      {entry.tracks.slice(0, 3).map(({ first, second }) => (
-                        <li className="min-w-0" key={`${first}-${second}`}>
-                          <span className="block truncate">{first} · {second}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </CatalogCard>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+    <CatalogState pending={top.isPending} fallback={<FeaturedToplists title="官方榜" loading showCover={coverVisible} />}
+      error={top.error} empty={!entries.length} retry={top.refetch}>
+      {official.length > 0 && <FeaturedToplists title="官方榜" entries={official} showCover={coverVisible} />}
       {other.length > 0 && <section className="flex flex-col gap-3"><h2 className="text-xl font-semibold">精选榜</h2><CatalogGrid entries={other} kind="playlist" hideCover={!coverVisible} /></section>}
     </CatalogState>
   )
