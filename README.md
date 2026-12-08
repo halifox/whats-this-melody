@@ -1,168 +1,154 @@
 <div align="center">
 
-# 这是什么旋律?
+# 这是什么旋律？
 
-一款参考 SPlayer 的网易云音乐与 QQ 音乐第三方播放器，使用 shadcn/ui 构建，在浏览器中运行。
+一个开源 Web 音乐播放器。打开浏览器即可使用网易云音乐、QQ 音乐，或连接自己的音乐服务器。
 
-[![Built with Next.js](https://img.shields.io/badge/built%20with-Next.js-000000)](#从源码运行与构建)
-[![UI: shadcn/ui](https://img.shields.io/badge/UI-shadcn%2Fui-18181B)](#技术栈)
+[![Next.js](https://img.shields.io/badge/Next.js-000000)](#技术栈)
+[![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-18181B)](#技术栈)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-lightgrey)](LICENSE)
 
-[功能](#功能概览) · [预览](#界面预览) · [运行](#从源码运行与构建) · [部署](#部署) · [数据与隐私](#数据与隐私)
+[在线体验](https://whats-this-melody.halifox.workers.dev/) · [功能](#功能概览) · [界面预览](#界面预览) · [本地运行](#本地运行) · [自行部署](#自行部署) · [参与贡献](#参与贡献)
 
 </div>
 
----
-
 > [!IMPORTANT]
-> 本项目为第三方播放器，与网易云音乐、QQ 音乐及其运营方无隶属、合作或授权关系。
+> 本项目面向希望免装官方客户端、直接在线听歌的用户，是一个独立的第三方播放器。VIP 曲目、会员音质和其他受限内容均按对应平台的账号权限与版权规则提供。项目的功能范围不包括绕过或破解 VIP 曲目、解锁会员音质或规避平台访问限制的方法。
 
-## 项目缘起
+## 快速体验
 
-我想在浏览器里听网易云音乐，省去安装官方客户端的步骤。试过官方网页版后，我发现它的功能删减太多，基本没法当作日常播放器用。
+打开 [云朵（网易云音乐）](https://whats-this-melody.halifox.workers.dev/wyy) 或 [企鹅（QQ 音乐）](https://whats-this-melody.halifox.workers.dev/qq)。左上角可以切换平台，两边共用播放器、播放队列和界面设置，各自使用自己的账号和曲库。直接打开站点根路径 `/` 时，浏览器会回到上次使用的平台，首次默认进入云朵。
 
-找替代方案时，我发现了 SPlayer，也很喜欢它的布局和播放交互，但原仓库后来归档了。于是我参考 SPlayer 的网页端体验，用 shadcn/ui 实现了这个纯 Web 播放器。
-
-SPlayer 原仓库 [https://github.com/SPlayer-Dev/SPlayer](https://github.com/SPlayer-Dev/SPlayer)
+1. 游客可以浏览公开推荐、歌单、排行榜和搜索结果。点击空白搜索框可查看当前平台的前 20 条热搜，输入关键词可获取搜索建议。
+2. 点击左下角的「登录」可访问当前平台的每日推荐、私人漫游、收藏、歌单和云盘，也可从需要登录的页面打开登录窗口。企鹅歌曲取播放地址需要有效的 QQ 音乐会话。
+3. 点击底栏曲目信息可展开播放器，查看歌词、切换音质或调整播放选项。点击播放队列可打开当前平台的队列页面。
 
 ## 功能概览
 
-- 浏览推荐歌单、排行榜、歌手、新碟和播客，搜索单曲、歌单、歌手、专辑、MV 和播客。
-- 查看歌单、专辑和歌手详情，将曲目加入播放队列，切换随机或循环播放，查看最近播放记录。
-- 展开播放器查看随进度滚动的歌词，支持逐行、逐字、翻译和音译，并可调整歌词时间偏移。支持 LRC、YRC 和 TTML 格式。
-- 登录网易云音乐后，访问每日推荐、个人 FM、喜欢的音乐、收藏歌单和云盘，并管理自己创建的歌单。
-- 在左上角切换至 QQ 音乐，浏览音乐馆、搜索、看 MV，并访问每日 30 首、私人 FM 和账号收藏。
-- 连接 Navidrome 等兼容 Subsonic 的媒体服务器，或 Jellyfin、Emby，浏览和播放自建音乐库。
-- 适配桌面和移动浏览器，支持浅色、深色及跟随系统外观。
+### 两个平台分别提供什么
+
+| 功能 | 云朵 · 网易云音乐 | 企鹅 · QQ 音乐 |
+| --- | --- | --- |
+| 发现音乐 | 为我推荐、雷达歌单、歌单广场、排行榜、最新音乐、歌手、MV、播客电台 | 为我推荐、歌单广场、排行榜、新歌新碟、歌手、MV |
+| 搜索与详情 | 搜索歌曲、专辑、歌手、歌单、MV 和播客。可查看歌曲百科和可用乐谱 | 搜索歌曲、专辑、歌手和歌单。可查看歌曲、专辑、歌手、歌单、排行榜和 MV 详情 |
+| 登录 | 扫码、手机号验证码、Cookie。UID 可用于浏览公开歌单。支持添加和切换账号 | 手机 QQ 或微信扫码。可在「设置 → 管理企鹅账号」查看会员状态、续期凭证和设置默认播放音质 |
+| 个人推荐 | 每日推荐、私人漫游、心动模式 | 每日推荐、私人漫游 |
+| 喜欢与收藏 | 喜欢歌曲，收藏歌单、专辑、歌手、MV 和播客 | 喜欢歌曲，收藏歌单和专辑 |
+| 自建歌单 | 创建、编辑、删除歌单，调整曲目顺序，单首或批量增删曲目 | 创建、改名、删除歌单，单首或批量增删曲目 |
+| 我的云盘 | 浏览和播放曲目，导入可匹配的平台曲目，纠正匹配或移除曲目 | 浏览云盘，播放可用曲目，查看仅可读取的文件 |
+| 评论 | 浏览评论，按可用方式筛选、排序和互动 | 浏览支持资源的评论 |
+
+平台提供的具体曲目、试听片段和可选音质会随账号权限、地区及上游响应而变化。移动端和桌面端使用相同的站点和账号流程。
+
+### 播放器与歌词
+
+- **队列与播放控制**　支持顺序、随机、列表循环和单曲循环。队列可拖动排序、移除曲目并定位当前歌曲。支持最近播放、刷新后恢复队列和进度、定时暂停及播完当前歌曲再暂停。
+- **音质与声音**　播放时可切换上游实际提供的音质。支持变速、A–B 段落循环、均衡器、ReplayGain 和曲目淡入淡出。可用选项取决于音源和浏览器。
+- **滚动歌词**　展开播放器可查看同步歌词并点击歌词跳转。网易云音源可使用 LRC、YRC 和在线 TTML，QQ 音源使用 QQ 音乐返回的歌词。逐字、翻译和音译取决于歌词数据。支持逐曲调整时间偏移和设置歌词外观。
+- **曲目操作**　歌曲和歌单可分享链接。支持在适用列表批量加入队列、添加到歌单、导出 CSV，以及通过浏览器保存上游提供的可下载音频。
+- **界面与快捷键**　支持深色、浅色和跟随系统，侧栏、封面、播放器背景和歌词样式可配置。按 `/` 聚焦搜索，`P` 展开播放器，`L` 打开队列。浏览器支持时可用系统媒体控件。
+
+### 自建音乐库与播放记录同步
+
+- **自建音乐库**　在「设置 → 网络」连接 Navidrome、Subsonic、OpenSubsonic、Jellyfin 或 Emby。连接后可在云朵的「流媒体」入口浏览服务器曲库，并使用站内播放器播放。浏览器需要能够访问服务器，服务器需允许本网站跨域访问。
+- **播放记录**　可选择启用网易云听歌打卡。Last.fm 集成可在授权后同步正在播放的曲目和播放记录。
 
 ## 界面预览
 
 <div align="center">
-  <img src="screenshots/desktop-home.webp" alt="桌面浏览器中的播放器首页" width="73%" />
-  <img src="screenshots/mobile-toplists.webp" alt="移动浏览器中的音乐排行榜" width="23%" />
+  <img src="screenshots/desktop-home.webp" alt="云朵桌面首页，深色主题" width="73%" />
+  <img src="screenshots/mobile-toplists.webp" alt="企鹅手机排行榜，深色主题" width="23%" />
 </div>
 
-## 使用说明与限制
+## 本地运行
 
-- 未登录时可浏览公开推荐、榜单和搜索结果。访问个人歌单、收藏和云盘等账号数据时，可在页面内登录网易云音乐。
-- 音源由网易云音乐或配置的媒体服务器提供。可播放的曲目和音质受账号权限、地区、上游服务和浏览器支持的音频格式影响。
-- 播放网易云音乐时，站点服务端需要能访问网易云音乐接口，浏览器需要能访问返回的音源地址。使用自建媒体库时，媒体服务器需要允许播放器站点跨域访问。
-
-## 从源码运行与构建
-
-### 环境要求
-
-- Node.js 24
-- pnpm 12.18.0，以 [package.json](package.json) 的 `packageManager` 为准
-- 访问音乐服务和音源所需的网络连接
-
-### 本地运行
-
-在仓库根目录执行以下命令。
+建议使用 Node.js 24。pnpm 版本以 `package.json` 的 `packageManager` 为准，当前为 `12.18.0`。默认配置包含两个平台的同源转发，运行环境需能够访问对应的上游服务。[项目清单](package.json) · [环境变量示例](.env.example)
 
 ```bash
+git clone https://github.com/halifox/whats-this-melody.git
+cd whats-this-melody
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-启动后打开 [云朵](http://localhost:3000/wyy) 或 [企鹅](http://localhost:3000/qq)。可通过 `pnpm dev --port 16815` 指定其他端口。
+打开 [http://localhost:3000/](http://localhost:3000/)。如需更改开发端口，可运行 `pnpm dev --port 16815`。
 
-### QQ 音乐
+## 自行部署
 
-左上角可切换平台。云朵（网易云音乐）的页面位于 `/wyy/*`，企鹅（QQ 音乐）的页面位于 `/qq/*`。打开 `/` 会进入此浏览器上次使用的平台，首次访问默认进入云朵。
+### Node.js
 
-- 网页用 Axios 组装并发送 QQ 音乐请求，Next.js 的 `/api/qq-proxy/*` 校验目标后转发请求和响应。公开曲库支持匿名浏览。
-- 取歌曲播放地址需要登录。手机 QQ 和微信扫码可直接使用，QQ 会话保存在当前浏览器中。
-
-查看 [QQ 音乐 API 调研与功能范围](docs/qq-music-api-coverage.md)。
-
-### 技术栈
-
-- **Web 框架** — Next.js App Router、React、TypeScript
-- **界面组件** — shadcn/ui、Base UI、Tailwind CSS
-- **数据请求与状态管理** — Axios、TanStack Query、Zustand
-- **歌词处理** — Apple Music-like Lyrics
-- **构建与部署** — Next.js、OpenNext、Wrangler
-
-## 部署
-
-### Node.js 服务
-
-安装依赖后，在仓库根目录构建并启动生产服务。
+安装依赖后，在仓库根目录构建并启动 Next.js 生产服务。
 
 ```bash
-pnpm build
+pnpm build --webpack
 pnpm start --hostname 0.0.0.0 --port 3000
 ```
 
-配置反向代理时，将页面和 `/api/netease-proxy/*` 转发到同一个 Next.js 服务，保留请求路径、POST 请求体和相关请求及响应头。通过 HTTPS 提供播放器时，音源也应支持 HTTPS。
+使用反向代理时，把页面、静态资源以及 `/api/netease-proxy/*`、`/api/qq-proxy/*` 转发到同一个 Next.js 服务，并保留请求路径、请求体和相关请求响应头。站点使用 HTTPS 时，浏览器访问的音源和自建音乐服务器也应支持 HTTPS。
 
-### Cloudflare Workers 本地预览
+### Cloudflare Workers
 
-用 OpenNext 构建应用，再在 Wrangler 的本地 Workers 环境中运行。
+用 OpenNext 构建，再在 Wrangler 的本地 Workers 环境中预览。
 
 ```bash
-pnpm build:workers
+NEXT_PRIVATE_STANDALONE=true pnpm build --webpack
+pnpm build:workers --skipNextBuild
 pnpm preview:workers
 ```
 
-构建产物位于 `.open-next/`，可预览 [云朵](http://127.0.0.1:8080/wyy) 或 [企鹅](http://127.0.0.1:8080/qq)。修改代码后需重新构建。[OpenNext Cloudflare 文档](https://opennext.js.org/cloudflare/get-started)
+打开 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。Workers 预览从 `.open-next/` 读取构建产物，更新代码后需重新构建。
+
+部署到自己的 Cloudflare 账号时，在 Wrangler 配置中设置 Worker 名称，然后执行部署命令。[Wrangler 配置](wrangler.jsonc) · [OpenNext Cloudflare 文档](https://opennext.js.org/cloudflare/get-started)
+
+```bash
+pnpm exec wrangler login
+pnpm exec wrangler deploy --keep-vars
+```
 
 ## 数据与隐私
 
-### 浏览器存储
+- 平台选择、主题、搜索历史、播放队列、最近播放、账号会话和自建服务器设置保存在当前浏览器中。自定义背景文件存储在浏览器的 IndexedDB。账号中的歌单、收藏和云盘由相应音乐平台管理。
+- 搜索、推荐和账号操作经站点同源代理发送到对应平台。浏览器直接访问音源、封面、自建服务器和已启用的在线歌词源。开启 Last.fm 后，播放信息也会发送给 Last.fm。
+- 可在「设置 → 常规 → 清除数据」删除浏览器保存的账号、设置和历史记录。分享截图、日志或 Issue 前，请移除 Cookie、令牌和私有服务器凭据。
 
-播放器偏好、播放队列、最近播放、搜索历史、网易云音乐和 QQ 音乐登录会话以及已配置的媒体服务器信息保存在当前浏览器中。自定义背景文件也保存在本地。音乐账号中的歌单、收藏和云盘由对应的平台管理，通过对应的服务读取或更新。
+## 技术栈
 
-可通过 **设置 → 通用 → 清除数据** 删除当前站点保存在浏览器中的账号信息、设置和历史，并重新加载页面。
+| 层次 | 实现 |
+| --- | --- |
+| Web 与界面 | Next.js App Router、React、TypeScript、shadcn/ui、Base UI、Tailwind CSS |
+| 请求与状态 | Axios、TanStack Query、Zustand，浏览器组装协议请求，Next.js 路由校验目标并转发 |
+| 音频与歌词 | 浏览器音频和 Web Audio、可选 FFmpeg.wasm 解码、Apple Music-like Lyrics |
+| 构建与测试 | Next.js、OpenNext、Wrangler、Vitest、Playwright |
 
-### 网络请求
-
-搜索、推荐和账号操作通过本站的同源代理发送到对应的音乐平台。相关请求会携带搜索词、资源标识或会话凭据。浏览器直接访问音源、封面和已配置的媒体服务器。使用在线 TTML 歌词时，浏览器会向对应歌词服务请求曲目歌词。
-
-启用并授权 Last.fm 后，播放器可根据设置向 Last.fm 发送曲名、艺人和播放记录。提交 Issue 或分享日志前，请移除 Cookie、访问令牌、私有服务器地址及其他个人信息。
-
-## 许可证与第三方内容
-
-本项目源代码遵循 GNU Affero General Public License v3.0，SPDX 标识为 `AGPL-3.0-only`。第三方依赖适用各自的许可证，完整依赖见项目清单。[项目许可证](LICENSE) · [package.json](package.json)
-
-### 协议源码
-
-- 网易云音乐的协议适配代码源自 NeteaseCloudMusicApiEnhanced。[上游项目](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) · [仓库内 MIT 许可证](src/features/netease/protocol/LICENSE)
-- QQ 音乐的协议代码源自 yakult-green-tea 维护的 QQ Music API，上游发布包名为 `@yakult-green-tea/qq-music-api`，原始项目由 Rain120 开发。本应用从仓库内 `src/features/qq/protocol/upstream/` 的适配源码构建这部分代码。[上游项目](https://github.com/yakult-green-tea/qq-music-api) · [Rain120 原始项目](https://github.com/Rain120/qq-music-api) · [来源与贡献记录](src/features/qq/protocol/upstream/ATTRIBUTION.md) · [仓库内 MIT 许可证](src/features/qq/protocol/upstream/LICENSE)
-
-### 相关开源依赖
-
-| 开源库 | 用途 | 许可证 |
-| --- | --- | --- |
-| [Axios](https://github.com/axios/axios) | 发起网易云音乐和 QQ 音乐的 HTTP 请求 | MIT |
-| [TanStack Query](https://tanstack.com/query) | 查询和缓存曲库与账号数据 | MIT |
-| [Zod](https://zod.dev/) | 校验本地数据，包括 QQ 音乐会话 | MIT |
-| [qrcode.react](https://github.com/zpao/qrcode.react) | 渲染网易云音乐登录二维码 | ISC |
-| [Fuse.js](https://github.com/krisk/Fuse) | 按歌名、别名、歌手和专辑在曲目列表中模糊搜索 | Apache-2.0 |
-
-项目许可证仅适用于相应代码。音乐、歌词、封面以及相关品牌的权利归各自权利人所有。
-
-## 致谢
-
-- 感谢 SPlayer 的开发者、维护者和贡献者。是你们的作品让我找到了一种喜欢的听歌方式，也给了这个 Web 播放器明确的设计起点。[SPlayer](https://github.com/SPlayer-Dev/SPlayer)
-- 感谢 SPlayer-Server 和 NeteaseCloudMusicApiEnhanced 的贡献者。网页端行为和网易云音乐接口实现参考了这两个项目。[SPlayer-Server](https://github.com/ITManCHINA/SPlayer-Server) · [NeteaseCloudMusicApiEnhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced)
-- 感谢 Rain120、yakult-green-tea 和 QQ Music API 的贡献者提供 QQ 音乐协议实现与文档。[QQ Music API](https://github.com/yakult-green-tea/qq-music-api)
-- 感谢 Apple Music-like Lyrics 的贡献者提供歌词解析与格式处理库。[Apple Music-like Lyrics](https://github.com/amll-dev/applemusic-like-lyrics)
+主要入口见 [页面与代理路由](src/app)、[按功能组织的应用代码](src/features) 和 [浏览器回归测试](tests/e2e)。技术资料包括 [网页功能规格](docs/web-parity.md)、[网易云 API 对照](docs/netease-api-parity.md) 和 [QQ 音乐社区 API 调研](docs/qq-music-api-coverage.md)。
 
 ## 参与贡献
 
-欢迎提交 Issue、改进建议和 Pull Request。反馈问题时，请提供浏览器版本、操作系统、复现步骤和实际结果。
+欢迎提交问题、功能建议和 Pull Request。反馈时请附上平台、页面地址、浏览器版本、复现步骤和实际结果。[提交 Issue](https://github.com/halifox/whats-this-melody/issues)
 
-提交代码前可运行以下检查。
+提交前可运行以下检查。
 
 ```bash
 pnpm lint
 pnpm typecheck
 pnpm test
-pnpm build
+pnpm build --webpack
 ```
 
-浏览器测试可用 `pnpm exec playwright install chromium` 安装 Chromium，再执行 `pnpm exec playwright test`。已安装 Google Chrome 时，也可运行 `PLAYWRIGHT_CHANNEL=chrome pnpm exec playwright test`。
+可安装 Playwright Chromium，或使用本机 Chrome。若要完整验证 Workers 路由，先按上文启动 Workers 预览，然后运行浏览器测试。
 
-涉及页面交互或网易云音乐接口的改动，可查阅仓库内的对照资料。[网页功能规格](docs/web-parity.md) · [网易云 API 对照](docs/netease-api-parity.md)
+```bash
+pnpm exec playwright install chromium
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:8080 pnpm exec playwright test
+```
+
+使用已安装的 Google Chrome 时，在测试命令前加上 `PLAYWRIGHT_CHANNEL=chrome`。
+
+## 许可证与致谢
+
+项目源码采用 GNU Affero General Public License v3.0（`AGPL-3.0-only`）。第三方代码与依赖适用各自的许可证。音乐、歌词、封面和品牌的权利归各自权利人所有。[项目许可证](LICENSE) · [依赖清单](package.json)
+
+- 本项目起源于我想在浏览器里使用网易云音乐的日常需求。感谢 SPlayer 的开发者、维护者和贡献者为界面与播放交互提供灵感，也感谢 SPlayer-Server 提供网页端参考。[SPlayer](https://github.com/SPlayer-Dev/SPlayer) · [SPlayer-Server](https://github.com/ITManCHINA/SPlayer-Server)
+- 网易云协议适配参考 NeteaseCloudMusicApiEnhanced，相关源码保留 MIT 许可证。[上游项目](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) · [协议源码许可证](src/features/netease/protocol/LICENSE)
+- QQ 音乐协议适配源自 Rain120 发起的 QQ Music API 和 yakult-green-tea 维护的版本。适配源码与上游致谢一同保存在仓库中。[QQ Music API](https://github.com/yakult-green-tea/qq-music-api) · [Rain120 原始项目](https://github.com/Rain120/qq-music-api) · [源码来源与贡献](src/features/qq/protocol/upstream/ATTRIBUTION.md) · [协议源码许可证](src/features/qq/protocol/upstream/LICENSE)
+- 感谢 Apple Music-like Lyrics、shadcn/ui 和 Base UI 等项目的贡献者。可通过应用「设置 → 关于」查看开源库及许可信息。[Apple Music-like Lyrics](https://github.com/amll-dev/applemusic-like-lyrics) · [shadcn/ui](https://ui.shadcn.com/) · [Base UI](https://base-ui.com/)
