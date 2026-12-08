@@ -75,7 +75,7 @@ export function QqHome() {
   const source: HomeSource = {
     id: "qq",
     accountId: account.accountId,
-    name: field(account.data?.profile.nickname, account.data?.profile.nick, account.data?.profile.name),
+    name: account.profile.name,
     title: pageTitles.home,
     sections: ["playlist", "artist", "video", "album"],
     browseHref: (section) => section in homeSections ? homeSections[section as keyof typeof homeSections].href : undefined,

@@ -43,8 +43,9 @@ export function useQqAccount(enabled = true) {
     }, retry: false, enabled,
   })
   const signedIn = Boolean(Object.keys(query.data?.profile ?? {}).length)
-  const accountId = signedIn ? profileOf(query.data?.profile).id : undefined
-  return { ...query, accountId, signedIn }
+  const profile = profileOf(query.data?.profile)
+  const accountId = signedIn ? profile.id : undefined
+  return { ...query, accountId, profile, signedIn }
 }
 
 const LoginContext = createContext(() => {})
@@ -163,7 +164,7 @@ function useRefreshQqAccount() {
 function profileOf(value: unknown) {
   const profile = record(value)
   return { id: field(profile.musicid, profile.str_musicid), avatar: field(profile.avatarUrl, profile.logo),
-    name: field(profile.nickname, profile.nick, record(profile.info).nick) || "QQ 音乐" }
+    name: field(profile.nickname, profile.nick, record(profile.info).nick, profile.name) }
 }
 
 export function QqAccountControl({ sidebar, onNavigate }: { sidebar?: boolean; onNavigate?: () => void }) {
@@ -184,7 +185,7 @@ export function QqAccountControl({ sidebar, onNavigate }: { sidebar?: boolean; o
   })
   if (!account.signedIn) return <AccountLoginButton sidebar={sidebar} isRestoring={account.isPending}
     onClick={() => { onNavigate?.(); openLogin() }} />
-  const profile = profileOf(account.data?.profile)
+  const profile = { ...account.profile, name: account.profile.name || "QQ 音乐" }
   return <>
     <DropdownMenu>
       <DropdownMenuTrigger render={sidebar
@@ -217,7 +218,7 @@ export function QqAccount() {
   const openLogin = useQqLogin()
   const refresh = useRefreshQqAccount()
   const vip = useQuery({
-    queryKey: ["qq", "private", "vip", profileOf(account.data?.profile).id], enabled: account.signedIn, retry: false,
+    queryKey: ["qq", "private", "vip", account.profile.id], enabled: account.signedIn, retry: false,
     queryFn: ({ signal }) => qqRequest("user/vip", {}, signal),
   })
   const vipLabel = { green: "绿钻会员", super: "超级会员", free: "普通账号", unknown: "会员状态未知" }[String(vip.data?.vipLevel)]

@@ -7,13 +7,13 @@ import { decodeQqHeader, encodeQqHeader, qqProxyHeaders } from "../../src/featur
 type Params = Record<string, unknown>
 const qqPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=", "base64")
 
-async function seedQqAccount(page: Page) {
-  await page.addInitScript(() => {
+async function seedQqAccount(page: Page, nickname = "QQ 测试用户") {
+  await page.addInitScript((nickname) => {
     localStorage.setItem("music.qq.session", JSON.stringify({
       token: "qq-browser-fixture", expiresAt: Date.now() + 86_400_000, signedInAt: Date.now(),
-      credential: { musicid: 42, musickey: "qq-fixture", loginType: 6, nickname: "QQ 测试用户", encryptUin: "fake-uin" },
+      credential: { musicid: 42, musickey: "qq-fixture", loginType: 6, nickname, encryptUin: "fake-uin" },
     }))
-  })
+  }, nickname)
 }
 
 async function mountQqProxy(page: Page, respond: (method: string, param: Params) => object | undefined = () => undefined) {
@@ -63,6 +63,27 @@ function playbackData(mid: string, audio: string) {
   const url = new URL(audio)
   return { sip: [url.origin + "/"], midurlinfo: [{ songmid: mid, purl: url.pathname.slice(1), vkey: "test" }] }
 }
+
+test("QQ home greets the same account nickname as the sidebar", async ({ page }) => {
+  const nickname = "企鹅测试用户"
+  await page.clock.setFixedTime(new Date(2026, 11, 8, 20))
+  await mountQqProxy(page, (method) => method === "GetLoginUserInfo" ? { info: { nick: nickname } } : undefined)
+
+  await page.goto("/qq")
+  const heading = page.getByRole("heading", { level: 1 })
+  await expect(heading).toHaveText("晚上好")
+
+  await seedQqAccount(page, "")
+  await page.reload()
+  const accountMenu = page.getByRole("button", { name: "账号菜单" })
+  await expect(accountMenu.getByText(nickname, { exact: true })).toBeVisible()
+  await expect(heading).toHaveText(`晚上好，${nickname}`)
+
+  await accountMenu.click()
+  await page.getByRole("menuitem", { name: "退出登录", exact: true }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "退出登录", exact: true }).click()
+  await expect(heading).toHaveText("晚上好")
+})
 
 test("QQ search shortcut and recent playback work inside the QQ sidebar", async ({ page }) => {
   await mountQqProxy(page)
